@@ -1,0 +1,12 @@
+import type {Workspace} from './types';
+// A three-way merge for observed work. User edits made during provider requests win conflicts.
+const lists=['development','tasks','problems','checks','attempts','sessions','messages','insights','proposals','jobs','connections','studyBlocks','audit','notifications','searchIndex'] as const;
+const equal=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
+const identity=(v:any,kind?:string)=>kind==='attempts'?v.provider+':'+v.providerId:String(v.id||v.endpoint);
+function fields(base:any,observed:any,current:any){const result={...current};for(const key of new Set([...Object.keys(base||{}),...Object.keys(observed||{})]))if(!equal(base?.[key],observed?.[key])&&equal(current?.[key],base?.[key])){if(observed?.[key]===undefined)delete result[key];else result[key]=structuredClone(observed[key]);}return result;}
+export function reconcile(base:Workspace,observed:Workspace,current:Workspace){const merged=structuredClone(current);for(const kind of lists){if(kind==='searchIndex'||kind==='insights')continue;const before=new Map(((base[kind]||[]) as any[]).map(x=>[identity(x,kind),x])),after=new Map(((observed[kind]||[]) as any[]).map(x=>[identity(x,kind),x]));const result=((current[kind]||[]) as any[]).filter(x=>after.has(identity(x,kind))||!before.has(identity(x,kind))||!equal(x,before.get(identity(x,kind)))).map(x=>after.has(identity(x,kind))&&before.has(identity(x,kind))?fields(before.get(identity(x,kind)),after.get(identity(x,kind)),x):kind==='attempts'&&after.has(identity(x,kind))?fields({},after.get(identity(x,kind)),x):x);const ids=new Set(result.map(x=>identity(x,kind)));for(const [id,x] of after)if(!ids.has(id)&&!before.has(id)){result.push(structuredClone(x));ids.add(id);}(merged as any)[kind]=result;}
+ if(equal(base.activeCoachRequest,current.activeCoachRequest)&&!equal(base.activeCoachRequest,observed.activeCoachRequest)){if(observed.activeCoachRequest)merged.activeCoachRequest=observed.activeCoachRequest;else delete merged.activeCoachRequest;}
+ merged.sheetBaselines=fields(base.sheetBaselines,observed.sheetBaselines,current.sheetBaselines);
+ if(observed.aiUsage.date===current.aiUsage.date)merged.aiUsage.count=current.aiUsage.count+Math.max(0,observed.aiUsage.count-(base.aiUsage.date===observed.aiUsage.date?base.aiUsage.count:0));else if(equal(base.aiUsage,current.aiUsage))merged.aiUsage=observed.aiUsage;
+ return merged;
+}

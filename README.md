@@ -36,3 +36,16 @@ This initial personal application serializes the workspace in one D1 record, mak
 `POST /api/jobs` processes pending sheet jobs, refreshes profiles every four hours, selected calendar availability, queued analysis, and due reminders. Signed-in owners can invoke it. A fresh Sites cloud task uses the native service-access credential and `X-Orbit-Service: 1` on the exact private Site origin. The Sites owner-only dispatch boundary is required; this route must not be exposed on a public or alternate Worker origin without adding separate service authentication. The routine saves records without publishing or accepting proposals.
 
 See `docs/background-sync.md` for the invocation and verification contract. A saved schedule does not prove that sheets, notification delivery, iCloud, or extension sources work. Their authenticated acceptance checks are separately tracked in `docs/capabilities.md`.
+
+
+## Revised architecture and verification
+
+The initial aggregate has been replaced by 15 owned record collections plus a workspace metadata row and sync leases. Attempts have a unique provider identity and timeline/problem indexes; sessions have a database constraint permitting one active timer per owner. Transactional optimistic writes update only changed records and enqueue jobs with progress. Code and development diffs live in R2. A repository interface separates the domain from D1; Postgres is not currently deployed.
+
+The page returns bounded recent history; `/api/history` provides cursor-based attempts and `/api/search` searches the saved index. Server domain operations still hydrate the full owned learning record. This is a remaining performance boundary to measure before very large histories; the 15,000-attempt SQLite fixture verifies independent rows and unchanged-history writes, not production throughput or unlimited scale.
+
+`/api/sync` collects activity automatically while the workspace is open. `/api/jobs` is the private cloud writer for closed-page operation. A durable owner lease prevents overlapping runs; observations reconcile with newer edits. A linked Sites automation must be verified before closed-page scheduling is claimed. Platform source coverage and authentication are separate checks.
+
+Development activity retains individual commits and R2 file snapshots. The Development tab reviews diffs, suggests a context by shared terms, and links evidence without automatically awarding mastery. Captured attempt code queues semantic reviews after AI connection/consent; free-tier quota and missing source remain visible constraints.
+
+Design rationale: `docs/design-system.md`. Delivery revision: `docs/revised-delivery.md`. Run TypeScript, the planning/storage/reconciliation tests, and `scripts/verify-local.mjs` for local checks. The integration suite archives and restores the local preview workspace; do not run it against a production database.
