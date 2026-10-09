@@ -10,13 +10,15 @@ The private review release is available at https://shashwat-coding-workspace.vas
 - Replaced the single serialized database row with independent indexed record collections, ownership, version checks, transactional outbox writes and durable synchronization leases. Postgres is not provisioned.
 - Added automatic provider collection, bounded client history, history pagination, persistent cross-section search, current-day rollover and automatically suggested recovery.
 - Added simple timing/workload/readiness questions for revised proposals. Proposed capacity changes require acceptance, and undo checks subsequent learning conflicts.
+- Search now opens exact saved coaching exchanges, sessions and older evidence rather than merely navigating to a section.
+- Missing AI setup and free-quota waiting no longer consume network-failure retry limits; daily budgets resume on the next India day.
 - Captured code queues semantic reviews using attempt differences, assistance, coaching and reflections. Tracking remains available without AI access or while quota is exhausted.
 
 ## Validation
 
-TypeScript and 21 planning, storage and reconciliation tests pass. The storage fixture exercises 15,000 independent attempts; it is not a Cloudflare throughput benchmark. Local D1/R2 integration verifies timers, attempt deduplication, stored code, assistance, stale edits, outbox, queued coaching, exports and restoration. Recovery tests include non-overlapping clock times and buffer-first prerequisite ordering.
+TypeScript and 23 planning, storage, reconciliation and AI-wait tests pass. The storage fixture exercises 15,000 independent attempts; it is not a Cloudflare throughput benchmark. Local D1/R2 integration verifies timers, attempt deduplication, stored code, assistance, stale edits, outbox, queued coaching, exports and restoration. Recovery tests include non-overlapping clock times and buffer-first prerequisite ordering.
 
-The native private deployment is verified separately from browser UI testing. Browser tooling failed during this pass and native Arc access was declined; visual review across actual devices remains incomplete. Cloud writer/source readback and linked scheduling are recorded in `capabilities.md` after their production checks.
+The native private deployment is verified separately from browser UI testing. Browser tooling failed during this pass and native Arc access was declined; visual review across actual devices remains incomplete. Both cloud writers passed private service-authenticated write/readback. Public LC/CF data were reachable; GitHub returned 403. Hourly collection and daily 23:30 reminder checking are saved and enabled in Asia/Kolkata. Their first scheduled runs and real notification delivery remain unverified; the probe found no initialized owner workspace.
 
 ## Remaining acceptance work
 

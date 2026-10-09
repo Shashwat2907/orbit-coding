@@ -10,7 +10,7 @@ Use Node 22.13 or later. Install with `npm run install:ci`. Import the supplied 
 
 Run `npm run dev` for the local preview. Local sign-in is a development fixture supplied by Sites, not production authentication. Generate schema migrations with `npm run db:generate`. Apply them locally using the Sites storage instructions and the generated `dist/server/wrangler.json`. Production deployment applies the committed migrations through Sites.
 
-Validation: `node --experimental-strip-types --test tests/planning.test.ts tests/storage.test.ts tests/reconcile.test.ts`, `node node_modules/typescript/bin/tsc --noEmit`, then the Sites `build-site.mjs` helper. The extension package is `public/orbit-extension.zip`; load its extracted directory in Arc’s Chromium extensions manager. Repackage after changing extension files.
+Validation: `node --experimental-strip-types --test tests/planning.test.ts tests/storage.test.ts tests/reconcile.test.ts tests/ai-queue.test.ts`, `node node_modules/typescript/bin/tsc --noEmit`, then the Sites `build-site.mjs` helper. The extension package is `public/orbit-extension.zip`; load its extracted directory in Arc’s Chromium extensions manager. Repackage after changing extension files.
 
 ## Connections
 
@@ -44,7 +44,7 @@ The initial aggregate has been replaced by 15 owned record collections plus a wo
 
 The page returns bounded recent history; `/api/history` provides cursor-based attempts and `/api/search` searches the saved index. Server domain operations still hydrate the full owned learning record. This is a remaining performance boundary to measure before very large histories; the 15,000-attempt SQLite fixture verifies independent rows and unchanged-history writes, not production throughput or unlimited scale.
 
-`/api/sync` collects activity automatically while the workspace is open. `/api/jobs` is the private cloud writer for closed-page operation. A durable owner lease prevents overlapping runs; observations reconcile with newer edits. A linked Sites automation must be verified before closed-page scheduling is claimed. Platform source coverage and authentication are separate checks.
+`/api/sync` collects activity automatically while the workspace is open. `/api/jobs` is the private cloud writer for closed-page operation. A durable owner lease prevents overlapping runs; observations reconcile with newer edits. Hourly background collection and a daily 23:30 reminder-only task are saved and enabled. The deployed workers passed service-authenticated write/readback; their first scheduled occurrences and device delivery remain unverified. Sites rejected more frequent cloud scheduling. Platform source coverage and authentication are separate checks.
 
 Development activity retains individual commits and R2 file snapshots. The Development tab reviews diffs, suggests a context by shared terms, and links evidence without automatically awarding mastery. Captured attempt code queues semantic reviews after AI connection/consent; free-tier quota and missing source remain visible constraints.
 
