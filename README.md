@@ -1,0 +1,38 @@
+# Orbit
+
+A private personal coding workspace for Shashwat: daily agenda, combined roadmaps, editable learning history, sessions, evidence reviews, profile connections, universal search, and an expressive companion. One installable web app works across desktop, tablet, and phone.
+
+## Source and setup
+
+Project root: `/Users/shashwat/Documents/Codex/Progress-tracker project`.
+
+Use Node 22.13 or later. Install with `npm run install:ci`. Import the supplied spreadsheet exports with `python3 scripts/import-roadmaps.py <web-export> <dsa-export>` before building; the personal seed is intentionally excluded from Git. The private deployment archive contains the imported seed as part of the initial application bundle. Subsequent learning records stay in private D1 and R2, outside Git.
+
+Run `npm run dev` for the local preview. Local sign-in is a development fixture supplied by Sites, not production authentication. Generate schema migrations with `npm run db:generate`. Apply them locally using the Sites storage instructions and the generated `dist/server/wrangler.json`. Production deployment applies the committed migrations through Sites.
+
+Validation: `node --experimental-strip-types --test tests/planning.test.ts`, `node node_modules/typescript/bin/tsc --noEmit`, then the Sites `build-site.mjs` helper. The extension package is `public/orbit-extension.zip`; load its extracted directory in Arc’s Chromium extensions manager. Repackage after changing extension files.
+
+## Connections
+
+Profile contains encrypted credential setup. `CREDENTIAL_KEY` is a server-only 32-byte AES key; rotating it requires decrypting and resealing stored credentials first. Push uses server-only VAPID keys. These are stored through Sites runtime environment variables, never in the manifest or repository.
+
+- LeetCode: public solved counts and up to 20 recent accepted submissions. This is an unofficial accessible endpoint; failure is surfaced. Failed attempts and source capture require the extension. Complete historical coverage is not promised.
+- Codeforces: documented profile, ratings and latest 100 submissions. Optional API key and secret enable a signed own-account `includeSources` request. The account must actually permit it; absent sources remain unknown. Requests respect the documented two-second spacing.
+- GitHub: public repository metadata initially; a fine-grained read-only token enables authorized repository data. Select learning repositories in Profile, then refresh. The Orbit repository is excluded from learning evidence. Do not grant unnecessary write access. A private source remote under Shashwat2907 requires separate GitHub authentication and repository creation.
+- Sheets: configure an OAuth client and an offline refresh token with spreadsheet access to the two existing files. The application preserves the supplied IDs and writes only mapped value cells. It reads current cells before each update, detects external changes, writes RAW values, and verifies readback. Date changes only enter the queue after proposal acceptance. The proposal also covers source timezone alignment; unexpected external timezones create a conflict. No source sheets have been changed during development without authorized credentials.
+- iCloud: enter the account name and app-specific password, verify access, choose calendars, and refresh. CalDAV is read-only. Busy intervals reduce capacity; events and credentials are excluded from model context. Actual authenticated coverage remains unverified until connected.
+- Gemini: provide a key from an unpaid project and acknowledge the provider policy. Model `gemini-3.5-flash-lite` is configurable server-side. Forty successful interactive requests per IST day is the app budget, separate from Google’s quotas. There is no paid-tier upgrade. Questions persist as queued analysis on failure. Representative C++ coaching quality must still be assessed with an authorized key.
+
+Do not paste credentials into chat. Use the private connection setup or Sites environment configuration.
+
+## Backend boundaries
+
+`lib/domain` owns scheduling, learning comparisons, search indexing, and evidence interpretation. `lib/server` owns encrypted credentials, durable persistence, provider adapters, code snapshots, external synchronization, and notifications. API routes validate input and delegate to these modules. The D1 workspace aggregate is the transaction boundary: optimistic revision checks save progress and outbox jobs together. Stable IDs and provenance remain attached to imported records. Code lives in owner-prefixed R2 objects. Search is persistently indexed in the workspace aggregate.
+
+This initial personal application serializes the workspace in one D1 record, making cross-device timer and proposal conflicts atomic. It is not a multi-user or unbounded-history design. Normalize and paginate event records before exceeding D1’s row size limit or expanding scope. Restoration validates the archive, rejects duplicate IDs/missing prerequisites/multiple timers, preserves current credentials, restores snapshots under the current owner, and rebuilds search and review indexes. Exports exclude credentials and device subscriptions.
+
+## Unattended updates
+
+`POST /api/jobs` processes pending sheet jobs, refreshes profiles every four hours, selected calendar availability, queued analysis, and due reminders. Signed-in owners can invoke it. A fresh Sites cloud task uses the native service-access credential and `X-Orbit-Service: 1` on the exact private Site origin. The Sites owner-only dispatch boundary is required; this route must not be exposed on a public or alternate Worker origin without adding separate service authentication. The routine saves records without publishing or accepting proposals.
+
+See `docs/background-sync.md` for the invocation and verification contract. A saved schedule does not prove that sheets, notification delivery, iCloud, or extension sources work. Their authenticated acceptance checks are separately tracked in `docs/capabilities.md`.

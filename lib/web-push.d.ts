@@ -1,0 +1,1 @@
+declare module 'web-push' { const webpush:{generateVAPIDKeys():{publicKey:string;privateKey:string};generateRequestDetails(subscription:PushSubscriptionJSON,payload:string,options:unknown):{endpoint:string;method:string;headers:Record<string,string>;body:Uint8Array}};export default webpush;}

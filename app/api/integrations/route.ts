@@ -1,0 +1,8 @@
+import {endpoint,owner,json,body,version} from '@/lib/server/http';
+import {load,save} from '@/lib/server/store';
+import {publicState,seal,credentialKeys} from '@/lib/server/credentials';
+import {refreshProvider} from '@/lib/server/providers';
+import {refreshCalendar} from '@/lib/server/calendar';
+import {runJobs} from '@/lib/server/sheets';
+import {z} from 'zod';
+export async function POST(r:Request){return endpoint(async()=>{const id=await owner(r,true),b=z.object({revision:version,provider:z.enum(['leetcode','codeforces','github','gemini','icloud','sheets']),action:z.enum(['refresh','configure','repositories','retry']),credentials:z.record(z.string().max(12000)).optional(),repositories:z.array(z.string().regex(/^Shashwat2907\/[\w.-]+$/)).max(5).optional()}).parse(await body(r)),s=await load(id);if(b.action==='configure'){s._credentials??={};for(const [name,value] of Object.entries(b.credentials||{})){if(!credentialKeys.has(name))throw new Error('Unsupported credential.');if(value)s._credentials[name]=await seal(value);}const c=s.connections.find(c=>c.id===b.provider)!;c.message='Credentials saved securely. Refresh to verify access.';c.status='partial';}else if(b.action==='repositories'){s.connections.find(c=>c.id==='github')!.selectedRepos=b.repositories||[];}else if(b.provider==='sheets'){for(const j of s.jobs.filter(j=>j.status==='needs_setup'||j.status==='failed')){j.nextAt=new Date().toISOString();j.attempts=0;}await runJobs(s);}else if(b.provider==='icloud')await refreshCalendar(s);else await refreshProvider(s,id,b.provider);return json(publicState(await save(id,s,b.revision,'Connection '+b.provider+' '+b.action)));});}

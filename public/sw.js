@@ -1,0 +1,4 @@
+// Private API and HTML are deliberately not cached. An offline shell must not expose stale private records.
+self.addEventListener('install',()=>self.skipWaiting());self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
+self.addEventListener('push',e=>{let data={title:'Orbit',body:'Your next learning step is ready.',url:'/'};try{data={...data,...e.data.json()};}catch{}e.waitUntil(self.registration.showNotification(data.title,{body:data.body,icon:'/icon-192.png',badge:'/icon-192.png',tag:data.tag||'orbit-reminder',data:{url:data.url}}));});
+self.addEventListener('notificationclick',e=>{e.notification.close();e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(async clients=>{const url=new URL(e.notification.data?.url||'/',self.location.origin).href;for(const c of clients)if(new URL(c.url).origin===self.location.origin){await c.navigate(url);return c.focus();}return self.clients.openWindow(url);}));});

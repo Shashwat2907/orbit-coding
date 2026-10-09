@@ -1,0 +1,2 @@
+// Only editor text is exposed. No requests, cookies, or platform session credentials are intercepted.
+window.addEventListener('message',e=>{if(e.source!==window||e.origin!==location.origin||e.data?.channel!=='orbit-editor-request')return;const models=window.monaco?.editor?.getModels?.()||[];const code=models.find(m=>m.getLanguageId?.()==='cpp')?.getValue?.()||models[0]?.getValue?.()||'';window.postMessage({channel:'orbit-editor-response',code:String(code).slice(0,100000)},location.origin);});
