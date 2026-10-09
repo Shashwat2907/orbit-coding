@@ -1,2 +1,0 @@
-import {endpoint,owner,json} from '@/lib/server/http';import {load} from '@/lib/server/store';
-export async function GET(r:Request){return endpoint(async()=>{const s=await load(await owner(r)),record=s.sessions.find(x=>x.id===new URL(r.url).searchParams.get('id'));if(!record)throw new Error('Session not found.');return json({...record,title:s.tasks.find(t=>t.id===record.taskId)?.title||'Study session'});});}
