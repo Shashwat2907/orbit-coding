@@ -15,6 +15,6 @@ This build is a private review release, not a completed acceptance run.
 | AI insights | Own-code review combines attempts, earlier source, reflections and coaching. Analysis remains queued without an authorized free key/consent. Real C++ quality evaluation remains incomplete. |
 | Calendar and push | Read-only CalDAV and PWA push setup are implemented. iCloud login and delivery on installed iPhone/iPad apps are unverified. |
 | UI and motion | New material system, working/supporting grid, themes, touch controls, live abstract character and reduced motion are implemented. Browser tooling was unavailable for this pass; responsive visual QA remains incomplete. |
-| Closed-page jobs | Private writer and durable lease are implemented. A deployed writer and linked schedule must be exercised independently before unattended updates are claimed. |
+| Closed-page jobs | Production service-authenticated POST and durable GET readback succeeded. Public LC/CF source access succeeded; GitHub returned 403 and requires retry/authenticated setup. The probe found zero initialized owner workspaces, so real learning updates are not yet demonstrated. Sites rejected a 15-minute cadence; background collection is being configured hourly with a separate 23:30 reminder-only run. Schedule creation and real device delivery remain separate checks. |
 
 Private account credentials and original roadmap runtime data remain outside Git. The existing source spreadsheets have not been edited by this implementation pass.
