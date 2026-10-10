@@ -12,3 +12,14 @@ export function commandIntent(text: string): CommandMode {
 export function commandText(text: string) {
   return text.replace(/^\/(find|ask|do)\b\s*/i, '').trim();
 }
+
+// Search wins for exact saved titles/identifiers. An unavailable index must not
+// be mistaken for an empty database. Routing never sends a model request.
+export function resolveCommand(text:string,hasExactMatch:boolean,matches:number,searchState:'pending'|'ready'|'failed'):CommandMode{
+ const intent=commandIntent(text);
+ if(!text.trim())return 'find';
+ if(/^\/(ask|do)\b/i.test(text.trim()))return intent;
+ if(hasExactMatch||/^\/find\b/i.test(text.trim()))return 'find';
+ if(intent!=='find')return intent;
+ return searchState==='ready'&&matches===0?'ask':'find';
+}

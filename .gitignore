@@ -54,3 +54,7 @@ next-env.d.ts
 
 /extension/assets/
 /public/extension-preview/
+
+.dev.vars*
+/extension/guide-assets/
+/public/guide-preview/

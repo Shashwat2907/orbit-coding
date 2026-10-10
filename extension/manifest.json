@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Orbit companion",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Your private coding workspace beside your own submissions.",
   "permissions": [
     "storage",
@@ -27,12 +27,24 @@
   "content_scripts": [
     {
       "matches": [
+        "https://leetcode.com/*"
+      ],
+      "js": [
+        "platform-bridge.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
         "https://leetcode.com/*",
         "https://codeforces.com/*"
       ],
       "js": [
         "capture.js",
-        "telemetry.js"
+        "telemetry.js",
+        "guide-assets/guide.js",
+        "history.js"
       ],
       "run_at": "document_idle"
     },

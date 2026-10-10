@@ -1,7 +1,41 @@
 import type {Workspace,Attempt} from '../domain/types';
 import {snapshot,readCode} from './store';
 import {diffLines} from '../domain/diff';
-import {today,complete} from '../domain/planning';
+import {complete} from '../domain/planning';
 import {problemIdentity,taskForSubmission,registerObservedProblem} from '../domain/problem-history';
 export const canonical=problemIdentity;
-export async function capture(s:Workspace,owner:string,input:{provider:Attempt['provider'];providerId:string;problemUrl:string;title:string;verdict:string;timestamp:string;language:string;editorEpisodeId?:string;code?:string;runtime?:string;memory?:string}){const existing=s.attempts.find(a=>a.provider===input.provider&&a.providerId===input.providerId);if(existing){let changed=false;if(input.editorEpisodeId&&!existing.editorEpisodeId){existing.editorEpisodeId=input.editorEpisodeId;changed=true;}if(input.code&&!existing.codeKey){existing.codeKey=await snapshot(owner,existing.id,input.code);s.jobs.push({id:crypto.randomUUID(),kind:'analysis',payload:{attemptId:existing.id},status:'pending',attempts:0,nextAt:new Date().toISOString()});changed=true;}if(existing.verdict!==input.verdict&&!(['Accepted','OK'].includes(existing.verdict)&&/pending|testing|running/i.test(input.verdict))){existing.verdictHistory=[...(existing.verdictHistory||[{verdict:existing.verdict,observedAt:existing.timestamp}]),{verdict:input.verdict,observedAt:new Date().toISOString()}];existing.verdict=input.verdict;registerObservedProblem(s,input);changed=true;const task=s.tasks.find(t=>t.id===existing.taskId);if(task&&!complete(task)&&['Accepted','OK'].includes(input.verdict)){task.status='solved';s.jobs.push({id:crypto.randomUUID(),kind:'sheets',payload:{taskId:task.id},status:'pending',attempts:0,nextAt:new Date().toISOString()});}}return changed;}const id=crypto.randomUUID(),active=s.sessions.find(x=>!x.endedAt);const task=taskForSubmission(s.tasks,s.sessions,input.problemUrl,input.timestamp);const attempt:Attempt={...input,id,assistance:'Unknown',taskId:task?.id,sessionId:active&&task&&active.taskId===task.id&&Date.parse(active.startedAt)<=Date.parse(input.timestamp)?active.id:undefined};delete (attempt as Attempt&{code?:string}).code;if(input.code){attempt.codeKey=await snapshot(owner,id,input.code);const previous=s.attempts.filter(a=>canonical(a.problemUrl)===canonical(input.problemUrl)&&a.timestamp<input.timestamp&&a.codeKey).sort((a,b)=>b.timestamp.localeCompare(a.timestamp))[0];if(previous){const lines=diffLines(await readCode(owner,previous.codeKey),input.code);attempt.changeSummary={comparedTo:previous.id,added:lines.filter(l=>l.type==='added').length,removed:lines.filter(l=>l.type==='removed').length};}}s.attempts.push(attempt);registerObservedProblem(s,input);if(input.code)s.jobs.push({id:crypto.randomUUID(),kind:'analysis',payload:{attemptId:id},status:'pending',attempts:0,nextAt:new Date().toISOString()});if(task&&['Accepted','OK'].includes(input.verdict)){task.status='solved';s.jobs.push({id:crypto.randomUUID(),kind:'sheets',payload:{taskId:task.id},status:'pending',attempts:0,nextAt:new Date().toISOString()});}return true;}
+type CaptureInput={provider:Attempt['provider'];providerId:string;problemUrl:string;title:string;verdict:string;timestamp:string;language:string;editorEpisodeId?:string;code?:string;runtime?:string;memory?:string};
+function analyse(s:Workspace,attemptId:string){if(!s.jobs.some(j=>j.kind==='analysis'&&j.payload.attemptId===attemptId&&['pending','running'].includes(j.status)))s.jobs.push({id:crypto.randomUUID(),kind:'analysis',payload:{attemptId},status:'pending',attempts:0,nextAt:new Date().toISOString()});}
+async function attachCode(s:Workspace,owner:string,attempt:Attempt,code:string){
+ attempt.codeKey=await snapshot(owner,attempt.id,code);
+ // History can arrive newest first. Recompute the next captured source as well,
+ // so an older imported snapshot becomes its real comparison baseline.
+ const sources=s.attempts.filter(a=>canonical(a.problemUrl)===canonical(attempt.problemUrl)&&a.codeKey).sort((a,b)=>a.timestamp.localeCompare(b.timestamp)||a.providerId.localeCompare(b.providerId));
+ const index=sources.findIndex(a=>a.id===attempt.id);
+ for(const position of [index,index+1]){
+  if(position<0||position>=sources.length)continue;
+  const current=sources[position],previous=sources[position-1];
+  if(previous){const lines=diffLines(await readCode(owner,previous.codeKey),current.id===attempt.id?code:await readCode(owner,current.codeKey));current.changeSummary={comparedTo:previous.id,added:lines.filter(l=>l.type==='added').length,removed:lines.filter(l=>l.type==='removed').length};}
+  analyse(s,current.id);
+ }
+}
+function markSolved(s:Workspace,taskId:string|undefined){const task=s.tasks.find(t=>t.id===taskId);if(task&&!complete(task)){task.status='solved';s.jobs.push({id:crypto.randomUUID(),kind:'sheets',payload:{taskId:task.id},status:'pending',attempts:0,nextAt:new Date().toISOString()});}}
+export async function capture(s:Workspace,owner:string,input:CaptureInput){
+ const existing=s.attempts.find(a=>a.provider===input.provider&&a.providerId===input.providerId);
+ if(existing){
+  let changed=false;
+  if(input.editorEpisodeId&&!existing.editorEpisodeId){existing.editorEpisodeId=input.editorEpisodeId;changed=true;}
+  if(input.code&&!existing.codeKey){await attachCode(s,owner,existing,input.code);changed=true;}
+  if(existing.verdict!==input.verdict&&!(['Accepted','OK'].includes(existing.verdict)&&/pending|testing|running/i.test(input.verdict))){
+   existing.verdictHistory=[...(existing.verdictHistory||[{verdict:existing.verdict,observedAt:existing.timestamp}]),{verdict:input.verdict,observedAt:new Date().toISOString()}];existing.verdict=input.verdict;registerObservedProblem(s,input);changed=true;
+   if(['Accepted','OK'].includes(input.verdict))markSolved(s,existing.taskId);
+  }
+  return changed;
+ }
+ const id=crypto.randomUUID(),active=s.sessions.find(x=>!x.endedAt),task=taskForSubmission(s.tasks,s.sessions,input.problemUrl,input.timestamp);
+ const attempt:Attempt={...input,id,assistance:'Unknown',taskId:task?.id,sessionId:active&&task&&active.taskId===task.id&&Date.parse(active.startedAt)<=Date.parse(input.timestamp)?active.id:undefined};delete (attempt as Attempt&{code?:string}).code;
+ s.attempts.push(attempt);if(input.code)await attachCode(s,owner,attempt,input.code);
+ registerObservedProblem(s,input);
+ if(['Accepted','OK'].includes(input.verdict))markSolved(s,task?.id);
+ return true;
+}

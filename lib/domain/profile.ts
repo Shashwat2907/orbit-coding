@@ -1,7 +1,7 @@
 import type {Connection} from './types';
 export type CodingPlatform='leetcode'|'codeforces';
 export type ContestRecord={id:string;provider:CodingPlatform;title:string;url?:string;timestamp:string;rating:number|null;previousRating?:number|null;rank:number|null;solved?:number|null;total?:number|null;finishSeconds?:number|null};
-export type ProviderProfile={solvesComplete?:boolean;recentSubmissionCount?:number;contests?:ContestRecord[];contestCoverage?:string;contestError?:string;calendar?:Record<string,number>;calendarCoverage?:string;calendarError?:string};
+export type ProviderProfile={browserObservedAt?:string;solvesComplete?:boolean;recentSubmissionCount?:number;contests?:ContestRecord[];contestCoverage?:string;contestError?:string;calendar?:Record<string,number>;calendarCoverage?:string;calendarError?:string};
 export function providerProfile(connection?:Connection):ProviderProfile {
  const d=connection?.data;if(!d||typeof d!=='object')return {};
  return d as ProviderProfile;
