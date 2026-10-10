@@ -18,3 +18,9 @@ This build is a private review release, not a completed acceptance run.
 | Closed-page jobs | Production service-authenticated POST and durable GET readback succeeded. Public LC/CF source access succeeded; GitHub returned 403 and requires retry/authenticated setup. The probe found zero initialized owner workspaces, so real learning updates are not yet demonstrated. Sites rejected a 15-minute cadence; hourly collection and a daily 23:30 reminder-only task are saved and enabled in Asia/Kolkata. Both private workers passed write/readback. First scheduled runs and real device delivery are still unverified. |
 
 Private account credentials and original roadmap runtime data remain outside Git. The existing source spreadsheets have not been edited by this implementation pass.
+
+## Recovery prototype update — 10 October
+
+The approved recovery PRD supersedes earlier design/completion statements. The local UI now has an original procedural 3D Orby and unified command surface; the extension retains its prior companion and relay until the independent capture milestone. Personal difficulty/custom labels are stored separately, guarded against stale edits and mapped to the imported Past solves C column for pending mirroring. No actual company dataset has been imported. Profile identity and source lifetime counts are displayed alongside partial observed history.
+
+Supabase clients and verified-owner paginated evidence reads are prepared and tested. Application routes still use D1/R2 and Sites authentication. Live migration, complete contests/history, automatic semantic analysis quality, independent extension pairing and actual device/Sheet/calendar/push verification remain incomplete. See recovery-validation.md for the precise evidence and recovery-prd.md for the next implementation sequence. No revised release has been published.

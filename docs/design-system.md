@@ -1,29 +1,25 @@
-# Orbit: a deliberate work surface
+# Orbit — recovery design system
 
-The references share quiet chrome, strong hierarchy, spatial continuity and responsive material. We borrow those principles rather than copying a landing page into a daily planner. UI UX Pro Max's two design-system searches returned marketing/documentation patterns, which do not fit this application. Its accessibility, interaction and motion rules remain useful. Anthropic's frontend-design guidance informs the composition.
+This replaces the previous mineral/grain and abstract-orb direction. The approved recovery PRD is the source of scope. Anthropic's [frontend-design skill](https://github.com/anthropics/skills/blob/main/skills/frontend-design/SKILL.md) informs the subject-specific hierarchy, original character and critique process. A design generator's marketing template is not the product design.
 
-## Material and hierarchy
+## Composition and material
 
-The outer shell is warm graphite paper. The workspace is a pale mineral surface; a single dark focus surface anchors the next action. Fig identifies DSA, eucalyptus identifies development. Text and icons repeat the track meaning. Grain is a low-opacity static SVG texture, never applied over text. Dividers and aligned rows carry grouping rather than identical floating cards.
+The outer shell is quiet graphite or cool porcelain, with one continuous working canvas. Navigation, the command surface and the agenda share alignment. Violet marks attention; green marks development. Color never carries track/status meaning alone. No grain overlay remains. Surface depth comes from borders, soft inner material and context, with the original 3D character carrying most visual expression.
 
-System display typography follows the user's Mac/iPad/iPhone references, with tabular monospaced time and identifiers. Titles use 32/40, sections 18/24, body 15/24, metadata 12/18. Mobile editable fields remain 16px to prevent Safari zoom. Spacing follows 4/8/12/16/24/32/48. Desktop uses a 2:1 working/supporting grid. Tablet moves supporting information below the agenda. Phone preserves all five destinations in bottom navigation.
+Typography uses the device's system family. Hierarchy comes from size, weight, contrast and spacing; measurements use tabular numerals. Spacing follows 4/8/12/16/24/32/48. Each layout element has a purpose: the next task controls are attached to that task; exact approved time blocks form the agenda; capacity/observations form a secondary rail. At tablet widths the rail moves below the agenda before the main work becomes cramped. Phone navigation moves to the bottom and retains all destinations.
 
-## Interaction rationale
+## Context and direct interaction
 
-Start/resume sits beside the exact work it controls. An original animated abstract form shares that focus surface, so coaching has a task context. It responds to attention; listening and thinking have distinct motion. Hidden pages and offscreen forms pause. Reduced motion preserves the static state and text status.
+Search and coaching share one composer. Deterministic intent routing is visible and overrideable. Local search is immediate; the server lookup is debounced; typing does not invoke a model. Questions have explicit task context and editable dictation. Natural-language scheduling remains visibly incomplete until implemented. A single native dialog owns focus, background inertness and dismissal. Task and problem inspectors fill the phone viewport; desktop uses a context-preserving side inspector. Closing notes or an unsent question exposes an inline draft guard.
 
-The week selector stays aligned regardless of task density. Capacity sits beside available windows. Connection health explains observed activity nearby. Empty development history offers repository connection; manual attempt entry remains a fallback in Tracker.
+The task workspace puts the problem/resource link first, then outcome criteria, optional notes and automatically linked work. It does not ask the user to paste evidence. Captured work and verified understanding are separate. The journal exposes attempts, exact code comparison, notes and retained replay; personal difficulty is editable separately from platform metadata, including custom labels. Company chips require actual sourced records.
 
-Motion uses 160ms press feedback and 240ms decelerating entrance. Only the companion has ambient movement. Navigation and dialogs never animate the whole page or delay work. Focus rings, 44px controls, keyboard routes and explicit failure states are part of the design.
+## Character and motion
 
-## Verification
+Orby is an original procedural model (`components/OrbyScene.tsx`): a split porcelain shell, recessed face, hinged feelers and articulated hands. Pose source is `shared/orby-character.mjs`. Listening, thinking, uncertainty, help, success and rest change the rig; pose changes interpolate and can be interrupted. Pointer attention is subtle. No heavy shader/environment dependency is required. One lazily loaded canvas is mounted in the open command surface; hidden pages unmount it, reduced motion uses settled poses and low-power devices have a matching SVG fallback. Extension use of this model is a later implementation requirement, not complete.
 
-Review phone, tablet and desktop with real imported titles, long descriptions, errors and both themes. Verify controls in the browser. Visual redesign does not establish unattended sync or complete source coverage.
+Day/mode/journal markers explain selection through shared layout. Press/hover states acknowledge interaction. Reading surfaces do not repeatedly fade or slide in. The frequent session clock renders independently of the rest of the workspace; unchanged polling revisions do not replace the workspace state. Initial loading/network/performance still require measurement before accepting responsiveness targets.
 
-## Problem journal and profile iteration
+## Verification boundary
 
-The journal puts the source problem beside the title and separates reading history from editing notes. Desktop shows an attempt rail beside code; phone moves that rail above code. Four short section controls preserve location with a Motion shared-layout marker; content enters over 180ms with reduced-motion support. Dialogs are explicitly centered, have accessible names, preserve focus and guard unsaved notes even on Escape. Evidence categories link directly to the selected submission.
-
-Profile activity uses a restrained sage scale, numeric day detail and platform filters. Heatmap navigation has one tab stop plus arrow keys. Horizontal scrolling is confined to the calendar/attempt/code surface; it must not widen the page. Small-screen daily targets must remain touch accessible. The profile labels partial source coverage beside its totals so missing history cannot masquerade as poor performance.
-
-This is an incremental workspace correction, not approval of the whole visual direction. The remaining task form, companion and main-page composition still need redesign and workflow verification.
+This milestone is a working visual prototype using actual imported records, not full product acceptance. Browser checks cover desktop/tablet/phone widths, command routing, record opening, task draft protection and phone inspector sizing. Actual Safari installed-app, keyboard/dictation permission, cross-device and slow-device performance checks remain required. User review of Dashboard, journal and Orby precedes extending this system throughout the product.

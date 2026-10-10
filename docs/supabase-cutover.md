@@ -26,3 +26,9 @@ Live rollback-only verification: a second user sees no first-user submissions or
 Frontend: TypeScript, React 19, Vinext/Vite, accessible Base UI primitives, Tailwind and authored CSS, Motion, PWA shell. Current server: resource routes and separate planning/learning/coaching/integration modules on Cloudflare Workers; indexed D1 records and R2 code/replay objects, Sites private authentication. Supabase Postgres exists and is verified, but those routes have not switched to it. The website must not show a fake connected database state.
 
 Deterministic counts, replay, diffs and scheduling work without AI. Semantic code/pattern interpretation still needs validated model output and an actual configured provider/worker. Local Ollama remains an evaluation option, not verified free unattended hosting. Orby's redesigned character and interaction remain a separate unfinished product requirement.
+
+## Prepared repository (10 October recovery prototype)
+
+`lib/supabase/clients.ts` provides typed SSR/browser clients with the current cookie contract. The response owner must propagate both refreshed cookies and cache headers. `authenticatedEvidence` obtains the owner through `auth.getUser()`, scopes reads explicitly and through RLS, caps pages at 50 and uses timestamp/ID cursors. Notes go through the version-guarded RPC; client writes cannot fabricate provider evidence. These utilities are not wired into the Sites routes, and therefore do not establish runtime cutover. No privileged credential is included in the client bundle.
+
+Next implementation gate: independent Auth callback/proxy and account setup; complete owned planning schemas; archive owner mapping and dry-run importer; cutover with actual two-account and rollback verification. Do not enable a second writer while D1 remains authoritative.
