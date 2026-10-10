@@ -100,12 +100,14 @@ DO $$ declare tbl text; begin
  foreach tbl in array array['learner_profiles','coding_accounts','learning_episodes','problem_notes','submissions','editor_events','learning_findings','finding_submission_evidence','learning_outbox'] loop
  execute format('alter table public.%I enable row level security',tbl);
  execute format('create policy owner_read on public.%I for select to authenticated using ((select auth.uid())=user_id)',tbl);
+ execute format('revoke all on public.%I from authenticated',tbl);
  execute format('grant select on public.%I to authenticated',tbl);
  execute format('revoke all on public.%I from anon',tbl);
  end loop;
 end $$;
 alter table public.problem_catalog enable row level security;
 create policy catalog_read on public.problem_catalog for select to authenticated using(true);
+revoke all on public.problem_catalog from authenticated;
 grant select on public.problem_catalog to authenticated;
 revoke all on public.problem_catalog from anon;
 -- Editable notes retain optimistic concurrency via a single authenticated RPC.

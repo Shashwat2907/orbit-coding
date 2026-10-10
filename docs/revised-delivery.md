@@ -57,3 +57,8 @@ For personal free inference, evaluate an Ollama worker on the user's Mac. Struct
 Orby's redesign remains outstanding: one shared contextual character, consistent identity across website/extension, intent-based listening/thinking/uncertain/relaxed/celebration states, speech transcription and evidence-aware conversations. Do not describe the existing pearl SVG and chat panel as the finished companion.
 
 Company-tag candidates: liquidslr/leetcode-company-wise-problems and snehasishroy/leetcode-companywise-interview-questions. Their conventional LICENSE endpoints returned 404 during inspection; redistribution terms and data provenance have not been established. No data imported. An eventual association includes source URL, source date, confidence and attribution; community tags are not verified hiring frequency. Do not copy premium statement/solution content.
+
+
+### Provisioning update — 10 October 2026
+
+The user supplied the newly created Orbit project URL. Verified project `gcduukmpipmgmzfbthfr`, Shashwat organization, Mumbai, healthy. The phase-1 schema and advisor fixes are now deployed and checked on real Postgres. This supersedes the provisioning blocker above. The application has not switched databases or identities. The automatic evidence pipeline described above is now implemented locally, including durable editing totals and replay controls, but real signed-in platform coverage and unattended retention still require verification. See `supabase-cutover.md`.

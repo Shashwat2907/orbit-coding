@@ -6,10 +6,14 @@ test('Postgres schema isolates users, guards notes, deduplicates submissions and
  const db=new PGlite();
  try{
  await db.exec(`create role anon; create role authenticated; create schema auth;
+ alter default privileges in schema public grant all on tables to authenticated;
  create table auth.users(id uuid primary key);
  create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+ create function public.rls_auto_enable() returns event_trigger language plpgsql as $$ begin return; end $$;
  grant usage on schema auth to authenticated; grant execute on function auth.uid() to authenticated;`);
- await db.exec(await readFile(new URL('../supabase/migrations/202610090001_learning_evidence.sql',import.meta.url),'utf8'));
+ await db.exec(await readFile(new URL('../supabase/migrations/20261010034314_learning_evidence.sql',import.meta.url),'utf8'));
+ await db.exec(await readFile(new URL('../supabase/migrations/20261010034624_evidence_access_and_indexes.sql',import.meta.url),'utf8'));
+ assert.equal((await db.query("select has_function_privilege('anon','public.rls_auto_enable()','EXECUTE') as permitted")).rows[0].permitted,false);
  const u='00000000-0000-4000-8000-000000000001',v='00000000-0000-4000-8000-000000000002';
  await db.query('insert into auth.users values ($1),($2)',[u,v]);
  const problem=(await db.query("insert into problem_catalog(provider,provider_key,title,url) values('leetcode','two-sum','Two Sum','https://leetcode.com/problems/two-sum/') returning id")).rows[0].id;
@@ -27,6 +31,8 @@ test('Postgres schema isolates users, guards notes, deduplicates submissions and
  await assert.rejects(db.query("insert into problem_notes(user_id,problem_id,body) values($1,$2,'bypass')",[u,problem]));
  await db.exec(`set request.jwt.claim.sub='${u}';`);
  assert.equal((await db.query('select * from submissions')).rows.length,1);
+ await assert.rejects(db.query("update submissions set verdict='Accepted'"));
+ await assert.rejects(db.query("insert into problem_catalog(provider,provider_key,title,url) values('leetcode','fake','Fake','https://leetcode.com/problems/fake/')"));
  await db.query("select public.save_problem_note($1,'first',0)",[problem]);
  await assert.rejects(db.query("select public.save_problem_note($1,'stale',0)",[problem]));
  await db.query("select public.save_problem_note($1,'second',1)",[problem]);

@@ -27,7 +27,7 @@ Do not paste credentials into chat. Use the private connection setup or Sites en
 
 ## Backend boundaries
 
-`lib/domain` owns scheduling, learning comparisons, search indexing, and evidence interpretation. `lib/server` owns encrypted credentials, durable persistence, provider adapters, code snapshots, external synchronization, and notifications. API routes validate input and delegate to these modules. The D1 workspace aggregate is the transaction boundary: optimistic revision checks save progress and outbox jobs together. Stable IDs and provenance remain attached to imported records. Code lives in owner-prefixed R2 objects. Search is persistently indexed in the workspace aggregate.
+`lib/domain` owns scheduling, learning comparisons, search indexing, and evidence interpretation. `lib/server` owns encrypted credentials, durable persistence, provider adapters, code snapshots, external synchronization, and notifications. API routes validate input and delegate to these modules. The D1 metadata revision is the transaction boundary: optimistic revision checks save progress and outbox jobs together. Stable IDs and provenance remain attached to imported records. Code lives in owner-prefixed R2 objects. Search uses independently owned indexed records.
 
 The application persists independently owned, indexed records in D1, with a metadata revision controlling atomic progress and outbox updates. Legacy single-row data migrates once. Restoration validates the archive, rejects duplicate IDs/missing prerequisites/multiple timers, preserves current credentials, restores snapshots under the current owner, and rebuilds search and review indexes. Exports exclude credentials and device subscriptions. Server-side domain operations still hydrate the full owner history; this remaining boundary needs measurement and bounded queries before very large histories.
 
@@ -40,7 +40,7 @@ See `docs/background-sync.md` for the invocation and verification contract. A sa
 
 ## Revised architecture and verification
 
-The initial aggregate has been replaced by 15 owned record collections plus a workspace metadata row and sync leases. Attempts have a unique provider identity and timeline/problem indexes; sessions have a database constraint permitting one active timer per owner. Transactional optimistic writes update only changed records and enqueue jobs with progress. Code and development diffs live in R2. A repository interface separates the domain from D1; Postgres is not currently deployed.
+The initial aggregate has been replaced by 15 owned record collections plus a workspace metadata row and sync leases. Attempts have a unique provider identity and timeline/problem indexes; sessions have a database constraint permitting one active timer per owner. Transactional optimistic writes update only changed records and enqueue jobs with progress. Code and development diffs live in R2. A repository interface separates the domain from D1; Orbit’s phase-1 Postgres evidence schema is deployed to Supabase in Mumbai. The application still persists through D1/R2 while Auth, the repository adapter and data migration are implemented.
 
 The page returns bounded recent history; `/api/history` provides cursor-based attempts and `/api/search` searches the saved index. Server domain operations still hydrate the full owned learning record. This is a remaining performance boundary to measure before very large histories; the 15,000-attempt SQLite fixture verifies independent rows and unchanged-history writes, not production throughput or unlimited scale.
 
@@ -49,3 +49,14 @@ The page returns bounded recent history; `/api/history` provides cursor-based at
 Development activity retains individual commits and R2 file snapshots. The Development tab reviews diffs, suggests a context by shared terms, and links evidence without automatically awarding mastery. Captured attempt code queues semantic reviews after AI connection/consent; free-tier quota and missing source remain visible constraints.
 
 Design rationale: `docs/design-system.md`. Delivery revision: `docs/revised-delivery.md`. Run TypeScript, the planning/storage/reconciliation tests, and `scripts/verify-local.mjs` for local checks. The integration suite archives and restores the local preview workspace; do not run it against a production database.
+
+
+## Current capture and database checkpoint — 10 October 2026
+
+Supabase project: `gcduukmpipmgmzfbthfr` (Orbit, Shashwat organization, Mumbai). Applied migrations and generated database types are in `supabase/` and `db/supabase.types.ts`. Live SQL checks passed owner isolation, restricted writes, note conflicts and transactional analysis jobs; fixtures were rolled back. The security advisor is clear. This is a deployed database foundation, **not an application cutover**. See `docs/supabase-cutover.md` for the remaining work.
+
+The local extension archive is version 0.2.0. Unzip `public/orbit-extension.zip`, load that directory through the browser’s extension developer controls, and choose **Local preview** in its popup. Keep Orbit running at http://localhost:5173, sign in to the preview, then select **Pair with signed-in Orbit**. Enable editor replay separately if wanted. Never paste platform cookies or Supabase secrets into chat. The published target still runs an earlier build and cannot accept this editor protocol until a reviewed release is deployed.
+
+Replay supports checkpoint/edit scrubbing and displays missing checkpoints explicitly. Automatic foreground editor activity is distinct from the deliberate focus timer. Five-second activity pulses use a 60-second idle threshold; overlapping device intervals do not inflate totals. Replay events expire after 90 days through the synchronization cleanup hook. Durable daily totals and submitted code remain separate. Backups include daily activity summaries; restoration rejects concurrent capture changes and commits totals with learning records. Detailed replay objects are excluded from the general archive.
+
+Real signed-in LeetCode and Codeforces capture still needs verification. LeetCode uses an accessible submission-status endpoint and a supported Monaco editor; Codeforces requires an exact submission verdict row and complete editor source. Unsupported layouts, inaccessible editor APIs and overlarge source create a capture gap. Fixture checks establish protocol correctness, not platform coverage. Device pairing keeps queued records attached to their original owner and target; legacy unpaired captures need review rather than reassignment.

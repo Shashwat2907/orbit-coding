@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {problemIdentity,workPeriods,problemFindings} from '../lib/domain/problem-history.ts';
-import type {Attempt} from '../lib/domain/types.ts';
+import {problemIdentity,workPeriods,problemFindings,taskForSubmission,registerObservedProblem} from '../lib/domain/problem-history.ts';
+import type {Attempt,Task,Session,Workspace} from '../lib/domain/types.ts';
 const a=(id:string,verdict:string,timestamp:string,extra:Partial<Attempt>={}):Attempt=>({id,verdict,timestamp,provider:'leetcode',providerId:id,problemUrl:'https://leetcode.com/problems/two-sum/',title:'Two Sum',language:'C++',assistance:'Unknown',...extra});
 test('identifies the same problem across platform routes without merging different contests',()=>{
  assert.equal(problemIdentity('https://leetcode.com/problems/two-sum/submissions/123/?envType=daily-question'),'leetcode:two-sum');
@@ -22,4 +22,21 @@ test('counts only terminal failure evidence and never calls changes a strategy p
  assert.equal(findings.find(f=>f.category==='Efficiency')?.evidenceIds.length,2);
  assert.equal(findings.find(f=>f.category==='Coverage')?.evidenceIds.length,3);
  assert.ok(!findings.some(f=>f.title.includes('strategy')));
+});
+
+test('old submissions cannot complete a later revision; current work links to its due learning task',()=>{
+ const tasks=[{id:'first',track:'dsa',resource:'https://leetcode.com/problems/two-sum/',date:'2026-10-01',status:'not_started'},{id:'revision',track:'dsa',resource:'https://leetcode.com/problems/two-sum/',date:'2026-10-10',status:'not_started'}] as Task[];
+ assert.equal(taskForSubmission(tasks,[],tasks[0].resource,'2026-10-09T08:00:00Z')?.id,'first');
+ assert.equal(taskForSubmission(tasks,[],tasks[0].resource,'2026-10-10T08:00:00Z')?.id,'revision');
+ tasks[0].status='done';assert.equal(taskForSubmission(tasks,[],tasks[0].resource,'2026-10-09T08:00:00Z'),undefined);
+ const active=[{id:'session',taskId:'first',startedAt:'2026-10-11T08:00:00Z',endedAt:null}] as Session[];tasks[0].status='in_progress';assert.equal(taskForSubmission(tasks,active,tasks[0].resource,'2026-10-10T08:00:00Z')?.id,'revision');
+});
+test('observed problems register once, preserve personal notes and retain newest accepted date',()=>{
+ const s={problems:[]} as unknown as Workspace;const input=a('1','Wrong Answer','2026-10-09T08:00:00Z');
+ const p=registerObservedProblem(s,input);assert.equal(p.sourceRow,0);assert.equal(p.assistance,'Unknown');assert.equal(p.lastSolved,'');p.notes='Check overflow';
+ registerObservedProblem(s,{...input,problemUrl:input.problemUrl+'submissions/123/',verdict:'Accepted',timestamp:'2026-10-10T08:00:00Z'});
+ registerObservedProblem(s,{...input,verdict:'Accepted'});assert.equal(s.problems.length,1);assert.equal(p.notes,'Check overflow');assert.equal(p.lastSolved,'2026-10-10T08:00:00Z');
+});
+test('captured editing periods separate retry groups without assuming a revision',()=>{
+ const periods=workPeriods([a('1','Wrong Answer','2026-10-09T08:00:00Z',{editorEpisodeId:'editor-1'}),a('2','Accepted','2026-10-09T08:03:00Z',{editorEpisodeId:'editor-2'})]);assert.equal(periods.length,2);assert.equal(periods[0].basis,'captured editor period');
 });

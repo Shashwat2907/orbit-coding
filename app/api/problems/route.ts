@@ -25,6 +25,7 @@ export async function GET(request:Request){return endpoint(async()=>{
   if(current){const previous=rows.filter(a=>a.timestamp<current.timestamp&&a.codeKey).sort((a,b)=>b.timestamp.localeCompare(a.timestamp))[0];comparison={attempt:current,code:await readCode(user,current.codeKey),previous:previous||null,previousCode:previous?await readCode(user,previous.codeKey):null};}
   const stored=await db.prepare('SELECT data FROM insights WHERE owner=?').bind(user).all<{data:string}>();
   const relevant=new Set([id,...ids]);
+  const editor=await db.prepare('SELECT COUNT(DISTINCT episode_id) AS total FROM editor_events WHERE owner=? AND problem_identity=? AND expires_at>?').bind(user,identity,new Date().toISOString()).first<{total:number}>();
   const insights=stored.results.map(r=>JSON.parse(r.data) as Insight).filter(i=>i.evidenceIds.some(e=>relevant.has(e)));
-  return json({problem,attempts:rows.slice(offset,offset+100),total:rows.length,next:offset+100<rows.length?offset+100:null,periods:workPeriods(rows).map(p=>({...p,attempts:p.attempts.map(a=>a.id)})),findings:problemFindings(rows),insights,comparison,replay:{status:'not_captured',retentionDays:90},coverage:{code:rows.filter(a=>a.codeKey).length,accepted:rows.filter(a=>/^(accepted|ok)$/i.test(a.verdict)).length}});
+  return json({problem,editingPeriods:editor?.total||0,attempts:rows.slice(offset,offset+100),total:rows.length,next:offset+100<rows.length?offset+100:null,periods:workPeriods(rows).map(p=>({...p,attempts:p.attempts.map(a=>a.id)})),findings:problemFindings(rows),insights,comparison,replay:{status:editor?.total?'captured':'not_captured',retentionDays:90},coverage:{code:rows.filter(a=>a.codeKey).length,accepted:rows.filter(a=>/^(accepted|ok)$/i.test(a.verdict)).length}});
 });}

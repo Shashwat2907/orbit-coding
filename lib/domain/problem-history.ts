@@ -12,14 +12,14 @@ export function problemIdentity(value:string):string {
   }catch{return value.trim().toLowerCase();}
 }
 export const accepted=(a:Attempt)=>/^(accepted|ok)$/i.test(a.verdict);
-export type WorkPeriod={id:string;label:string;basis:'recorded session'|'recorded task'|'inferred gap';attempts:Attempt[]};
+export type WorkPeriod={id:string;label:string;basis:'captured editor period'|'recorded session'|'recorded task'|'inferred gap';attempts:Attempt[]};
 export function workPeriods(attempts:Attempt[]):WorkPeriod[]{
   const sorted=attempts.slice().sort((a,b)=>a.timestamp.localeCompare(b.timestamp)||a.id.localeCompare(b.id));
   const periods:WorkPeriod[]=[];
   for(const attempt of sorted){
     const last=periods.at(-1),previous=last?.attempts.at(-1);
-    const identity=attempt.sessionId||attempt.taskId;
-    const basis=attempt.sessionId?'recorded session':attempt.taskId?'recorded task':'inferred gap';
+    const identity=attempt.editorEpisodeId||attempt.sessionId||attempt.taskId;
+    const basis=attempt.editorEpisodeId?'captured editor period':attempt.sessionId?'recorded session':attempt.taskId?'recorded task':'inferred gap';
     const same=previous&&(identity ? last?.id===identity : last?.basis==='inferred gap'&&Date.parse(attempt.timestamp)-Date.parse(previous.timestamp)<6*3600_000);
     if(same)last!.attempts.push(attempt);
     else periods.push({id:identity||attempt.id,label:`Work period ${periods.length+1}`,basis,attempts:[attempt]});
@@ -39,4 +39,17 @@ export function problemFindings(attempts:Attempt[]):ProblemFinding[]{
   const missing=attempts.filter(a=>!a.codeKey);
   if(missing.length)findings.push({id:'source-coverage',category:'Coverage',title:`${missing.length} submission sources missing`,observation:'These verdicts were imported without submitted code.',nextStep:'Enable source capture in the extension for future attempts. Earlier code needs an authenticated source import.',uncertainty:'No strategy change or editor replay can be inferred from a verdict alone.',evidenceIds:missing.map(a=>a.id)});
   return findings;
+}
+
+export function taskForSubmission(tasks:import('./types.ts').Task[],sessions:import('./types.ts').Session[],url:string,timestamp:string){
+ const day=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(timestamp));
+ const candidates=tasks.filter(t=>t.track==='dsa'&&problemIdentity(t.resource)===problemIdentity(url)&&t.date<=day&&!['solved','done','independent','assisted'].includes(t.status));
+ const active=sessions.find(s=>!s.endedAt&&Date.parse(s.startedAt)<=Date.parse(timestamp));
+ return candidates.find(t=>t.id===active?.taskId)||candidates.sort((a,b)=>b.date.localeCompare(a.date)||a.id.localeCompare(b.id))[0];
+}
+export function registerObservedProblem(s:import('./types.ts').Workspace,input:Pick<Attempt,'title'|'problemUrl'|'provider'|'verdict'|'timestamp'>){
+ let problem=s.problems.find(p=>problemIdentity(p.url)===problemIdentity(input.problemUrl));
+ if(!problem){problem={id:crypto.randomUUID(),title:input.title,url:input.problemUrl,difficulty:'Unknown',topic:'',pattern:'',assistance:'Unknown',notes:'',lastSolved:'',submissionUrl:'',timeReported:'',source:`Observed ${input.provider} submission`,revision:'No',sourceRow:0};s.problems.push(problem);}
+ if(/^(accepted|ok)$/i.test(input.verdict)&&(!Number.isFinite(Date.parse(problem.lastSolved))||Date.parse(input.timestamp)>Date.parse(problem.lastSolved)))problem.lastSolved=input.timestamp;
+ return problem;
 }

@@ -3,3 +3,4 @@ body{width:280px;padding:24px;margin:0;background:#e8e7e2;color:#292b28;font:13p
 .orbit-form{width:100%;display:block}.form-body{transform-origin:100px 100px;animation:float 7s ease-in-out infinite}.form-listen-ring{display:none}@keyframes float{50%{transform:translateY(-5px) rotate(-4deg)}}@media(prefers-reduced-motion:reduce){*{animation:none!important}}
 
 .bridge-choice{display:flex;gap:10px;text-align:left;align-items:center;margin-top:18px;font-size:11px}.bridge-choice input{width:16px;height:16px;accent-color:#594861}
+.workspace-target{display:grid;gap:8px;text-align:left;margin-top:18px;font-size:12px}.workspace-target select{width:100%;min-height:44px;padding:8px;border-radius:8px;border:1px solid #deded5;background:white;font:inherit}.workspace-target select:focus-visible{outline:3px solid #594861;outline-offset:3px}
