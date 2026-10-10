@@ -25,3 +25,9 @@ The native private deployment is verified separately from browser UI testing. Br
 Connect the real external accounts through private Profile setup, select learning repositories/calendars, install the Arc extension, verify capture on supported platform pages, and verify device push. Exercise sheet preservation on the existing files and assess representative C++ coaching. Benchmark full-history server operations before very large histories; provision a Postgres adapter only if measurement and hosting choices justify migration.
 
 Earlier source milestones: `76dd8ac` foundation; `4de54c8` redesigned private review build. The Sites workflow records the exact subsequent source commit for each deployed version.
+
+## 10 October 2026 — problem journal and profile checkpoint
+
+Implemented dedicated problem-history reads, submission source comparison, evidence categories, editable notes, recorded/inferred work periods, combined/platform profile heatmap, recent activity, and a separate searchable task browser. Added Motion section transitions, explicit modal centering/naming/focus return, in-page unsaved-note protection, and a viewport scroll reset when navigating. Phone and desktop journal layouts inspected; tablet page width checked against viewport. In-browser Close/Escape note guards and task browsing verified. API integration checks passed and restored the original local data. Existing domain/storage suite: 27 passing checks. PostgreSQL schema test passes user isolation, foreign-key ownership, idempotency, optimistic note writes and transactional analysis enqueueing. Production build passed; database cutover and editor capture still incomplete.
+
+Supabase is connected; user chose the Shashwat organization and Mumbai. Its required cost lookup is unavailable, so no project has been created through this connector. No unrelated existing Supabase project has been changed. Detailed replay retention is 90 days.

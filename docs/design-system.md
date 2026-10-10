@@ -19,3 +19,11 @@ Motion uses 160ms press feedback and 240ms decelerating entrance. Only the compa
 ## Verification
 
 Review phone, tablet and desktop with real imported titles, long descriptions, errors and both themes. Verify controls in the browser. Visual redesign does not establish unattended sync or complete source coverage.
+
+## Problem journal and profile iteration
+
+The journal puts the source problem beside the title and separates reading history from editing notes. Desktop shows an attempt rail beside code; phone moves that rail above code. Four short section controls preserve location with a Motion shared-layout marker; content enters over 180ms with reduced-motion support. Dialogs are explicitly centered, have accessible names, preserve focus and guard unsaved notes even on Escape. Evidence categories link directly to the selected submission.
+
+Profile activity uses a restrained sage scale, numeric day detail and platform filters. Heatmap navigation has one tab stop plus arrow keys. Horizontal scrolling is confined to the calendar/attempt/code surface; it must not widen the page. Small-screen daily targets must remain touch accessible. The profile labels partial source coverage beside its totals so missing history cannot masquerade as poor performance.
+
+This is an incremental workspace correction, not approval of the whole visual direction. The remaining task form, companion and main-page composition still need redesign and workflow verification.
