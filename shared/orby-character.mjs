@@ -1,6 +1,6 @@
 // Original Orbit character: a porcelain field companion with a split shell,
 // recessed face, hinged feelers and articulated hands. Shared state contract.
-export const orbyStates = ['idle','attentive','listening','thinking','helping','uncertain','celebrating','resting'];
+export const orbyStates = ['idle','attentive','listening','thinking','helping','uncertain','celebrating','resting','greeting'];
 export function orbyPose(state) {
   return ({
     idle: {tilt:0, eye:1, arm:.12, mouth:.04, antenna:0},
@@ -10,6 +10,7 @@ export function orbyPose(state) {
     helping: {tilt:-.04, eye:1, arm:.75, mouth:.1, antenna:.18},
     uncertain: {tilt:.22, eye:.78, arm:.48, mouth:-.08, antenna:-.28},
     celebrating: {tilt:0, eye:.52, arm:1.65, mouth:.16, antenna:.45},
+    greeting: {tilt:-.1, eye:.9, arm:.3, mouth:.12, antenna:.3},
     resting: {tilt:.07, eye:.15, arm:0, mouth:0, antenna:-.3},
   })[state] || orbyPose('idle');
 }

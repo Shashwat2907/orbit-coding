@@ -24,3 +24,12 @@ Screenshots are local ignored artifacts in outputs/recovery-preview. The user ca
 ## Still required
 
 Dark-theme visual acceptance, real iPad/iPhone Safari and installed-app behavior, real speech input, keyboard/Back with dirty records, focus restoration after every route/overlay, measured INP/CLS/LCP and low-power graphics, real credentialed platform capture, authoritative Postgres runtime, provider completeness/contests, company importer, end-to-end code/coaching analysis, sheet formula/format preservation, calendar, push, retention jobs, full-object restoration and private deployment rollback. Prepared Supabase utilities and fixture tests do not satisfy these live requirements.
+
+## Focused refinement checks — 10 October 2026
+
+- 55 automated tests pass; TypeScript and production build pass. The graphics bundle-size warning remains; the website scene is lazy-loaded and the extension uses a local bundle.
+- Actual profile imports show LeetCode 192 lifetime solves (95 easy, 90 medium, 7 hard), two attended history records (0/4, unavailable rank, unverified source ratings excluded from trends), and public daily calendar; Codeforces 37 distinct accepted identities from 59 returned submissions, unrated and zero rated contests.
+- Combined/profile filters operate independently. Codeforces activity reports 59 recorded submissions, 19 active days and a 4-day observed streak; combined activity reports 518 recorded submissions, 108 active days and a 46-day observed streak in the displayed rolling year at verification time. These values can change on future sync.
+- Phone page width equals viewport width (390), including the 350px ledger; the heatmap scroll stays within its own container. Mobile command and attempt surfaces are 390×844 with the slide transition and Back action. An unsent QA question displayed the Keep writing / Discard guard and was not submitted.
+- Website and extension each mount one shared-model canvas while open; a touch greeting exposes the `greeting` state. The extension preview later settled to `resting`; its capture and relay controls are disabled outside an installed extension. Settings expand/collapse visibly, with replay and workspace controls in the expanded view. The built ZIP is v0.3.0, includes its popup entry, supports both local origins, and has no `eval`/`new Function` in the bundled entry.
+- No successful real AI response or installed-platform capture is asserted. Main-app native Back draft protection, installed iOS/PWA behavior and device frame-time measurements remain unverified.

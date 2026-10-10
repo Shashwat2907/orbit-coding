@@ -1,0 +1,18 @@
+import {orbyPose} from './orby-character.mjs';
+// A continuous, time-based rig: the website and extension use exactly these cues.
+export function orbyMotion(state, time, {reduced=false, x=0, y=0}={}) {
+  const p=orbyPose(state);
+  if(reduced)return {...p,turn:0,lift:0,eyeX:0,eyeY:0,left:-p.arm,right:p.arm,feet:0};
+  const rest=state==='resting', think=state==='thinking', listen=state==='listening', wave=state==='greeting', happy=state==='celebrating';
+  const blink=time%5.8>5.62?Math.max(.08,Math.abs((time%5.8-5.71)/.09)):1;
+  return {...p,
+    tilt:p.tilt+(think?Math.sin(time*2.4)*.055:rest?Math.sin(time*.8)*.025:Math.sin(time*1.5)*.012),
+    turn:x*.22+(think?Math.sin(time*.8)*.10:0),
+    lift:happy?Math.max(0,Math.sin(time*6))*.15:Math.sin(time*(rest?.9:1.6))*.035,
+    eye:p.eye*(rest?1:blink),eyeX:x*.05+(think?Math.sin(time*.8)*.04:0),eyeY:y*.025+(think?.025:0),
+    left:-p.arm+(listen?Math.sin(time*2)*.10:0),
+    right:wave?1.4+Math.sin(time*8)*.3:p.arm+(happy?Math.sin(time*6)*.2:0),
+    antenna:p.antenna+(listen?Math.sin(time*4)*.14:think?Math.sin(time*3)*.07:Math.sin(time*1.6)*.035),
+    feet:rest?0:Math.sin(time*(happy?6:1.6))*.045,
+  };
+}

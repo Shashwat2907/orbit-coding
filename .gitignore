@@ -51,3 +51,6 @@ next-env.d.ts
 !.env.example
 
 /supabase/.temp/
+
+/extension/assets/
+/public/extension-preview/

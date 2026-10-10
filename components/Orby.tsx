@@ -1,5 +1,5 @@
 'use client';
-import {Component, lazy, Suspense, useEffect, useState, type ReactNode} from 'react';
+import {Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode} from 'react';
 const Scene = lazy(() => import('./OrbyScene'));
 
 export function OrbyMark({state = 'idle'}: {state?: string}) {
@@ -21,6 +21,13 @@ class SceneBoundary extends Component<{children: ReactNode; fallback: ReactNode}
 }
 
 export default function Orby({state = 'idle', className = '', interactive = true}: {state?: string; className?: string; interactive?: boolean}) {
+  const gaze=useRef({x:0,y:0});
+  const [reaction,setReaction]=useState(''),[resting,setResting]=useState(false),[engaged,setEngaged]=useState(false),reactionTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
+  useEffect(()=>{setResting(false);if(state!=='idle'&&state!=='attentive')return;const timer=setTimeout(()=>setResting(true),20000);return()=>clearTimeout(timer);},[state,reaction]);
+  useEffect(()=>()=>{if(reactionTimer.current)clearTimeout(reactionTimer.current);},[]);
+  const activeState=['thinking','listening'].includes(state)?state:reaction||(resting&&!engaged?'resting':state);
+  function greet(){setReaction('greeting');setResting(false);if(reactionTimer.current)clearTimeout(reactionTimer.current);reactionTimer.current=setTimeout(()=>setReaction(''),2000);}
+  useEffect(()=>{const celebrate=()=>{setReaction('celebrating');if(reactionTimer.current)clearTimeout(reactionTimer.current);reactionTimer.current=setTimeout(()=>setReaction(''),2500);};window.addEventListener('orbit-progress',celebrate);return()=>window.removeEventListener('orbit-progress',celebrate);},[]);
   const [visible, setVisible] = useState(false), [reduced, setReduced] = useState(true);
   useEffect(() => {
     const media = matchMedia('(prefers-reduced-motion: reduce)');
@@ -29,8 +36,9 @@ export default function Orby({state = 'idle', className = '', interactive = true
     update(); media.addEventListener('change', update); document.addEventListener('visibilitychange', update);
     return () => { observer.disconnect(); media.removeEventListener('change', update); document.removeEventListener('visibilitychange', update); };
   }, []);
-  const fallback = <OrbyMark state={state}/>;
-  return <div className={'orby-character ' + className} role="img" aria-label={`Orby is ${state}`}>
-    {visible ? <SceneBoundary fallback={fallback}><Suspense fallback={fallback}><Scene state={state} reduced={reduced} interactive={interactive}/></Suspense></SceneBoundary> : fallback}
+  const fallback = <OrbyMark state={activeState}/>;
+  return <div className={'orby-character ' + className} data-state={activeState} onPointerEnter={()=>setEngaged(true)} onPointerMove={e=>{const r=e.currentTarget.getBoundingClientRect();gaze.current={x:(e.clientX-r.left)/r.width*2-1,y:1-(e.clientY-r.top)/r.height*2};}} onPointerLeave={()=>{setEngaged(false);gaze.current={x:0,y:0};}}>
+    {visible ? <SceneBoundary fallback={fallback}><Suspense fallback={fallback}><Scene state={activeState} reduced={reduced} interactive={interactive} gaze={gaze}/></Suspense></SceneBoundary> : fallback}
+    {interactive&&<button className="orby-greet" aria-label="Say hello to Orby" onClick={greet} onFocus={()=>setEngaged(true)} onBlur={()=>setEngaged(false)} title="Say hello"><span className="sr-only">Say hello to Orby</span></button>}<span className="sr-only" role="status">Orby is {activeState}</span>
   </div>;
 }

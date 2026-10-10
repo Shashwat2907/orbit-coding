@@ -1,5 +1,7 @@
 import {execFileSync} from 'node:child_process';
 import {copyFileSync} from 'node:fs';
+import {build} from 'vite';
+await build({configFile:false,build:{outDir:'extension/assets',emptyOutDir:true,lib:{entry:'extension/popup.js',formats:['es'],fileName:()=> 'popup.js'},minify:true,sourcemap:false}});
 copyFileSync('shared/companion.mjs','extension/shared/companion.mjs');
 copyFileSync('shared/replay.mjs','extension/shared/replay.mjs');
 execFileSync('python3',['-c',`from pathlib import Path

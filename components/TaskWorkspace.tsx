@@ -15,13 +15,13 @@ export default function TaskWorkspace({task:t,workspace:s,busy,mutate,close,open
   const changes=(s.development||[]).filter(c=>c.taskIds?.includes(t.id));
   const problem=s.problems.find(p=>t.resource&&problemIdentity(p.url)===problemIdentity(t.resource));
   const dirty=notes!==saved||JSON.stringify(steps)!==JSON.stringify(t.completedSteps||[]);
-  function dismiss(){setPendingProblem(null);if(dirty||reflection.trim()||assistance!=='Unknown')setConfirmClose(true);else close();}
+  function dismiss(){setPendingProblem(null);if(dirty||reflection.trim()||assistance!=='Unknown'){setConfirmClose(true);return false;}return true;}
   async function save(status?:Task['status']){
     setError('');
     const result=await mutate('tasks',{id:t.id,...(status?{status}:{}),notes,completedSteps:steps,confirmOutcome:!!status,expectedRecord:{notes:saved,evidence:t.evidence,status:t.status,completedSteps:t.completedSteps||[]}},'PATCH');
     if(result){setSaved(notes);setConfirmOutcome(false);return true;}setError('Your edits remain here. Review the error before trying again.');return false;
   }
-  return <Dialog title={t.title} onClose={dismiss} wide variant="inspector"><div className="task-workspace">
+  return <Dialog title={t.title} onClose={close} beforeClose={dismiss} wide variant="inspector"><div className="task-workspace">
     <header className="task-context-header"><div><span className={'task-track '+t.track}>{t.track==='dsa'?'DSA · C++':'Development'}</span><p>{t.topic}<span>{Math.round(remaining(t))}m estimated remaining</span></p></div>{t.resource?.startsWith('http')&&<a className="button primary" href={t.resource} target="_blank" rel="noreferrer">{t.track==='dsa'?'Open problem':'Open resource'}<ArrowUpRight size={16}/></a>}</header>
     {confirmClose&&<div className="unsaved-note-guard" role="alert"><p>You have unsaved notes, steps or a session reflection.</p><button className="button secondary" onClick={()=>{setConfirmClose(false);setPendingProblem(null);}}>Keep editing</button><button className="button secondary" onClick={()=>pendingProblem?openProblem(pendingProblem):close()}>{pendingProblem?'Discard & open journal':'Discard & close'}</button></div>}
     {error&&<p className="command-error" role="alert">{error}</p>}
