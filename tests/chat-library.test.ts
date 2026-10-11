@@ -30,3 +30,19 @@ test('saved titles are searchable and inherited object names cannot become title
  assert.equal(chatLibrary(records)[0].title,'Explain the invariant');
  assert.equal(chatLibrary(records,'Sliding window',{constructor:'Sliding window'})[0].title,'Sliding window');
 });
+test('explicit test-only threads are identified without hiding real follow-up conversations',()=>{
+ const records=[message('1','test','Synthetic voice QA only, not a practice solve. A test'),message('2','test','Test response','assistant'),message('3','mixed','QA fixture — test'),message('4','mixed','Test response','assistant'),{...message('5','mixed','Why does my actual loop fail?'),context:{problemUrl:'https://leetcode.com/problems/two-sum/',title:'Two Sum'}},message('6','real','My code contains the word fixture')];
+ const byId=new Map(chatLibrary(records).map(chat=>[chat.id,chat]));
+ assert.equal(byId.get('test')?.isTest,true);
+ assert.equal(byId.get('mixed')?.isTest,false);
+ assert.equal(byId.get('real')?.isTest,false);
+ assert.equal(byId.get('test')?.count,2);
+});
+
+test('legacy test conversations retain their label through unmarked follow-ups and unrelated threads',()=>{
+ const records:Message[]=[{...message('a','legacy','Validation only, not a learning solve: remember Cedar'),conversationId:undefined,taskId:'qa-task'},message('b','real','Real question'),{...message('c','legacy','Your target is Cedar','assistant'),conversationId:undefined,taskId:'qa-task'},{...message('d','legacy','What was my target name?'),conversationId:undefined,taskId:'qa-task'},{...message('e','fixture','Can you hear me?'),context:{title:'QA fixture — integer sum'}}];
+ const library=chatLibrary(records);
+ assert.equal(library.find(c=>c.id==='task:qa-task')?.isTest,true);
+ assert.equal(library.find(c=>c.id==='fixture')?.isTest,true);
+ assert.equal(library.find(c=>c.id==='real')?.isTest,false);
+});

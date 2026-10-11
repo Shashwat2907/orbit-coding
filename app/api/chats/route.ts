@@ -6,7 +6,7 @@ import {publicState} from '@/lib/server/credentials';
 import {threadMessages} from '@/lib/domain/coaching-thread';
 export async function GET(request:Request){return endpoint(async()=>{
  const id=await owner(request),s=await load(id),params=new URL(request.url).searchParams,key=params.get('thread');
- if(!key){const results=chatLibrary(s.messages,(params.get('q')||'').slice(0,200),s.chatTitles),offset=z.coerce.number().int().min(0).max(10000000).parse(params.get('offset')||0);return json({chats:results.slice(offset,offset+50),next:offset+50<results.length?offset+50:null,total:results.length});}
+ if(!key){const results=chatLibrary(s.messages,(params.get('q')||'').slice(0,200),s.chatTitles).filter(chat=>params.get('tests')!=='hide'||!chat.isTest),offset=z.coerce.number().int().min(0).max(10000000).parse(params.get('offset')||0);return json({chats:results.slice(offset,offset+50),next:offset+50<results.length?offset+50:null,total:results.length});}
  if(key.length>180)throw new HttpError(400,'Invalid conversation.');
  const all=orderedMessages(threadMessages(s.messages,key,undefined,true));if(!all.length)throw new HttpError(404,'This saved conversation was not found.');
  const latest=all.filter(m=>m.role==='user'&&m.context).at(-1);

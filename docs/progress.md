@@ -197,3 +197,32 @@ Replaced the rejected olive/emerald reading surfaces with porcelain/neutral grap
 Validation: TypeScript and final production build passed. Packaging validated all 16 extension scripts for UTF-8 and JavaScript syntax. Earlier tracking milestone's 142 tests passed; no new learning/backend logic was changed in this palette pass. Checked light/dark desktop menus and a 390px phone menu, with no horizontal overflow or browser errors. Phone menu search uses 16px text. Theme transition overrides are removed after the swap. Measured selected text/input token contrast is recorded in docs/design-system.md. Screenshots are in ignored outputs/tracking-v087. No claim of a full accessibility/motion audit or real-device frame-rate verification.
 
 Updated the existing Downloads/orbit-extension folder to v0.8.7 without altering permissions or pairing. Arc Reload and refresh of coding pages are still needed to activate it. Voice stays deferred, full provider synchronization remains incomplete, and D1/R2 remains the active runtime pending Supabase cutover. This is a material/control refinement; the remaining product/companion acceptance gates remain open.
+
+## 11 October — Chats reconstruction; one-feature review gate
+
+Rebuilt the website's Chats layout as a single full-height workspace with a
+compact history rail, readable transcript and fixed composer. Removed its
+oversized heading/nested frame; isolated the new layout in app/chats.css.
+Applied the attached better-ui, animate and STE skills directly; all 29 attached
+skill files remain unchanged. Concrete decisions and limits are recorded in
+docs/chats-checkpoint.md. AGENTS.md now records the user's one-feature-at-a-time
+review gate.
+
+Explicit QA threads are hidden before pagination by default, with a reversible
+Show test chats control. The underlying messages remain unchanged. Reading,
+math/code rendering, pending responses, draft restoration between threads,
+saved context and title editing remain available. Phone history/thread panes
+use a 240ms eased transform transition with hidden-pane focus isolation. Context
+uses an accessible 200ms disclosure. Fixed selected-thread reopening, resized
+latest-message positioning and duplicate earlier-page merging.
+
+Validation: six focused chat-library tests and 77 wider TypeScript tests pass;
+TypeScript and production build pass. Checked real 20-message history and
+390px/820px/normal desktop layouts without horizontal overflow, fixed composer,
+scrolling, latest-message action, thread draft restoration, test visibility,
+context expansion and phone focus. Light and dark were inspected; a stale theme
+write was rejected and succeeded after refresh/retry. No new coaching requests,
+message-history edits, practice completions, source-sheet writes, extension
+package changes, deployment or Supabase cutover occurred. Voice and real-device
+frame-rate verification remain outside this checkpoint. User design review is
+pending before the next feature.

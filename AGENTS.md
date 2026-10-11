@@ -20,3 +20,13 @@ palette and restrained amber attention accents are documented in
 Preserve usable tracking, accessibility, draft protection and source provenance
 while refining the design. Do not claim installed-device synchronization, voice,
 deployment or Supabase cutover from simulated data or a successful build.
+
+## Feature checkpoints
+
+The user requires one feature at a time. The 11 October Chats reconstruction is
+one checkpoint, not approval of the overall product design. Before moving to a
+new feature, finish its working journey, check actual desktop/tablet/phone
+layouts, document concrete skill decisions and remaining limitations, and show
+the user a reviewable result. Obtain their design feedback before broadening
+scope. Do not call a palette-only change a redesign. Keep unrelated feature
+fixes in the backlog rather than mixing them into a checkpoint.
