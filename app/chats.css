@@ -195,3 +195,9 @@
 .room-chat-title{font-size:var(--type-14);font-weight:600}
 .room-thread-title h2{font-size:var(--type-14);font-weight:600}
 .room-welcome h2{font-size:var(--type-28);font-weight:600;letter-spacing:-.02em}
+
+/* Phase 5: selected rows stay quiet; queued replies are states, not messages. */
+.room-chat-row{border-left:0;border-radius:var(--radius-control)}
+.room-chat-row[aria-current=page]{background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--border-subtle)}
+.room-pending,.room-message-pending{display:inline-flex;align-items:center;color:var(--icon-muted);background:transparent;padding:0}
+.room-history-scroll,.room-transcript,.room-context-panel{overscroll-behavior:contain}

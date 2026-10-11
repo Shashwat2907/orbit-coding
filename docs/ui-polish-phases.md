@@ -46,7 +46,15 @@ No upstream fetches or changes to that folder.
    density verified. Build/typecheck pass; baseline lint unchanged.
    Live sample days contain one recall row each; the repeated-row state is
    implemented but Not verified against a live day. Proof: `outputs/ui-polish/phase4`.
-5. Modals/Review/Chats — pending.
+5. Modals/Review/Chats — complete. Compact problem context, fixed tabs and
+   scrolling tab content; task completion footer remains visible. Two-column Review
+   actions use existing revision updates for known problems, evidence links otherwise.
+   Chat records can render named UUID chips (truncated when unavailable); test UI is
+   behind NEXT_PUBLIC_ORBIT_DEV_UI. Build/typecheck pass; baseline lint unchanged.
+   Both themes at desktop/393px captured; a saved 20-message conversation verified.
+   No missing-title chips in that sample. Revision/completion writes and unavailable
+   title fallback: Not verified live, to preserve real records. Start focus retains
+   existing active-session/prerequisite locks. Proof: `outputs/ui-polish/phase5`.
 6. Icons/navigation/visualization — pending.
 7. Motion — pending.
 8. Responsive/accessibility/whole-codebase polish audit — pending.

@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 import {Collapsible} from '@base-ui/react/collapsible';
-import {ArrowUp,ArrowUpRight,MessageSquare,Mic,AudioLines,Plus,Pencil,Search,ChevronLeft,ChevronDown,ArrowDown,Code2,RefreshCw,FlaskConical,Check,ShieldCheck} from 'lucide-react';
+import {Clock3,ArrowUp,ArrowUpRight,MessageSquare,Mic,AudioLines,Plus,Pencil,Search,ChevronLeft,ChevronDown,ArrowDown,Code2,RefreshCw,FlaskConical,Check,ShieldCheck} from 'lucide-react';
 import type {Message,Workspace} from '@/lib/domain/types';
 import type {CoachContext} from '@/lib/domain/coaching-thread';
 import {inferHelpIntent} from '@/lib/domain/coaching-thread';
@@ -59,6 +59,8 @@ export default function ChatsWorkspace({s,mutate,configure}:Props){
  function backToHistory(){setMobileThread(false);requestAnimationFrame(()=>(lastHistoryButton.current||newChatButton.current)?.focus());}
  function jumpToLatest(){stick.current=true;setAtBottom(true);scroll.current?.scrollTo({top:scroll.current.scrollHeight,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'});}
  function prompt(text:string){setDrafts(d=>({...d,[id]:text}));input.current?.focus();}
+ const devUI=process.env.NEXT_PUBLIC_ORBIT_DEV_UI==='true';
+ const displayText=(text:string)=>devUI?text:text.replace(/<noise>[\s\S]*?<\/noise>/g,'').replace(/<\/?noise>/g,'');
  const provider=record?.snapshot?.problemUrl?.includes('leetcode.com')?'leetcode':record?.snapshot?.problemUrl?.includes('codeforces.com')?'codeforces':null;
  return <section className="orby-room" data-thread-open={mobileThread} aria-label="Orby conversations">
   <aside className="room-history" aria-label="Saved conversations" aria-hidden={smallScreen&&mobileThread} inert={smallScreen&&mobileThread}>
@@ -67,14 +69,14 @@ export default function ChatsWorkspace({s,mutate,configure}:Props){
    <div className="room-history-scroll" aria-busy={listing}>
     {listError&&<div className="room-list-error" role="alert"><p>{listError}</p><button className="room-link" onClick={()=>void list()}>Try again <RefreshCw size={13}/></button></div>}
     {[...groups].map(([label,items])=><section className="room-history-group" key={label}><h2>{label}</h2>{items.map(chat=><button className="room-chat-row" key={chat.id} aria-current={id===chat.id?'page':undefined} onClick={e=>{lastHistoryButton.current=e.currentTarget;choose(chat.id);}}>
-     <span className="room-chat-title">{chat.title}</span><span className="room-chat-preview">{chat.preview}</span>
-     <span className="room-chat-meta">{chat.problemUrl?.includes('leetcode.com')?<PlatformIcon provider="leetcode" size={13}/>:chat.problemUrl?.includes('codeforces.com')?<PlatformIcon provider="codeforces" size={13}/>:chat.isTest?<FlaskConical size={13}/>:<MessageSquare size={13}/>}<span>{chat.updatedAt?new Date(chat.updatedAt).toLocaleDateString('en-IN',{day:'numeric',month:'short'}):'Unsent draft'}</span>{chat.pending&&<span className="room-pending">Pending</span>}</span>
+     <span className="room-chat-title">{chat.title}</span><span className="room-chat-preview">{displayText(chat.preview)}</span>
+     <span className="room-chat-meta">{chat.problemUrl?.includes('leetcode.com')?<PlatformIcon provider="leetcode" size={13}/>:chat.problemUrl?.includes('codeforces.com')?<PlatformIcon provider="codeforces" size={13}/>:chat.isTest?<FlaskConical size={13}/>:<MessageSquare size={13}/>}<span>{chat.updatedAt?new Date(chat.updatedAt).toLocaleDateString('en-IN',{day:'numeric',month:'short'}):'Unsent draft'}</span>{chat.pending&&<span className="room-pending" role="status" aria-label="Response queued" title="Response queued"><Clock3 size={13}/></span>}</span>
     </button>)}</section>)}
     {listing&&!visibleChats.length&&<p className="room-history-empty" role="status">Loading your conversations…</p>}
     {!listing&&!listError&&!visibleChats.length&&<div className="room-history-empty"><MessageSquare size={22}/><p>{query?'No conversations match.':'Your saved conversations will appear here.'}</p>{query&&<button className="room-link" onClick={()=>setQuery('')}>Clear search</button>}</div>}
     {next!==null&&<button className="room-load" disabled={listing} onClick={()=>void list(next)}>{listing?'Loading…':'More conversations'}<ChevronDown size={14}/></button>}
    </div>
-   <footer className="room-history-foot"><button className="room-test-toggle" aria-pressed={showTests} onClick={()=>setShowTests(v=>!v)}><FlaskConical size={14}/>{showTests?'Hide test chats':'Show test chats'}{showTests&&<Check size={14}/>}</button><span><ShieldCheck size={12}/>Private to your workspace</span></footer>
+   <footer className="room-history-foot">{devUI&&<button className="room-test-toggle" aria-pressed={showTests} onClick={()=>setShowTests(v=>!v)}><FlaskConical size={14}/>{showTests?'Hide test chats':'Show test chats'}{showTests&&<Check size={14}/>}</button>}<span><ShieldCheck size={12}/>Private to your workspace</span></footer>
   </aside>
   <div className="room-thread" aria-hidden={smallScreen&&!mobileThread} inert={smallScreen&&!mobileThread}>
    <header className="room-thread-head">
@@ -91,8 +93,8 @@ export default function ChatsWorkspace({s,mutate,configure}:Props){
       {!loading&&!hasMessages&&<div className="room-welcome"><div className="room-welcome-character">{threadVisible&&<Orby state={character} level={level}/>}</div><span className="room-welcome-kicker">A little clarity, beside your code.</span><h2>What are we working on?</h2><p>Talk through an idea, untangle a bug, or pick up where you left off.</p><div className="room-starters"><button onClick={()=>prompt('Help me reason through my approach.')}><Code2 size={16}/>Think through an approach <ArrowUpRight size={15}/></button><button onClick={()=>prompt('Help me understand what changed between my attempts.')}><RefreshCw size={16}/>Review my attempts <ArrowUpRight size={15}/></button></div></div>}
       {record?.messages.map(message=><article key={message.id} className={'room-message '+message.role} aria-label={message.role==='user'?'Your message':'Orby’s response'}>
        <div className="room-message-label">{message.role==='assistant'&&<OrbyMark state="attentive"/>}{message.role==='user'?'You':'Orby'}</div>
-       <div className="room-message-body">{message.role==='assistant'?<LearningResponse text={message.text} animate={message.id===latestReply}/>:<p>{message.text}</p>}</div>
-       {message.pending&&<small className="room-message-pending">Saved · waiting for a response</small>}
+       <div className="room-message-body">{message.role==='assistant'?<LearningResponse text={displayText(message.text)} records={[...s.problems,...s.attempts]} animate={message.id===latestReply}/>:<p>{displayText(message.text)}</p>}</div>
+       {message.pending&&<small className="room-message-pending" role="status" aria-label="Response queued" title="Response queued"><Clock3 size={13}/></small>}
       </article>)}
       {sending&&<div className="room-thinking" role="status"><OrbyMark state="thinking"/><span>Thinking with your context<span className="room-thinking-dots" aria-hidden="true">…</span></span></div>}
      </div>

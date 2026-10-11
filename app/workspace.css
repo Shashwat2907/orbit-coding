@@ -296,3 +296,53 @@ small,.quiet-note,.subtitle,.task-meta,.task-time,.tracker-result small,.tracker
 @media(hover:none){.task-row:hover,.tracker-result:hover{background:transparent}}
 @media(hover:hover){.task-row:hover,.tracker-result:hover{background:var(--surface-2)}}
 @media(max-width:800px){.tracker-column-head{display:none}.tracker-result{grid-template-columns:20px minmax(0,1fr) auto;gap:8px 12px;padding:16px}.tracker-result-title{grid-column:2}.tracker-result>.difficulty-chip,.tracker-result>.record-status{grid-column:2;grid-row:2}.tracker-result-date,.tracker-time{grid-column:2;grid-row:3}.tracker-result>svg:last-child{grid-column:3;grid-row:1}.tracker-density{padding-inline:16px}.roadmap-day-heading{flex-wrap:wrap;gap:4px 8px}.roadmap-day-heading>span:last-child{flex-basis:100%}.task-row>.record-status{max-width:100px;text-align:left}}
+
+/* Phase 5: one fixed context header, one scrolling reading area. */
+:root :is(button,a,input,textarea,summary,[tabindex]):focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px;box-shadow:none}
+.dialog,.dialog-body,.journal-panel,.room-transcript,.room-history-scroll,.attempt-rail,.journal-code{overscroll-behavior:contain}
+.dialog-heading{min-width:0;flex:1}
+.dialog:has(.problem-workspace){width:min(880px,calc(100vw - 48px));max-width:880px;display:flex;flex-direction:column;max-height:calc(100dvh - 64px);overflow:hidden}
+.dialog:has(.problem-workspace) .dialog-head{align-items:flex-start;padding:16px 20px;flex:none}
+.dialog:has(.problem-workspace) .dialog-head h2{font-size:var(--type-16);line-height:1.4;margin-bottom:12px}
+.problem-heading-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.problem-heading-controls>label{display:flex;align-items:center;gap:6px;font-size:var(--type-12);color:var(--text-secondary)}
+.problem-heading-controls .orbit-select-trigger{min-width:90px;min-height:36px}
+.problem-heading-controls .button{margin-left:auto;font-size:var(--type-12)}
+.problem-header-companies{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.dialog:has(.problem-workspace) .dialog-body{padding:0;min-height:0;overflow:hidden;display:flex;flex:1}
+.problem-workspace{display:flex;flex-direction:column;min-height:0;width:100%;overflow:hidden}
+.problem-companies{display:flex;flex-wrap:wrap;gap:6px;padding:12px 20px;max-height:150px;overflow:auto;flex:none}
+.problem-meta-strip{display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;padding:8px 20px;border-bottom:1px solid var(--border-subtle);font-size:var(--type-12);color:var(--text-secondary);flex:none}
+.problem-meta-strip strong{color:var(--text-primary);font-weight:500;font-variant-numeric:tabular-nums}
+.problem-meta-strip .info-trigger{margin-left:auto;width:36px;height:36px}
+.journal-tabs{position:sticky;top:0;display:flex;flex:none;gap:0;padding:0 12px;border-bottom:1px solid var(--border-subtle);background:var(--surface-1);overflow:auto;scrollbar-width:thin;z-index:2}
+.journal-tabs button{position:relative;min-height:48px;padding:0 12px;border:0;border-radius:0;box-shadow:none;background:transparent;color:var(--text-secondary);white-space:nowrap;font-size:var(--type-13)}
+.journal-tabs button[aria-pressed=true]{color:var(--accent);background:transparent;box-shadow:none}
+.journal-tab-marker{position:absolute;inset:auto 12px 0;height:2px;border-radius:0;background:var(--accent)}
+.journal-panel{padding:20px;overflow:auto;min-height:0;flex:1;height:auto;max-height:none}
+.journal-empty{min-height:0;padding:28px 16px}
+.attempt-workbench{min-height:0}
+.task-outcome{position:sticky;bottom:-28px;background:var(--surface-1);border-top:1px solid var(--border-subtle);padding:20px 0;margin-top:24px;z-index:3}
+.step-list label{display:flex;align-items:flex-start;gap:12px;padding:12px 0}
+.step-list input{margin-top:4px;flex:none}
+.step-list label>span{display:flex;flex-direction:column;gap:5px}
+.step-list strong{font-size:var(--type-14);font-weight:500;line-height:1.5}
+.step-list small{font-size:var(--type-13);color:var(--text-secondary);line-height:1.6}
+.insight{display:grid;grid-template-columns:24px minmax(0,1fr) minmax(220px,.65fr);gap:16px 24px;padding:24px;border:1px solid transparent;box-shadow:var(--shadow-border);background:var(--surface-1)}
+.insight-kind{display:inline-block;font-size:var(--type-12);text-transform:none;letter-spacing:0;padding:3px 8px;border-radius:6px;background:var(--surface-2);color:var(--text-secondary);margin-bottom:8px}
+.insight h2{font-size:var(--type-16)}
+.insight-next{border-left:1px solid var(--border-subtle);padding-left:24px}
+.insight-next h3{font-size:var(--type-13);font-weight:600;margin-bottom:8px}
+.insight-next p{font-size:var(--type-13);color:var(--text-secondary);margin-bottom:16px}
+.record-reference{display:inline;padding:2px 6px;border-radius:5px;background:var(--surface-2);border:1px solid var(--border-subtle);font-size:var(--type-13);font-family:inherit;color:var(--text-primary);overflow-wrap:anywhere}
+@media(max-width:800px){.insight{grid-template-columns:20px minmax(0,1fr);gap:12px;padding:20px}.insight-next{grid-column:2;border-left:0;border-top:1px solid var(--border-subtle);padding:16px 0 0}}
+@media(max-width:640px){.dialog:has(.problem-workspace){width:100%;max-width:none;max-height:100dvh;height:100dvh;border-radius:0}.dialog:has(.problem-workspace) .dialog-head{padding:12px 16px}.problem-heading-controls>label{flex-wrap:wrap}.problem-header-companies{order:3;flex-basis:100%}.problem-meta-strip{padding:8px 16px;gap:6px 12px}.journal-panel{padding:16px}.journal-tabs{padding-inline:4px}.journal-tabs button{padding-inline:10px}.task-outcome{bottom:-20px}.problem-heading-controls .button{margin-left:0}}
+
+.journal-tab-marker{border:0;box-shadow:none}
+.dialog:has(.task-workspace){display:flex;flex-direction:column;max-height:calc(100dvh - 64px);overflow:hidden}
+.dialog:has(.task-workspace) .dialog-head{flex:none}
+.dialog:has(.task-workspace) .dialog-body{overflow:auto;min-height:0;flex:1}
+.dialog-footer{flex:none;max-height:45dvh;overflow:auto;border-top:1px solid var(--border-subtle);padding:16px 24px;background:var(--surface-1);overscroll-behavior:contain}
+.dialog-footer .task-outcome{position:static;border:0;margin:0;padding:0}
+:root :is(h1,h2,h3,main)[tabindex="-1"]:focus-visible{outline:none}
+@media(max-width:640px){.dialog:has(.task-workspace){max-height:100dvh;height:100dvh}.dialog:has(.problem-workspace) .dialog-head{display:block;position:relative}.dialog:has(.problem-workspace) .dialog-head h2{padding-left:64px}.dialog:has(.problem-workspace) .dialog-head>.icon-button{position:absolute;top:10px;left:16px}.problem-heading-controls>label{flex-direction:row;flex-wrap:nowrap}.problem-heading-controls .orbit-select-trigger{min-width:84px;width:104px}.problem-heading-controls .button{padding-inline:10px}.dialog-footer{padding:16px; padding-bottom:calc(16px + env(safe-area-inset-bottom))}}
