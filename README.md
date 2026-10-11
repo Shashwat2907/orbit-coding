@@ -73,10 +73,10 @@ The extension now includes an on-page guide, exact LeetCode fetch submission/ver
 
 Current checks: `node --experimental-strip-types --test tests/*.test.*`, `npx tsc --noEmit`, and `npm run build`. Runtime storage remains D1/R2, with Supabase database foundations prepared separately.
 
-### Extension v0.8: update and direct local pairing
+### Extension v0.8.1: update and direct local pairing
 
 1. Download `/orbit-extension.zip` from local Orbit, or use `public/orbit-extension.zip`. Extract it. Replace the files in the **existing loaded extension directory**; retain that directory so its browser extension identity stays stable. If Arc already loads this repository's `extension/` directory, its packaged scripts are already current.
-2. Arc → Extensions → Manage Extensions. Find Orbit and click Reload. Its popup should show **v0.8.0**. If the failed-load dialog is still open, click **Retry** first. If the loaded directory changed, use Load unpacked for the newly extracted folder and remove/disable the old duplicate.
+2. Arc → Extensions → Manage Extensions. Find Orbit and click Reload. Its popup should show **v0.8.1**. If the failed-load dialog is still open, click **Retry** first. If the loaded directory changed, use Load unpacked for the newly extracted folder and remove/disable the old duplicate.
 3. Refresh the LeetCode/Codeforces problem page. An already injected script becomes invalid when its extension is reloaded; refresh replaces it.
 4. Keep local Orbit open once at the chosen localhost/127.0.0.1 origin. In the popup choose Local Orbit and **Pair with signed-in Orbit** if it is not already directly paired. Pairing lasts 30 days and is revocable in Orbit's extension setup. The website page can then close; the local backend must keep running.
 5. Popup questions continue beside the editor. The guide loads a problem-specific saved conversation and re-reads source/caret/statement when you send a question. Missing context is labeled. Enable editor replay explicitly if desired.

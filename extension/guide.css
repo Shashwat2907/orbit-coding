@@ -43,6 +43,15 @@
 .panel[data-layout=expanded] .conversation-scroll{max-height:none;padding-top:12px;padding-bottom:14px}
 .composer-footer{flex-shrink:0;padding:12px 14px 10px;background:var(--surface);border-top:1px solid color-mix(in srgb,var(--edge) 55%,transparent)}
 .messages,.answer,.details{max-height:none;overflow:visible;padding:0;margin:0}.messages .message:first-child{border-top:0}.message{padding:14px 0}.message>strong{font-size:11px}.message .learning-response p:first-child{margin-top:6px}
+.messages .message{min-width:0;border-top:0;overflow-wrap:anywhere;text-align:left}
+.messages .message.assistant{width:92%;margin-right:auto;margin-left:0}
+.messages .message.user{width:fit-content;max-width:82%;margin-left:auto;margin-right:0}
+.messages .message.user>strong{display:block;text-align:right;margin-bottom:6px}
+.messages .message.user>.learning-response{background:var(--field);padding:10px 14px;border-radius:16px 16px 4px 16px}
+.messages .message.user p{background:none;padding:0;white-space:pre-wrap}
+.messages .message.user .learning-response>:first-child{margin-top:0}
+.messages .message.user .learning-response>:last-child{margin-bottom:0}
+@media(max-width:480px){.messages .message.user{max-width:88%}.messages .message.assistant{width:96%}}
 #older{margin:12px 0;font-size:11px;width:100%;min-height:34px}.details{padding:12px 0}.thinking{padding:14px 0}.status{margin:0 0 10px}.composer-footer .status{order:-1}.composer-footer{display:flex;flex-direction:column}.composer-footer .confirm{order:-2;margin-bottom:10px}.composer-footer .meta{margin-top:6px}.panel[data-layout=call] .surface-content{height:auto}.panel[data-layout=call] .conversation-scroll{max-height:calc(100dvh - 140px);padding:0 18px 14px}.panel[data-layout=call] .surface-content>header{height:46px}.panel[data-layout=call] .composer-footer:has(.status[hidden]){display:none}
 .line-marker{height:auto;border:2px solid var(--accent);background:color-mix(in srgb,var(--accent) 9%,transparent);box-shadow:0 0 0 2px #0004,0 0 20px color-mix(in srgb,var(--accent) 20%,transparent);border-radius:5px;animation:marker-arrive .22s ease-out}@keyframes marker-arrive{from{opacity:0;transform:scaleX(.85)}to{opacity:1;transform:none}}
 .line-caption{transition:opacity .16s}
