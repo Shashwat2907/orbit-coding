@@ -14,6 +14,8 @@ export function inferHelpIntent(text:string):HelpIntent{
  return 'discuss';
 }
 export function threadKey(input:{conversationId?:string;taskId?:string;context?:CoachContext}){
+ // Explicit website chats remain separate even when they share a problem.
+ if(/^chat:[0-9a-f-]{36}$/i.test(input.conversationId||''))return input.conversationId!;
  if(input.context?.problemUrl)return 'problem:'+problemIdentity(input.context.problemUrl);
  return input.conversationId|| (input.taskId?'task:'+input.taskId:'general');
 }

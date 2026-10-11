@@ -1,0 +1,22 @@
+import type {Message} from './types.ts';
+import {threadKey,threadMessages} from './coaching-thread.ts';
+export function conversationKey(message:Message){return message.conversationId||threadKey({taskId:message.taskId,context:message.context});}
+export function orderedMessages(messages:Message[]){return messages.slice().sort((a,b)=>a.timestamp.localeCompare(b.timestamp));}
+export function chatLibrary(messages:Message[],query='',titles:Record<string,string>={}){
+ const savedTitle=(key:string)=>Object.hasOwn(titles,key)&&typeof titles[key]==='string'?titles[key]:'';
+ const excerpt=(text:string)=>text.replace(/```[\s\S]*?(?:```|$)/g,' ').replace(/\[line:(\d+)\]/g,'line $1').replace(/[#*_`]/g,'').replace(/\s+/g,' ').slice(0,150);
+ const groups=new Map<string,Message[]>();
+ for(const message of orderedMessages(messages)){const key=conversationKey(message);const group=groups.get(key)||[];group.push(message);groups.set(key,group);}
+ const needle=query.trim().toLowerCase();
+ return [...groups].filter(([key,items])=>!needle||key.toLowerCase().includes(needle)||savedTitle(key).toLowerCase().includes(needle)||items.some(m=>(m.text+' '+(m.context?.title||'')).toLowerCase().includes(needle))).map(([id,items])=>{
+  const first=items.find(m=>m.role==='user')||items[0],latest=items.at(-1)!;
+  return {id,title:savedTitle(id)||first.context?.title||first.text.replace(/\s+/g,' ').slice(0,90),preview:excerpt(latest.text),updatedAt:latest.timestamp,count:items.length,pending:items.some(m=>m.pending),problemUrl:items.find(m=>m.context?.problemUrl)?.context?.problemUrl};
+ }).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)||a.id.localeCompare(b.id));
+}
+export function conversationPage(messages:Message[],key:string,before?:string,limit=40){
+ const all=orderedMessages(threadMessages(messages,key,undefined,true));
+ const end=before?all.findIndex(m=>m.id===before):all.length;
+ if(end<0)throw new Error('This conversation page changed. Reload the conversation.');
+ const start=Math.max(0,end-Math.max(1,Math.min(60,limit))),page=all.slice(start,end);
+ return {messages:page,before:start? page[0].id:null,total:all.length};
+}

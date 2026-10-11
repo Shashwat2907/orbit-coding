@@ -42,3 +42,9 @@ Three analysis jobs were failed because the model returned an array instead of a
 3. Recover analysis jobs with the constrained output, then evaluate actual hints/changes and actionable recommendations with uncertainty and corrections.
 4. Select GitHub learning repositories; connect/verify Sheets and calendar. Approve the initial timetable before dates change.
 5. Complete Postgres/cloud migration, cross-device access and private release gates. These cannot be claimed completed by the current local extension work.
+
+### v0.8 conversation follow-up
+
+The website now has a saved Chats workspace, with owner-scoped search, paging, continuation, independent new-chat IDs and versioned titles. Real read-only checks returned 14 saved conversations and retained source context for the Remove Duplicates conversation. API rejects anonymous access and invalid/missing targets. The extension uses the same durable messages and supports earlier history pages.
+
+Composer position is fixed below the transcript, including throughout measured resize motion (0.01px maximum preview drift across 55 sampled frames). Guidance outlines the measured writable editor row; source changes invalidate old targets. The extension folder was updated to 0.8.0 and all scripts passed packaging checks. Arc must reload it and refresh coding pages to replace old scripts. This pass did not verify real microphone hardware or browser playback, and does not change the integration, hosted-job, deployment or database-migration gaps above.

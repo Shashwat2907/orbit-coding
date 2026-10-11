@@ -12,7 +12,7 @@ window.addEventListener('message',e=>{
    const node=editor?.getDomNode?.()||document.querySelector('.monaco-editor');
    const number=node&&Array.from(node.querySelectorAll('.line-numbers')).find(n=>n.textContent.trim()===String(line));
    let bounds=null;
-   if(number){const r=number.getBoundingClientRect(),view=node.getBoundingClientRect();if(r.height>0&&r.top>=Math.max(0,view.top)&&r.bottom<=Math.min(innerHeight,view.bottom)&&r.left>=0&&r.left<innerWidth){bounds={left:r.left,top:r.top,height:r.height,editorRight:view.right};if(reveal&&!matchMedia('(prefers-reduced-motion: reduce)').matches)number.animate([{background:'#d7dec180',color:'#eff5e9'},{background:'#d7dec120',color:'#eff5e9'}],{duration:1000});}}
+   if(number){const r=number.getBoundingClientRect(),view=node.getBoundingClientRect(),code=node.querySelector?.('.view-lines')?.getBoundingClientRect();const left=Math.max(0,view.left||0,code?.left??r.right),right=Math.min(innerWidth,view.right);if(r.height>0&&r.top>=Math.max(0,view.top)&&r.bottom<=Math.min(innerHeight,view.bottom)&&Number.isFinite(left)&&Number.isFinite(right)&&right>left){bounds={left,top:r.top,height:r.height,editorRight:right};}}
    window.postMessage({channel:'orbit-editor-line',requestId:e.data.requestId,line,bounds},location.origin);
   };
   if(reveal&&!editor){const number=Array.from(document.querySelectorAll('.monaco-editor .line-numbers')).find(n=>n.textContent.trim()===String(line));number?.scrollIntoView({block:'center'});}
