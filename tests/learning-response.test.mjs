@@ -25,3 +25,9 @@ test('spoken replies strip formatting and reduced motion does not mutate the ans
 test('tilde fences and truncated fenced code preserve dollar signs literally',()=>{
  for(const input of ['~~~cpp\nreturn "$literal$";\n~~~','```cpp\nreturn "$literal$";']){const html=responseHTML(input);assert.match(html,/&quot;\$literal\$&quot;/);assert.doesNotMatch(html,/class="katex"|ORBIT/);}
 });
+test('spoken phrasing retains pauses and pronounces code and math without reciting markup',()=>{
+ const text=spokenResponse('## One idea\n\nUse C++ and $k \\le 1$.\n\n1. The bound is O(n).\n2. See [line:4].\n\n~~~cpp\nreturn value;\n~~~');assert.match(text,/One idea\.\n\nUse C plus plus/);assert.match(text,/less than or equal to 1/);assert.match(text,/linear time/);assert.doesNotMatch(text,/~~~|1\. The/);assert.match(text,/code example is in your transcript/);
+});
+test('spoken long replies end at a phrase boundary with a written-reply handoff',()=>{
+ const text=spokenResponse('Check the bound carefully. '.repeat(300));assert(text.length<4000);assert.match(text,/The rest is in your written reply\.$/);
+});

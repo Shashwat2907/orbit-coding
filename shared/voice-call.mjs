@@ -1,7 +1,7 @@
 import {voiceSession} from './voice-session.mjs';
 // Turn based call, not a realtime audio transport. Recognition is stopped while
 // Orby speaks, so its own voice cannot become the learner's next question.
-export function voiceCall({respond,transcribe,onState,onTranscript,onError,makeSession=voiceSession,speak=browserSpeak,cancelSpeech=()=>globalThis.speechSynthesis?.cancel()}){
+export function voiceCall({respond,transcribe,onState,onTranscript,onError,makeSession=voiceSession,speak=browserSpeak,prepareSpeech,disposeSpeech,cancelSpeech=()=>globalThis.speechSynthesis?.cancel()}){
  let active=false,generation=0,session=null,text='',phase='idle',recorded=false,speechAbort=null;
  const state=(next,level=0)=>{phase=next;onState?.(next,level);};
  function halt(){generation++;session?.dispose();session=null;speechAbort?.abort();speechAbort=null;cancelSpeech();}
@@ -21,31 +21,35 @@ export function voiceCall({respond,transcribe,onState,onTranscript,onError,makeS
  }
  async function play(response,token=generation){
   if(!active||token!==generation)return;onTranscript?.(response,'');state('speaking');speechAbort=new AbortController();
-  try{await speak(response,speechAbort.signal,{onStart:()=>{if(active&&token===generation)state('speaking',.4);},onBoundary:()=>{if(active&&token===generation)state('speaking',.9);}});speechAbort=null;if(active&&token===generation)await listen();}
+  try{await speak(response,speechAbort.signal,{onPreparing:()=>{if(active&&token===generation)state('thinking');},onStart:()=>{if(active&&token===generation)state('speaking',.4);},onBoundary:()=>{if(active&&token===generation)state('speaking',.9);},onLevel:level=>{if(active&&token===generation)state('speaking',level);}});if(token===generation)speechAbort=null;if(active&&token===generation)await listen();}
   catch(e){if(active&&token===generation)pause(e.message||'Voice playback stopped.');}
  }
  return {
-  async start(useRecorded=false){halt();active=true;recorded=useRecorded;await listen();},
+  async start(useRecorded=false){halt();prepareSpeech?.();active=true;recorded=useRecorded;await listen();},
   finish(){session?.stop();},
   async reply(text){if(!active)return;halt();await play(text);},
   async interrupt(){if(!active)return;halt();await listen();},
-  end(){active=false;halt();state('idle');},
-  dispose(){active=false;halt();},
+  end(){active=false;halt();disposeSpeech?.();state('idle');},
+  dispose(){active=false;halt();disposeSpeech?.();},
  };
 }
 export function browserSpeak(text,signal,{onStart,onBoundary}={}){
  return new Promise((resolve,reject)=>{
   if(!globalThis.speechSynthesis||!globalThis.SpeechSynthesisUtterance){reject(new Error('Spoken replies are unavailable in this browser. Your answer is saved in text.'));return;}
   if(signal?.aborted){resolve();return;}
-  const speech=new SpeechSynthesisUtterance(text);speech.lang='en-IN';speech.rate=1.04;let done=false,timer;
+  const speech=new SpeechSynthesisUtterance(text);speech.lang='en-IN';speech.rate=1;let done=false,timer;
   function finish(error){if(done)return;done=true;clearTimeout(timer);signal?.removeEventListener('abort',abort);speech.onend=null;speech.onerror=null;speech.onstart=null;speech.onboundary=null;error?reject(error):resolve();}
   function abort(){globalThis.speechSynthesis.cancel();finish();}
   speech.onend=()=>finish();speech.onerror=e=>finish(new Error('Voice playback stopped ('+e.error+'). Your answer is saved in text.'));
   speech.onstart=()=>onStart?.();speech.onboundary=()=>onBoundary?.();
-  const voices=globalThis.speechSynthesis.getVoices?.()||[];speech.voice=voices.find(v=>v.localService&&v.lang==='en-IN')||voices.find(v=>v.localService&&v.lang.startsWith('en'))||null;
+  const voices=globalThis.speechSynthesis.getVoices?.()||[];speech.voice=preferredVoice(voices);if(speech.voice)speech.lang=speech.voice.lang;
   globalThis.speechSynthesis.resume?.();
   signal?.addEventListener('abort',abort,{once:true});
   timer=setTimeout(()=>{globalThis.speechSynthesis.cancel();finish(new Error('Voice playback timed out. Return to text or retry the call.'));},Math.max(20000,Math.min(120000,text.length*90)));
   globalThis.speechSynthesis.speak(speech);
  });
+}
+export function preferredVoice(voices){
+ const score=v=>(/natural|neural|premium|enhanced|google/i.test(v.name||'')?100:0)+(v.lang==='en-IN'?20:0)+(v.default?5:0)+(v.localService?1:0)-(/compact|espeak/i.test(v.name||'')?80:0);
+ return voices.filter(v=>/^en(?:-|$)/i.test(v.lang)).sort((a,b)=>score(b)-score(a))[0]||null;
 }

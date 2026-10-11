@@ -1,4 +1,5 @@
 import type {Workspace} from './types';
+import {mergeAiUsage} from './ai-budget.mjs';
 // A three-way merge for observed work. User edits made during provider requests win conflicts.
 const lists=['development','tasks','problems','checks','attempts','sessions','messages','insights','proposals','jobs','connections','studyBlocks','audit','notifications','searchIndex'] as const;
 const equal=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
@@ -7,6 +8,6 @@ function fields(base:any,observed:any,current:any){const result={...current};for
 export function reconcile(base:Workspace,observed:Workspace,current:Workspace){const aliases=new Map<string,string>();for(const attempt of observed.attempts){const existing=current.attempts.find(a=>a.provider===attempt.provider&&a.providerId===attempt.providerId);if(existing&&existing.id!==attempt.id)aliases.set(attempt.id,existing.id);}observed=structuredClone(observed);for(const job of observed.jobs)if(typeof job.payload?.attemptId==='string'&&aliases.has(job.payload.attemptId))job.payload.attemptId=aliases.get(job.payload.attemptId);for(const message of observed.messages||[])message.evidenceIds=message.evidenceIds.map(id=>aliases.get(id)||id);const merged=structuredClone(current);for(const kind of lists){if(kind==='searchIndex'||kind==='insights')continue;const before=new Map(((base[kind]||[]) as any[]).map(x=>[identity(x,kind),x])),after=new Map(((observed[kind]||[]) as any[]).map(x=>[identity(x,kind),x]));const result=((current[kind]||[]) as any[]).filter(x=>after.has(identity(x,kind))||!before.has(identity(x,kind))||!equal(x,before.get(identity(x,kind)))).map(x=>after.has(identity(x,kind))&&before.has(identity(x,kind))?fields(before.get(identity(x,kind)),after.get(identity(x,kind)),x):kind==='attempts'&&after.has(identity(x,kind))?fields({},after.get(identity(x,kind)),x):x);const ids=new Set(result.map(x=>identity(x,kind)));for(const [id,x] of after)if(!ids.has(id)&&!before.has(id)){result.push(structuredClone(x));ids.add(id);}(merged as any)[kind]=result;}
  if(equal(base.activeCoachRequest,current.activeCoachRequest)&&!equal(base.activeCoachRequest,observed.activeCoachRequest)){if(observed.activeCoachRequest)merged.activeCoachRequest=observed.activeCoachRequest;else delete merged.activeCoachRequest;}
  merged.sheetBaselines=fields(base.sheetBaselines,observed.sheetBaselines,current.sheetBaselines);
- if(observed.aiUsage.date===current.aiUsage.date)merged.aiUsage.count=current.aiUsage.count+Math.max(0,observed.aiUsage.count-(base.aiUsage.date===observed.aiUsage.date?base.aiUsage.count:0));else if(equal(base.aiUsage,current.aiUsage))merged.aiUsage=observed.aiUsage;
+ merged.aiUsage=mergeAiUsage(base.aiUsage,observed.aiUsage,current.aiUsage);
  return merged;
 }

@@ -3,6 +3,7 @@ import {useEffect,useRef,useState} from 'react';
 import {ArrowUpRight,ArrowUp,Check,Mic,AudioLines,Search,X} from 'lucide-react';
 import type {Task,Workspace} from '@/lib/domain/types';
 import {voiceCall} from '@/shared/voice-call.mjs';
+import {naturalVoice,requestSpeech} from '@/shared/natural-voice.mjs';
 import {voiceSession} from '@/shared/voice-session.mjs';
 import {spokenResponse} from '@/shared/learning-response.mjs';
 import {threadKey,threadMessages,inferHelpIntent,type CoachContext} from '@/lib/domain/coaching-thread';
@@ -42,7 +43,7 @@ export default function CommandWorkspace({s,context,problemContext,savedConversa
   if(!spokenQuestion&&mode==='do')return;
   const resolvedIntent=inferHelpIntent(question);if(resolvedIntent==='solution'&&!confirmed){if(spokenQuestion)setQuery(spokenQuestion);setConfirmSolution(true);if(spokenQuestion)throw new Error('Confirm below before revealing a complete solution.');return;}
   setSending(true);setError('');
-  try{const result=await mutate('coach',{requestId:crypto.randomUUID(),text:question,intent:'auto',conversationId,context:includeContext?problemContext:undefined,taskId:includeContext?context?.id:undefined,fullSolution:resolvedIntent==='solution'&&confirmed});
+  try{const result=await mutate('coach',{requestId:crypto.randomUUID(),text:question,intent:'auto',interactionMode:voiceMode?'voice':'text',conversationId,context:includeContext?problemContext:undefined,taskId:includeContext?context?.id:undefined,fullSolution:resolvedIntent==='solution'&&confirmed});
    if(result){if(!spokenQuestion)setQuery('');setForce('ask');setConfirmSolution(false);const replyId=(result as typeof result & {coachingResult?:{replyId?:string}}).coachingResult?.replyId;const response=replyId?result.messages.find(m=>m.id===replyId):undefined;if(response&&confirmed&&voiceMode)void voice.current?.reply(spokenResponse(response.text));return response?.text;}else setError('Your question could not be saved. Your draft is still here.');
   }catch(e){setError(e instanceof Error?e.message:'Coaching is unavailable. Your draft is preserved.');}
   finally{setSending(false);}
@@ -50,7 +51,7 @@ export default function CommandWorkspace({s,context,problemContext,savedConversa
  respond.current=async question=>{const response=await send(false,question);return response?spokenResponse(response):undefined;};
  function dictate(recorded=true){
   dictation.current?.dispose();setDictationPhase('idle');setForce('ask');setVoiceMode(true);setError('');voice.current?.dispose();
-  voice.current=voiceCall({respond:question=>respond.current(question),onState:(phase,level)=>{setVoicePhase(phase);setRecording(phase==='listening');setVoiceLevel(level);},onTranscript:(final,partial)=>{setInterim(partial);setVoiceTranscript(final);},onError:setError,transcribe:async payload=>{const r=await fetch('/api/voice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}),data:any=await r.json();return r.ok?data:{ok:false,error:data.error};}});void voice.current.start(recorded);
+  voice.current=voiceCall({...naturalVoice({request:requestSpeech,onNotice:setError}),respond:question=>respond.current(question),onState:(phase,level)=>{setVoicePhase(phase);setRecording(phase==='listening');setVoiceLevel(level);},onTranscript:(final,partial)=>{setInterim(partial);setVoiceTranscript(final);},onError:setError,transcribe:async payload=>{const r=await fetch('/api/voice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}),data:any=await r.json();return r.ok?data:{ok:false,error:data.error};}});void voice.current.start(recorded);
  }
  function dictateMessage(){
   if(dictationPhase==='listening'){dictation.current?.stop();return;}

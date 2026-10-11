@@ -45,4 +45,21 @@ export function revealResponse(node,{reduced=false}={}){
  const animations=spans.map((span,i)=>span.animate([{opacity:0,transform:'translateY(3px)'},{opacity:1,transform:'translateY(0)'}],{duration:180,delay:Math.min(i*24,1300),fill:'backwards',easing:'ease-out'}));
  return ()=>animations.forEach(a=>a.cancel());
 }
-export function spokenResponse(text){return String(text).replace(/```[\s\S]*?```/g,'The code example is in your transcript.').replace(/\[line:(\d+)\]/g,'line $1').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/[*`#]/g,'').replace(/\\leq?\b/g,' less than or equal to ').replace(/\\geq?\b/g,' greater than or equal to ').replace(/\\times\b/g,' times ').replace(/\\(?:\[|\]|\(|\))|\$/g,'').replace(/\s+/g,' ').trim().slice(0,7000);}
+export function spokenResponse(text){
+ let speech=String(text)
+  .replace(/(```|~~~)[\s\S]*?(?:\1|$)/g,'The code example is in your transcript.')
+  .replace(/\[line:(\d+)\]/g,'line $1').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1')
+  .replace(/https?:\/\/\S+/g,'the linked page')
+  .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi,'saved attempt')
+  .replace(/^\s{0,3}#{1,6}\s+(.+)$/gm,'$1.').replace(/^\s*(?:[-*+] |\d+[.)] )/gm,'')
+  .replace(/\\leq?\b|≤|<=/g,' less than or equal to ').replace(/\\geq?\b|≥|>=/g,' greater than or equal to ')
+  .replace(/\\(?:lt)\b|</g,' less than ').replace(/\\(?:gt)\b|>/g,' greater than ')
+  .replace(/\\times\b/g,' times ').replace(/\\neq\b|!=/g,' is not equal to ').replace(/==/g,' equals ')
+  .replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g,'$1 divided by $2').replace(/\\(?:text|mathrm|operatorname)\{([^{}]+)\}/g,'$1')
+  .replace(/\bC\+\+/g,'C plus plus').replace(/\bO\(1\)/g,'constant time').replace(/\bO\(n\)/g,'linear time').replace(/\bO\(n\^2\)/g,'quadratic time').replace(/\bO\(n\s*log\s*n\)/g,'n log n time')
+  .replace(/\^2\b/g,' squared').replace(/\\(?:\[|\]|\(|\))|\$/g,'').replace(/[*`#]/g,'')
+  .replace(/[\t ]+/g,' ').replace(/ *\n */g,'\n').replace(/\n{3,}/g,'\n\n').trim();
+ // Keep sentence/paragraph boundaries for prosody, and never end mid-word.
+ if(speech.length>3800){let cut=speech.slice(0,3700);const end=Math.max(cut.lastIndexOf('. '),cut.lastIndexOf('.\n'),cut.lastIndexOf('? '));cut=end>3000?cut.slice(0,end+1):cut.slice(0,cut.lastIndexOf(' '))+'.';speech=cut+'\n\nThe rest is in your written reply.';}
+ return speech;
+}
