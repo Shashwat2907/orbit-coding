@@ -30,3 +30,10 @@ layouts, document concrete skill decisions and remaining limitations, and show
 the user a reviewable result. Obtain their design feedback before broadening
 scope. Do not call a palette-only change a redesign. Keep unrelated feature
 fixes in the backlog rather than mixing them into a checkpoint.
+
+## Current authorized presentation pass
+
+The user's latest pasted specification authorizes sequential presentation-only
+phases across all existing screens. Follow `docs/ui-polish-phases.md`; validate and
+commit each phase before the next. This supersedes the prior Chats-only hold for
+this pass, without authorizing business logic, data, routing or API changes.

@@ -1,0 +1,64 @@
+/* Orbit presentation tokens. Color literals belong here; brand marks are exempt. */
+:root {
+  color-scheme: light;
+  --surface-0: #eceae5;
+  --surface-1: #faf9f6;
+  --surface-2: #f2f0eb;
+  --surface-3: #ffffff;
+  --border-subtle: #d8d5cf;
+  --border-strong: #827c73;
+  --text-primary: #262728;
+  --text-secondary: #62615e;
+  --text-tertiary: #6b6762;
+  --accent: #b24515;
+  --accent-hover: #9d3b0e;
+  --accent-subtle: #fae9dd;
+  --success: #246b49; --success-subtle: #e6f0e8;
+  --warning: #885400; --warning-subtle: #f7ebd6;
+  --danger: #b13242; --danger-subtle: #fae8eb;
+  --info: #376287; --info-subtle: #e5eef5;
+  --ai: #685895; --ai-subtle: #eeebf5;
+  --orby-face: #353243; --orby-eye: #ddd6ff; --orby-light: #cdb9ed;
+  --focus-ring: var(--accent);
+  --icon-muted: var(--text-tertiary); --icon-strong: var(--text-primary); --icon-active: var(--accent);
+  --primary: var(--text-primary); --primary-foreground: var(--surface-1);
+  --bg: var(--surface-0); --surface: var(--surface-1); --soft: var(--surface-2);
+  --text: var(--text-primary); --muted: var(--text-secondary); --line: var(--border-subtle);
+  --input-edge: var(--border-strong); --accent-soft: var(--accent-subtle); --sage: var(--ai);
+  --edge: oklch(1 0 0 / 0.7); --control: oklch(1 0 0 / 0.5);
+  --spot-color: oklch(1 0 0 / 0.48); --backdrop: oklch(0 0 0 / 0.55);
+  --shadow-border: 0 0 0 1px oklch(0 0 0 / 0.06),0 1px 2px -1px oklch(0 0 0 / 0.06),0 2px 4px 0 oklch(0 0 0 / 0.04);
+  --shadow-border-hover: 0 0 0 1px oklch(0 0 0 / 0.08),0 1px 2px -1px oklch(0 0 0 / 0.08),0 2px 4px 0 oklch(0 0 0 / 0.06);
+  --shadow: 0 24px 70px oklch(0 0 0 / 0.16);
+  --shadow-floating: 0 12px 32px oklch(0 0 0 / 0.1);
+  --image-outline: oklch(0 0 0 / 0.1);
+  --ease-out: cubic-bezier(0.23,1,0.32,1);
+  --ease-in-out: cubic-bezier(0.77,0,0.175,1);
+  --ease-drawer: cubic-bezier(0.32,0.72,0,1);
+  --duration-fast: 100ms; --duration-press: 150ms; --duration-overlay: 250ms;
+  --type-12: 12px; --type-13: 13px; --type-14: 14px; --type-16: 16px;
+  --type-20: 20px; --type-28: 28px; --type-40: 40px;
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
+  --space-6: 24px; --space-8: 32px; --space-12: 48px;
+  --radius-control: 10px; --radius-card: 18px; --radius-dialog: 22px;
+  --radius: var(--radius-card);
+}
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --surface-0: #111214; --surface-1: #1b1d20; --surface-2: #222427; --surface-3: #2b2e32;
+  --border-subtle: #3d4043; --border-strong: #85898e;
+  --text-primary: #f3f1eb; --text-secondary: #b6b4ae; --text-tertiary: #a4a29e;
+  --accent: #efb782; --accent-hover: #ffd0a4; --accent-subtle: #30271f;
+  --success: #8dcca8; --success-subtle: #1c3025;
+  --warning: #e7bc6e; --warning-subtle: #332a1b;
+  --danger: #f09aa5; --danger-subtle: #352126;
+  --info: #9ec4e5; --info-subtle: #202d37;
+  --ai: #b4b0d7; --ai-subtle: #2b2839;
+  --edge: oklch(1 0 0 / 0.06); --control: oklch(1 0 0 / 0.016);
+  --spot-color: oklch(1 0 0 / 0.03);
+  --shadow-border: 0 0 0 1px oklch(1 0 0 / 0.08);
+  --shadow-border-hover: 0 0 0 1px oklch(1 0 0 / 0.13);
+  --shadow: 0 24px 70px oklch(0 0 0 / 0.45);
+  --shadow-floating: 0 12px 32px oklch(0 0 0 / 0.3);
+  --image-outline: oklch(1 0 0 / 0.1);
+}

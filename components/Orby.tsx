@@ -7,9 +7,9 @@ export function OrbyMark({state = 'idle'}: {state?: string}) {
   return <svg className="orby-mark" viewBox="0 0 100 100" aria-hidden="true">
     <path d="M30 24 24 13M70 24l8-13" fill="none" stroke="currentColor" strokeWidth="6" strokeLinecap="round"/>
     <path d="M17 42c0-15 13-24 33-24s33 9 33 24v23c0 13-13 20-33 20S17 78 17 65Z" fill="currentColor"/>
-    <path d="M27 43c0-7 8-11 23-11s23 4 23 11v13c0 9-8 14-23 14S27 65 27 56Z" fill="var(--orby-face,#353243)"/>
-    <path d={resting ? 'M35 50h8m14 0h8' : thinking ? 'M36 48v8m23-9 5 4' : 'M38 46v10m24-10v10'} stroke="var(--orby-eye,#ddd6ff)" strokeWidth="5" strokeLinecap="round"/>
-    <path d="M44 61q6 4 12 0" fill="none" stroke="var(--orby-eye,#ddd6ff)" strokeWidth="2" strokeLinecap="round"/>
+    <path d="M27 43c0-7 8-11 23-11s23 4 23 11v13c0 9-8 14-23 14S27 65 27 56Z" fill="var(--orby-face)"/>
+    <path d={resting ? 'M35 50h8m14 0h8' : thinking ? 'M36 48v8m23-9 5 4' : 'M38 46v10m24-10v10'} stroke="var(--orby-eye)" strokeWidth="5" strokeLinecap="round"/>
+    <path d="M44 61q6 4 12 0" fill="none" stroke="var(--orby-eye)" strokeWidth="2" strokeLinecap="round"/>
     <path d="m20 55-9 8m69-8 9 8M36 83v6m28-6v6" stroke="currentColor" strokeWidth="7" strokeLinecap="round"/>
   </svg>;
 }
