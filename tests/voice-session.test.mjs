@@ -34,3 +34,12 @@ test('a disposed recorded turn releases microphone and cannot add a late transcr
  await f.voice.start(true);recorder.ondataavailable({data:new Blob(['fixture audio'])});f.voice.stop();await new Promise(resolve=>setImmediate(resolve));assert.equal(requests,1);assert.equal(stopped,1);
  f.voice.dispose();finish({ok:true,text:'Late transcription'});await recorder.done;assert.equal(f.texts.length,0);assert.equal(stopped,1);
 });
+test('a natural pause completes a native turn once and partial speech postpones it',async()=>{
+ let recognizer,nextTimer,turns=0,clears=0;
+ class Speech {constructor(){recognizer=this;}start(){this.onstart();}stop(){this.onend();}abort(){}}
+ const scope=vm.createContext({navigator:{},cancelAnimationFrame(){},clearTimeout(){clears++;nextTimer=null;},setTimeout(fn){nextTimer=fn;return 1;},SpeechRecognition:Speech});vm.runInContext(source,scope);
+ const voice=vm.runInContext('voiceSession',scope)({onTurnEnd(){turns++;}});await voice.start();
+ recognizer.onresult({resultIndex:0,results:[Object.assign([{transcript:'finished sentence'}],{isFinal:true})]});assert(nextTimer);
+ recognizer.onresult({resultIndex:0,results:[Object.assign([{transcript:'continuing'}],{isFinal:false})]});assert.equal(nextTimer,null);
+ recognizer.onresult({resultIndex:0,results:[Object.assign([{transcript:'complete'}],{isFinal:true})]});nextTimer();recognizer.onend();assert.equal(turns,1);assert(clears>0);voice.dispose();
+});

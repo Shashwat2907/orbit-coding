@@ -58,3 +58,7 @@ next-env.d.ts
 .dev.vars*
 /extension/guide-assets/
 /public/guide-preview/
+
+/extension/math/
+
+/extension/licenses/

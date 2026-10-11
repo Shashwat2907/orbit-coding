@@ -25,7 +25,7 @@ export default function Orby({state = 'idle', className = '', interactive = true
   const [reaction,setReaction]=useState(''),[resting,setResting]=useState(false),[engaged,setEngaged]=useState(false),reactionTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
   useEffect(()=>{setResting(false);if(state!=='idle'&&state!=='attentive')return;const timer=setTimeout(()=>setResting(true),20000);return()=>clearTimeout(timer);},[state,reaction]);
   useEffect(()=>()=>{if(reactionTimer.current)clearTimeout(reactionTimer.current);},[]);
-  const activeState=['thinking','listening'].includes(state)?state:reaction||(resting&&!engaged?'resting':state);
+  const activeState=['thinking','listening','speaking','pointing'].includes(state)?state:reaction||(resting&&!engaged?'resting':state);
   function greet(){setReaction('greeting');setResting(false);if(reactionTimer.current)clearTimeout(reactionTimer.current);reactionTimer.current=setTimeout(()=>setReaction(''),2000);}
   useEffect(()=>{const celebrate=()=>{setReaction('celebrating');if(reactionTimer.current)clearTimeout(reactionTimer.current);reactionTimer.current=setTimeout(()=>setReaction(''),2500);};window.addEventListener('orbit-progress',celebrate);return()=>window.removeEventListener('orbit-progress',celebrate);},[]);
   const [visible, setVisible] = useState(false), [reduced, setReduced] = useState(true);

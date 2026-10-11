@@ -8,7 +8,7 @@ export function mountOrby(host){
  scene.add(new AmbientLight(0xffffff,1.1));const key=new DirectionalLight(0xffffff,2.5);key.position.set(2,3,4);scene.add(key);const fill=new DirectionalLight('#cdb9ed',2);fill.position.set(-3,1,-2);scene.add(fill);
  function render(now){frame=0;if(!visible)return;const delta=last?Math.min((now-last)/1000,.05):.016;last=now;time+=delta;rig.update(state,time,delta,{reduced:media.matches,x,y});renderer.render(scene,camera);if(!media.matches)frame=requestAnimationFrame(render);}
  function refresh(){cancelAnimationFrame(frame);last=0;if(visible)frame=requestAnimationFrame(render);}
- function resize(){const {width,height}=host.getBoundingClientRect();renderer.setSize(width,height,false);camera.aspect=width/height;camera.updateProjectionMatrix();refresh();}
+ function resize(){const width=host.clientWidth,height=host.clientHeight;if(!width||!height)return;renderer.setSize(width,height,false);camera.aspect=width/height;camera.updateProjectionMatrix();refresh();}
  const observer=new ResizeObserver(resize);observer.observe(host);
  function visibility(){visible=!document.hidden;refresh();}document.addEventListener('visibilitychange',visibility);media.addEventListener('change',refresh);
  host.addEventListener('pointermove',e=>{const r=host.getBoundingClientRect();x=(e.clientX-r.left)/r.width*2-1;y=1-(e.clientY-r.top)/r.height*2;});host.addEventListener('pointerleave',()=>{x=0;y=0;});

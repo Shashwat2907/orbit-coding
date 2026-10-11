@@ -1,0 +1,48 @@
+import {voiceSession} from './voice-session.mjs';
+// Turn based call, not a realtime audio transport. Recognition is stopped while
+// Orby speaks, so its own voice cannot become the learner's next question.
+export function voiceCall({respond,transcribe,onState,onTranscript,onError,makeSession=voiceSession,speak=browserSpeak,cancelSpeech=()=>globalThis.speechSynthesis?.cancel()}){
+ let active=false,generation=0,session=null,text='',phase='idle',recorded=false,speechAbort=null;
+ const state=(next,level=0)=>{phase=next;onState?.(next,level);};
+ function halt(){generation++;session?.dispose();session=null;speechAbort?.abort();speechAbort=null;cancelSpeech();}
+ function pause(message){halt();state('paused');onError?.(message);}
+ async function listen(){
+  if(!active)return;session?.dispose();const token=generation;text='';onTranscript?.('','');
+  session=makeSession({onState:(next,level)=>{if(!active||token!==generation)return;if(next==='listening'||next==='transcribing')state(next,level);},onTranscript:(final,interim)=>{if(!active||token!==generation)return;if(final)text+=(text?' ':'')+final;onTranscript?.(text,interim);},onError:message=>{if(active&&token===generation)pause(message);},onTurnEnd:()=>{if(active&&token===generation)void answer();},transcribe});
+  state('listening');await session.start(recorded);
+ }
+ async function answer(){
+  if(!active||!['listening','transcribing'].includes(phase))return;
+  const question=text.trim();if(!question){pause('No words were captured. Retry or switch to text.');return;}
+  session?.dispose();session=null;const token=++generation;state('thinking');
+  try{const response=await respond(question);if(!active||token!==generation)return;if(!response)throw new Error('Your turn was saved but the response is pending. Return to text to see its status.');await play(response,token);}
+
+  catch(e){if(active&&token===generation)pause(e.message||'The call stopped. Your saved conversation is available in text.');}
+ }
+ async function play(response,token=generation){
+  if(!active||token!==generation)return;onTranscript?.(response,'');state('speaking');speechAbort=new AbortController();
+  try{await speak(response,speechAbort.signal);speechAbort=null;if(active&&token===generation)await listen();}
+  catch(e){if(active&&token===generation)pause(e.message||'Voice playback stopped.');}
+ }
+ return {
+  async start(useRecorded=false){halt();active=true;recorded=useRecorded;await listen();},
+  finish(){session?.stop();},
+  async reply(text){if(!active)return;halt();await play(text);},
+  async interrupt(){if(!active)return;halt();await listen();},
+  end(){active=false;halt();state('idle');},
+  dispose(){active=false;halt();},
+ };
+}
+export function browserSpeak(text,signal){
+ return new Promise((resolve,reject)=>{
+  if(!globalThis.speechSynthesis||!globalThis.SpeechSynthesisUtterance){reject(new Error('Spoken replies are unavailable in this browser. Your answer is saved in text.'));return;}
+  if(signal?.aborted){resolve();return;}
+  const speech=new SpeechSynthesisUtterance(text);speech.lang='en-IN';speech.rate=1.04;let done=false,timer;
+  function finish(error){if(done)return;done=true;clearTimeout(timer);signal?.removeEventListener('abort',abort);speech.onend=null;speech.onerror=null;error?reject(error):resolve();}
+  function abort(){globalThis.speechSynthesis.cancel();finish();}
+  speech.onend=()=>finish();speech.onerror=e=>finish(new Error('Voice playback stopped ('+e.error+'). Your answer is saved in text.'));
+  signal?.addEventListener('abort',abort,{once:true});
+  timer=setTimeout(()=>{globalThis.speechSynthesis.cancel();finish(new Error('Voice playback timed out. Return to text or retry the call.'));},Math.max(20000,Math.min(120000,text.length*90)));
+  globalThis.speechSynthesis.speak(speech);
+ });
+}

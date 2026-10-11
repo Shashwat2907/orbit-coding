@@ -1,11 +1,10 @@
 import {mountOrby} from './orby-renderer.js';
-const $=id=>document.getElementById(id),available=Boolean(globalThis.chrome?.runtime?.id);let rig=null,restTimer=null,reactionTimer=null,busy=false,recognition=null,recording=false;
+const $=id=>document.getElementById(id),available=Boolean(globalThis.chrome?.runtime?.id);let rig=null,restTimer=null,reactionTimer=null,busy=false,recording=false;
 if(available)$('version').textContent='v'+chrome.runtime.getManifest().version;
 try{rig=mountOrby($('robot'));}catch{$('robot').classList.add('orby-fallback');$('robot').insertAdjacentHTML('afterbegin','<span class="fallback-face" aria-hidden="true">··</span>');}
 function state(s){rig?.setState(s);$('robot').dataset.state=s;$('presence-title').textContent=({thinking:'Bringing your context.',listening:'I’m listening.',helping:'Back to your work.',uncertain:'Let’s check the connection.',resting:'Here when you need me.',greeting:'Hey. Ready to begin?'})[s]||'Ready when you are.';}
 function idle(){clearTimeout(restTimer);if(busy)return;state($('question').value?'attentive':'idle');restTimer=setTimeout(()=>{if(!busy&&!$('question').value)state('resting');},20000);}
 $('hello').onclick=()=>{if(busy)return;clearTimeout(restTimer);clearTimeout(reactionTimer);state('greeting');reactionTimer=setTimeout(idle,2000);};
-$('dictate').onclick=()=>{if(recording){recognition?.stop();return;}const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;if(!Speech){$('capture-health').textContent='Dictation is unavailable here. Type your question or dictate in the website.';return;}recognition=new Speech();recognition.lang='en-IN';recognition.interimResults=false;recognition.onstart=()=>{recording=true;state('listening');$('dictate').setAttribute('aria-label','Stop dictation');};recognition.onend=()=>{recording=false;$('dictate').setAttribute('aria-label','Dictate your question');idle();};recognition.onerror=()=>{$('capture-health').textContent='Dictation stopped. Your question is still editable.';};recognition.onresult=e=>{$('question').value+=($('question').value?' ':'')+e.results[0][0].transcript;};recognition.start();};
 $('robot').addEventListener('pointerenter',()=>{if(!busy&&!recording)idle();});
 $('question').oninput=idle;$('question').onfocus=()=>state('attentive');$('question').onblur=idle;
 $('settings-toggle').onclick=()=>{const opening=$('capture-settings').hidden;$('capture-settings').hidden=!opening;$('settings-toggle').setAttribute('aria-expanded',String(opening));state(opening?'helping':'idle');};
@@ -23,4 +22,4 @@ if(available){
  $('workspace-target').onchange=()=>action('workspace-target',{target:$('workspace-target').value});
  chrome.storage.onChanged.addListener(()=>status());
 }else{for(const id of ['coach','sync','reconnect','replay-enabled','workspace-target'])$(id).disabled=true;}
-idle();await status();window.addEventListener('pagehide',()=>{clearTimeout(restTimer);clearTimeout(reactionTimer);recognition?.stop();rig?.dispose();});
+idle();await status();window.addEventListener('pagehide',()=>{clearTimeout(restTimer);clearTimeout(reactionTimer);rig?.dispose();});

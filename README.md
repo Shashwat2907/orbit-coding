@@ -67,20 +67,20 @@ Real signed-in LeetCode and Codeforces capture still needs verification. LeetCod
 
 Gemini setup verifies the models actually accessible to the saved key and chooses an available supported Flash Lite text model. An explicit `GEMINI_MODEL` must be available. Real coaching was verified with a C++ integer-promotion question; this does not establish full coaching quality. Queued/background sync no longer makes a newly sent question fail solely because the workspace revision changed.
 
-Run `npm run package:extension` after extension source changes. Extract the v0.4 archive, replace the files in the existing loaded extension directory, then reload that extension and refresh both Orbit and the coding platform tabs. Select Local preview and pair with the signed-in Orbit tab at the chosen localhost origin. The published website still runs an earlier build.
+Run `npm run package:extension` after extension source changes. Extract the current archive, replace the files in the existing loaded extension directory, then reload that extension and refresh both Orbit and the coding platform tabs. Select Local preview and pair with the signed-in Orbit tab at the chosen localhost origin. The published website still runs an earlier build.
 
 The extension now includes an on-page guide, exact LeetCode fetch submission/verdict pairing, and a bounded signed-in history importer (20 recent/current-problem attempts, up to five source snapshots). It checks that the platform account matches the paired handle. Real installed capture, signed-in query coverage and line navigation remain unverified. See `docs/sync-audit.md`; enabling an extension is not proof that data were acknowledged.
 
 Current checks: `node --experimental-strip-types --test tests/*.test.*`, `npx tsc --noEmit`, and `npm run build`. Runtime storage remains D1/R2, with Supabase database foundations prepared separately.
 
-### Extension v0.5: update and direct local pairing
+### Extension v0.6: update and direct local pairing
 
 1. Download `/orbit-extension.zip` from local Orbit, or use `public/orbit-extension.zip`. Extract it. Replace the files in the **existing loaded extension directory**; retain that directory so its browser extension identity stays stable. If Arc already loads this repository's `extension/` directory, its packaged scripts are already current.
-2. Arc → Extensions → Manage Extensions. Find Orbit and click Reload. Its popup should show **v0.5.0**. If the loaded directory changed, use Load unpacked for the newly extracted folder and remove/disable the old duplicate.
+2. Arc → Extensions → Manage Extensions. Find Orbit and click Reload. Its popup should show **v0.6.0**. If the loaded directory changed, use Load unpacked for the newly extracted folder and remove/disable the old duplicate.
 3. Refresh the LeetCode/Codeforces problem page. An already injected script becomes invalid when its extension is reloaded; refresh replaces it.
 4. Keep local Orbit open once at the chosen localhost/127.0.0.1 origin. In the popup choose Local Orbit and **Pair with signed-in Orbit** if it is not already directly paired. Pairing lasts 30 days and is revocable in Orbit's extension setup. The website page can then close; the local backend must keep running.
 5. Popup questions continue beside the editor. The guide loads a problem-specific saved conversation and re-reads source/caret/statement when you send a question. Missing context is labeled. Enable editor replay explicitly if desired.
 
-Private published tab-free transport still requires its authenticated device API; it is not deployed here. Runtime storage is currently D1/R2, not Supabase/Postgres. Audio recording is an explicit fallback; recorded turns are limited to 20 seconds and sent for transcription, not retained. Physical mic/transcription quality remains unverified.
+Private published tab-free transport still requires its authenticated device API; it is not deployed here. Runtime storage is currently D1/R2, not Supabase/Postgres. Voice calls send completed spoken turns automatically, speak the reply with the browser voice, then resume listening. Recorded fallback turns are limited to 20 seconds and sent for transcription, not retained. Physical mic/transcription quality remains unverified.
 
 Scoped companion verification: `node scripts/verify-companion-direct.mjs` against the local preview only. It uses the development auth fixture and a temporary device grant, makes two real AI requests in a clearly marked validation thread, and revokes only that device. It does not restore/overwrite the workspace or submit platform solutions.
