@@ -40,7 +40,12 @@ No upstream fetches or changes to that folder.
    verified. Typecheck/build pass; lint unchanged. `Plan this hour` opens the existing
    combined schedule preview, not a new allocation operation; allocation was not
    submitted during cosmetic QA. Proof in `outputs/ui-polish/phase3`.
-4. Lists — pending.
+4. Lists — complete. Semantic status/difficulty, aligned Tracker columns and
+   local density control; Roadmap day counts/time totals and recall grouping.
+   Desktop/393px screenshots in both themes include the task browser; compact
+   density verified. Build/typecheck pass; baseline lint unchanged.
+   Live sample days contain one recall row each; the repeated-row state is
+   implemented but Not verified against a live day. Proof: `outputs/ui-polish/phase4`.
 5. Modals/Review/Chats — pending.
 6. Icons/navigation/visualization — pending.
 7. Motion — pending.

@@ -267,3 +267,32 @@ small,.quiet-note,.subtitle,.task-meta,.task-time,.tracker-result small,.tracker
 .allocation-track>span{width:100%;transform-origin:left}
 .day-capacity dl>div{font-size:var(--type-13)}
 @media(max-width:600px){.schedule-notice{align-items:center;flex-wrap:wrap;padding:8px 12px;gap:4px 8px}.schedule-notice>div{flex-basis:calc(100% - 44px)}.schedule-notice>.icon-button{order:-1;margin-left:auto}.schedule-notice>div{order:-2}.schedule-notice>.text-button{min-height:44px}.current-work{padding:20px}.day-picker{gap:0}.day-picker-days{gap:4px}.day-picker-days button{flex-basis:44px;width:44px}}
+
+/* Phase 4: aligned records, semantic state and deliberate list density. */
+.record-status{display:inline-flex;align-items:center;gap:6px;color:var(--text-secondary);font-size:var(--type-12);font-weight:500;line-height:1.4}
+.record-status i{width:5px;height:5px;border-radius:50%;background:currentColor;flex:none}
+.record-status.success{color:var(--success)}.record-status.danger{color:var(--danger)}.record-status.accent{color:var(--accent)}
+.difficulty-chip{display:inline-flex;align-items:center;width:fit-content;padding:3px 8px;border-radius:6px;font-size:var(--type-12);font-weight:500;color:var(--text-secondary);background:var(--surface-2)}
+.difficulty-chip.success{color:var(--success);background:var(--success-subtle)}.difficulty-chip.warning{color:var(--warning);background:var(--warning-subtle)}.difficulty-chip.danger{color:var(--danger);background:var(--danger-subtle)}
+.task-type-chip{display:inline-block;padding:2px 6px;background:var(--surface-2);border-radius:4px;font-size:var(--type-12);color:var(--text-secondary)}
+.roadmap-day{overflow:visible}
+.roadmap-day-heading{position:sticky;top:0;z-index:2;background:var(--surface-2);border-bottom:1px solid var(--border-subtle);display:flex;align-items:center;gap:12px;padding:12px 16px}
+.roadmap-day-heading h3{flex:1;font-size:var(--type-14)}
+.roadmap-day-heading .day-completion{color:var(--text-primary);font-weight:600;font-variant-numeric:tabular-nums}
+.roadmap-day-heading>span{font-size:var(--type-12);font-variant-numeric:tabular-nums}
+.recall-group>summary{display:flex;align-items:center;gap:8px;cursor:pointer;padding:12px 18px;min-height:52px;font-size:var(--type-13);border-top:1px solid var(--border-subtle)}
+.recall-group>summary>small{margin-left:auto;color:var(--text-secondary);font-size:var(--type-12)}
+.tracker-density{display:flex;justify-content:flex-end;padding:0 24px 12px}
+.tracker-column-head,.tracker-result{display:grid;grid-template-columns:24px minmax(0,1fr) 124px 184px 18px;gap:16px;align-items:center;padding:16px 24px}
+.tracker-column-head{padding-top:10px;padding-bottom:10px;color:var(--text-secondary);font-size:var(--type-12);background:var(--surface-2);border-block:1px solid var(--border-subtle)}
+.tracker-result{width:100%;text-align:left;border-bottom:1px solid var(--border-subtle);background:transparent;min-height:88px;transition:background-color 100ms var(--ease-out)}
+.tracker-result-title{min-width:0}.tracker-result-title strong{font-size:var(--type-14);font-weight:500}.tracker-result-title small{font-size:var(--type-13)}
+.tracker-result-date{display:flex;flex-direction:column;align-items:flex-start;gap:4px;font-size:var(--type-12)}
+.tracker-result-date small{font-size:var(--type-12);font-variant-numeric:tabular-nums}
+.tracker-browser[data-density=compact] .tracker-result{padding-block:10px;min-height:64px}
+.task-row{transition:background-color 100ms var(--ease-out)}
+.task-row.is-complete{opacity:1}
+.task-row.is-complete .task-title{color:var(--text-secondary)}
+@media(hover:none){.task-row:hover,.tracker-result:hover{background:transparent}}
+@media(hover:hover){.task-row:hover,.tracker-result:hover{background:var(--surface-2)}}
+@media(max-width:800px){.tracker-column-head{display:none}.tracker-result{grid-template-columns:20px minmax(0,1fr) auto;gap:8px 12px;padding:16px}.tracker-result-title{grid-column:2}.tracker-result>.difficulty-chip,.tracker-result>.record-status{grid-column:2;grid-row:2}.tracker-result-date,.tracker-time{grid-column:2;grid-row:3}.tracker-result>svg:last-child{grid-column:3;grid-row:1}.tracker-density{padding-inline:16px}.roadmap-day-heading{flex-wrap:wrap;gap:4px 8px}.roadmap-day-heading>span:last-child{flex-basis:100%}.task-row>.record-status{max-width:100px;text-align:left}}
