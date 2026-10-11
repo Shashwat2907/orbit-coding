@@ -1,0 +1,17 @@
+import {learningAttempt} from './learning-evidence.ts';
+import {accepted,problemIdentity} from './problem-history.ts';
+import {personalDifficulty} from './personal-difficulty.ts';
+import {companyTags} from './company-tags.ts';
+import type {Attempt,Problem} from './types';
+export type TrackerFilter={kind:'problems'|'attempts';query:string;platform:string;status:string;difficulty:string;company:string;sort:string;offset:number;limit:number};
+export function trackerPage(problems:Problem[],attempts:Attempt[],f:TrackerFilter){
+ attempts=attempts.filter(learningAttempt);
+ const grouped=new Map<string,Attempt[]>();for(const a of attempts){const key=problemIdentity(a.problemUrl);grouped.set(key,[...(grouped.get(key)||[]),a]);}
+ const enriched=problems.map(p=>{const history=(grouped.get(problemIdentity(p.url))||[]).slice().sort((a,b)=>b.timestamp.localeCompare(a.timestamp)||b.id.localeCompare(a.id));return {...p,companies:[...(p.companies||[]),...companyTags(p.url)].filter((c,i,all)=>all.findIndex(v=>v.name===c.name)===i),latest:history[0],latestSolve:history.find(accepted),attemptCount:history.length};});
+ const matches=(p:typeof enriched[number])=>(f.platform==='all'||problemIdentity(p.url).startsWith(f.platform+':'))&&(!f.difficulty||personalDifficulty(p)===f.difficulty)&&(!f.company||p.companies.some(c=>c.name===f.company))&&(!f.query||(p.title+' '+p.topic+' '+p.pattern+' '+p.companies.map(c=>c.name).join(' ')).toLowerCase().includes(f.query.toLowerCase()));
+ const problemSet=new Set(enriched.filter(matches).map(p=>problemIdentity(p.url)));
+ let records:any[];
+ if(f.kind==='attempts')records=attempts.filter(a=>problemSet.has(problemIdentity(a.problemUrl))&&(f.status==='all'||f.status==='solved'&&accepted(a)||f.status==='unsolved'&&!accepted(a)||f.status==='revision'&&a.practice==='revision'||f.status==='source'&&!!a.codeKey)).map(a=>({...a,problemId:enriched.find(p=>problemIdentity(p.url)===problemIdentity(a.problemUrl))?.id})).sort((a,b)=>b.timestamp.localeCompare(a.timestamp)||b.id.localeCompare(a.id));
+ else records=enriched.filter(p=>matches(p)&&(f.status==='all'||f.status==='solved'&&!!p.latestSolve||f.status==='unsolved'&&!p.latestSolve||f.status==='revision'&&p.revision==='Yes'||f.status==='source'&&!!p.latest?.codeKey)).sort((a,b)=>f.sort==='title'?a.title.localeCompare(b.title):(f.sort==='solved'?(b.latestSolve?.timestamp||'').localeCompare(a.latestSolve?.timestamp||''):(b.latest?.timestamp||'').localeCompare(a.latest?.timestamp||''))||a.title.localeCompare(b.title));
+ return {records:records.slice(f.offset,f.offset+f.limit),total:records.length,next:f.offset+f.limit<records.length?f.offset+f.limit:null,companies:[...new Set(enriched.flatMap(p=>p.companies.map(c=>c.name)))].sort(),difficulties:[...new Set(problems.map(personalDifficulty))].sort()};
+}

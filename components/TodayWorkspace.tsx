@@ -7,6 +7,8 @@ import {addDays, weekday, maintenance, complete, remaining, ready, today} from '
 import {dailyAgenda} from '@/lib/domain/daily-agenda';
 import SessionClock from './SessionClock';
 import PlatformIcon from './PlatformIcon';
+import {learningAttempt} from '@/lib/domain/learning-evidence';
+import {learningQueue} from '@/lib/domain/learning-queue';
 
 const date = (d:string, options:Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-IN', {...options,timeZone:'UTC'}).format(new Date(d+'T12:00:00Z'));
 const duration = (m:number) => m >= 60 ? `${Math.floor(m/60)}h${m%60?' '+Math.round(m%60)+'m':''}` : `${Math.round(m)}m`;
@@ -17,6 +19,7 @@ export default function TodayWorkspace(p:Props) {
   const active = s.sessions.find(x=>!x.endedAt), activeTask = s.tasks.find(t=>t.id===active?.taskId);
   const next = activeTask || p.next;
   const agenda = useMemo(()=>dailyAgenda(s,day),[s,day]);
+  const queue=learningQueue(s,day);
   const week = addDays(day,-((weekday(day)+6)%7));
   const isToday = day===today();
   const [editing,setEditing] = useState<number|null>(null);
@@ -26,7 +29,7 @@ export default function TodayWorkspace(p:Props) {
     setEditing(null);void update();const interval=setInterval(update,30000);
     return()=>{controller.abort();clearInterval(interval);};
   },[day]);
-  const recent=s.attempts.filter(a=>today(new Date(a.timestamp))===day).sort((a,b)=>b.timestamp.localeCompare(a.timestamp)).slice(0,4);
+  const recent=s.attempts.filter(a=>learningAttempt(a)&&today(new Date(a.timestamp))===day).sort((a,b)=>b.timestamp.localeCompare(a.timestamp)).slice(0,4);
   const focusMinutes=s.sessions.filter(x=>today(new Date(x.startedAt))===day).reduce((n,x)=>n+x.seconds/60,0);
   const commits=(s.development||[]).filter(c=>today(new Date(c.timestamp))===day).slice(0,2);
   const entries=agenda.entries.filter(e=>!e.task||p.filter==='all'||e.task.track===p.filter);
@@ -40,6 +43,7 @@ export default function TodayWorkspace(p:Props) {
       <div className="agenda-heading"><h2>Day plan</h2><div className="segmented">{[['all','Both'],['dsa','DSA'],['web','Dev']].map(([id,label])=><button key={id} aria-pressed={p.filter===id} className={p.filter===id?'selected':''} onClick={()=>p.setFilter(id)}>{label}</button>)}</div></div>
       <div className="agenda-timeline">{entries.map(e=><div key={e.id} className={'agenda-slot '+(e.task?'allocated':'available')}><div className="agenda-time"><strong>{e.start}</strong><span>{e.end}</span></div>{e.task?<button className={'agenda-block '+e.task.track} onClick={()=>p.open('task',e.task!.id)}><span className="agenda-block-track">{e.task.track==='dsa'?'DSA':'Development'}{e.continuation?' · continuation':''}{e.buffer?' · buffer':''}</span><strong>{e.task.title}</strong><span>{complete(e.task)?'Completed':e.task.status==='solved'?'Solved · learning check remains':duration(e.minutes)}<ArrowUpRight size={14}/></span></button>:<div className="agenda-free"><span>Available study window</span><small>{duration(e.minutes)} unallocated</small></div>}</div>)}{!entries.length&&<div className="agenda-no-windows"><Clock3 size={24}/><h3>No available study windows</h3><p>Review today’s commitments or keep the day protected.</p><button className="text-button" onClick={p.adjust}>Adjust availability</button></div>}</div>
       {unallocated.length>0&&<section className="unallocated-tasks"><div className="section-header"><h3>Tasks awaiting time allocation</h3><span>{unallocated.length}</span></div><p className="quiet-note">These tasks have a date, but no approved clock time yet.</p>{unallocated.slice(0,4).map(t=>p.renderTask(t))}</section>}
+      {(queue.missed.length>0||queue.checks.length>0||queue.revisions.length>0)&&<section className="learning-next" aria-label="Recovery and revision"><div className="section-header"><h2>Keep the learning loop moving</h2><span>{queue.revisions.filter(r=>r.state==='due').length} recall checks due</span></div>{queue.checks.slice(0,3).map(t=><button className="learning-next-row" key={t.id} onClick={()=>p.open('task',t.id)}><span><strong>{t.title}</strong><small>Submission accepted · confirm understanding against the task criteria</small></span><ArrowUpRight size={16}/></button>)}{queue.revisions.filter(r=>r.state!=='learning_check').slice(0,3).map(r=><button className="learning-next-row" key={r.problemId} onClick={()=>p.open(r.taskId?'task':'problem',r.taskId||r.problemId)}><span><strong>{r.title}</strong><small>{r.reason} · {r.date?date(r.date,{day:'numeric',month:'short'}):'Use a revision slot'} · {r.prompt}</small></span><ArrowUpRight size={16}/></button>)}{queue.missed.length>0&&<div className="learning-recovery"><p><strong>{queue.missed.length} unfinished tasks</strong> remain on their original dates. Recovery uses suitable buffers and asks for your approval.</p><button className="button secondary" disabled={busy} onClick={()=>{const proposal=s.proposals.filter(x=>x.status==='pending').at(-1);if(proposal)p.reviewProposal(proposal);else p.createPlan();}}>Review recovery</button></div>}</section>}
       <button className="browse-tasks" onClick={()=>p.setAllTasks(true)}>Browse all tasks<span>{s.tasks.length} in your roadmap<ArrowUpRight size={15}/></span></button>
     </section><aside className="day-rail">
       <section className="day-capacity"><div className="section-header"><h2>Your time</h2><Clock3 size={17}/></div><div className="time-allocation"><strong>{duration(agenda.plannedMinutes)}</strong><span>planned of {duration(agenda.capacityMinutes)} available</span></div><div className="allocation-track"><span style={{width:Math.min(100,agenda.plannedMinutes/Math.max(agenda.capacityMinutes,1)*100)+'%'}}/></div><dl><div><dt>Scheduled work remaining</dt><dd>{duration(agenda.remainingMinutes)}</dd></div><div><dt>Unallocated capacity</dt><dd>{duration(Math.max(0,agenda.capacityMinutes-agenda.plannedMinutes))}</dd></div><div><dt>Recorded focus</dt><dd>{duration(focusMinutes)}</dd></div><div><dt>Observed editor activity</dt><dd>{editing===null?'Unavailable':editing===0?'No captured activity':duration(editing/60)}</dd></div></dl><details><summary>How these numbers work</summary><p>Availability uses your study windows, college and connected calendar. Planned time uses approved blocks. Editor activity comes from captured foreground work; it is separate from the focus timer.</p></details></section>

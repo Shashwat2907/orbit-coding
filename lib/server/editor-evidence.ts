@@ -55,3 +55,12 @@ export async function expireReplay(user:string){
  for(let i=0;i<rows.results.length;i+=100){const batch=rows.results.slice(i,i+100);if(batch.some(r=>!r.object_key.startsWith(user+'/replay/')))throw new Error('Unexpected replay object owner.');await bucket.delete(batch.map(r=>r.object_key));await db.batch(batch.map(r=>db.prepare('DELETE FROM editor_events WHERE owner=? AND id=?').bind(user,r.id)));}
  return rows.results.length;
 }
+
+// Compact per-attempt totals survive replay expiration. Raw intervals remain separate
+// from session timers and are never inferred from gaps between submissions.
+export async function settleAttemptTiming(s:import('../domain/types').Workspace,user:string){
+ const {solveTiming}=await import('../domain/solve-timing');
+ const rows=await environment().DB!.prepare('SELECT problem_identity AS problemIdentity,episode_id AS episodeId,occurred_at AS occurredAt,active_ms AS activeMs FROM editor_events WHERE owner=? AND expires_at>? ORDER BY occurred_at').bind(user,new Date().toISOString()).all<{problemIdentity:string;episodeId:string;occurredAt:string;activeMs:number}>();
+ const grouped=new Map<string,typeof rows.results>();for(const e of rows.results)grouped.set(e.problemIdentity,[...(grouped.get(e.problemIdentity)||[]),e]);
+ for(const a of s.attempts){if(!a.editorEpisodeId||Date.parse(a.timestamp)<Date.now()-89*86400_000)continue;const events=grouped.get(problemIdentity(a.problemUrl));if(!events?.length)continue;const timing=solveTiming(a,s.attempts.filter(b=>problemIdentity(b.problemUrl)===problemIdentity(a.problemUrl)),events);if(timing)a.timing=timing;}
+}

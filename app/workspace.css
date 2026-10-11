@@ -136,3 +136,44 @@ button{transition:transform .14s cubic-bezier(.2,.7,.2,1),background-color .14s,
 .voice-input-wave i:nth-child(2n){height:10px}
 .dictation-feedback{font-size:12px;color:var(--muted);margin:8px 0;min-height:20px}
 @media(forced-colors:active){*{scrollbar-color:auto}*::-webkit-scrollbar-thumb{background:CanvasText}}
+
+/* Tracking is a scan-and-open journey: stable columns, compact evidence, clear next actions. */
+.tracker-browser { border: 1px solid var(--line); border-radius: 22px; overflow: hidden; background: var(--surface); }
+.tracker-discovery { display: flex; gap: 20px; align-items: center; justify-content: space-between; padding: 22px 24px 12px; flex-wrap: wrap; }
+.tracker-discovery .inline-search { flex: 1; min-width: 230px; }
+.tracker-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; padding: 8px 24px 22px; border-bottom: 1px solid var(--line); }
+.tracker-filters label { display: grid; gap: 6px; font-size: 11px; color: var(--muted); }
+.tracker-filters select { max-width: 190px; min-height: 40px; font-size: 13px; border-radius: 10px; }
+.tracker-results-caption { display: flex; justify-content: space-between; gap: 12px; padding: 15px 24px; color: var(--muted); font-size: 12px; }
+.tracker-result { width: 100%; display: grid; grid-template-columns: 24px minmax(0,1fr) 90px 150px 18px; text-align: left; align-items: center; gap: 16px; padding: 20px 24px; border: 0; border-top: 1px solid var(--line); background: transparent; transition: background 160ms ease, transform 160ms ease; }
+.tracker-result:hover { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.tracker-result:active { transform: scale(.995); }
+.tracker-result-title { display: grid; gap: 7px; min-width: 0; }
+.tracker-result-title strong { font-size: 15px; line-height: 1.4; }
+.tracker-result small,.tracker-time,.tracker-assessment { color: var(--muted); font-size: 12px; }
+.tracker-result-date { display: grid; gap: 5px; font-size: 12px; }
+.tracker-company-preview { display: flex; flex-wrap: wrap; gap: 6px; }
+.tracker-company-preview i { font-style: normal; font-size: 10px; padding: 3px 7px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); }
+.tracker-verdict { font-size: 12px; }.tracker-verdict.accepted { color: var(--accent); }
+.tracker-pagination { padding: 18px 24px; display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.solve-time-summary { display: flex; align-items: center; gap: 24px; padding: 20px; border: 1px solid var(--line); border-radius: 16px; margin: 14px 0 24px; }
+.solve-time-summary > div { display: grid; gap: 6px; flex-shrink: 0; }.solve-time-summary span { font-size: 12px; color: var(--muted); }.solve-time-summary strong { font-size: 26px; letter-spacing: -.04em; }
+.solve-time-summary p { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.65; }
+.personal-editorial { display: grid; gap: 28px; }.personal-editorial header h3 { font-size: 25px; letter-spacing: -.035em; }
+.editorial-approaches { display: grid; gap: 14px; }.editorial-approaches > article { padding: 22px; border: 1px solid var(--line); border-radius: 16px; }
+.editorial-approaches .eyebrow { display: flex; justify-content: space-between; align-items: center; gap: 14px; }.editorial-approaches .eyebrow b { font-size: 10px; font-weight: 500; padding: 4px 8px; border-radius: 6px; background: color-mix(in srgb,var(--accent) 10%,transparent); }
+.editorial-approaches h3 { margin: 14px 0; }.editorial-approaches dl { display: flex; flex-wrap: wrap; gap: 24px; border-top: 1px solid var(--line); padding-top: 15px; }.editorial-approaches dt { color: var(--muted); font-size: 11px; }.editorial-approaches dd { margin: 4px 0 0; }
+.editorial-change { padding: 18px 0; border-bottom: 1px solid var(--line); }.editorial-change blockquote { border-left: 2px solid var(--accent); padding: 8px 16px; margin: 12px 0; font-size: 13px; color: var(--muted); }
+.learning-next { margin: 32px 0; padding: 22px; border-radius: 20px; border: 1px solid var(--line); }.learning-next .section-header { flex-wrap: wrap; gap: 8px; }.learning-next .section-header > span { color: var(--muted); font-size: 12px; }
+.learning-next-row { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px 0; border: 0; border-bottom: 1px solid var(--line); background: transparent; text-align: left; }.learning-next-row span { display: grid; gap: 6px; }.learning-next-row small { color: var(--muted); font-size: 12px; line-height: 1.6; }.learning-next-row svg { flex-shrink: 0; }
+.learning-recovery { padding-top: 18px; display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }.learning-recovery p { flex: 1; min-width: 180px; color: var(--muted); font-size: 13px; line-height: 1.6; margin: 0; }
+@media (max-width:700px) {
+ .tracker-discovery { padding: 18px 16px 10px; gap: 12px; }.tracker-discovery .inline-search { flex-basis: 100%; }.tracker-discovery .segmented { width: 100%; }.tracker-discovery .segmented button { flex: 1; padding-inline: 8px; }
+ .tracker-filters { padding: 10px 16px 18px; gap: 10px; }.tracker-filters > svg { display: none; }.tracker-filters label { flex: 1 1 40%; }.tracker-filters select { max-width: 100%; width: 100%; }
+ .tracker-results-caption { padding: 14px 16px; }.tracker-results-caption span { display: none; }
+ .tracker-result { padding: 18px 16px; gap: 10px; grid-template-columns: 20px minmax(0,1fr) 18px; }
+ .tracker-result-title { grid-column: 2; }.tracker-result > svg:last-child { grid-row: 1; grid-column: 3; }.tracker-result-date,.tracker-time { grid-column: 2; grid-row: 3; }.tracker-assessment,.tracker-verdict { grid-column: 2; grid-row: 2; }
+ .tracker-pagination { padding: 16px; }.tracker-pagination .button { padding: 10px 12px; }
+ .solve-time-summary { align-items: flex-start; gap: 16px; flex-direction: column; }.editorial-approaches > article { padding: 18px; }.learning-next { padding: 18px; }
+}
+@media (prefers-reduced-motion:reduce) { .tracker-result { transition:none; } }

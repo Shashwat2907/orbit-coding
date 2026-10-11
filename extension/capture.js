@@ -11,7 +11,7 @@ chrome.storage.local.get('pendingLC').then(({pendingLC=[]})=>{networkPending=new
 window.addEventListener('message',async e=>{
  if(e.source!==window||e.origin!==location.origin||e.data?.channel!=='orbit-platform'||provider!=='leetcode')return;
  const p=e.data.payload;if(!p||!/^\d+$/.test(String(p.providerId)))return;
- if(e.data.type==='submitted'){networkPending.set(p.providerId,p);await chrome.storage.local.set({pendingLC:[...networkPending.values()].slice(-40)});return;}
+ if(e.data.type==='submitted'){const linked={...p,...(replayState?.problemUrl===p.problemUrl?{editorEpisodeId:replayState.episodeId}:{})};networkPending.set(p.providerId,linked);await chrome.storage.local.set({pendingLC:[...networkPending.values()].slice(-40)});return;}
  if(!['verdict'].includes(e.data.type))return;
  const attempt={...networkPending.get(p.providerId),...p};if(!attempt.problemUrl||!attempt.timestamp||!attempt.verdict)return;
  const response=await chrome.runtime.sendMessage({type:'capture',payload:attempt});if(response?.ok){networkPending.delete(p.providerId);await chrome.storage.local.set({pendingLC:[...networkPending.values()],captureHealth:'Submission captured from its platform response.',lastSubmissionCapture:new Date().toISOString()});}else await chrome.storage.local.set({captureHealth:response?.error||'Submission could not be queued.'});

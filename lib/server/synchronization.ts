@@ -1,5 +1,6 @@
+import {learningAttempt} from '../domain/learning-evidence';
 import {environment,load,save,Conflict} from './store';
-import {expireReplay} from './editor-evidence';
+import {expireReplay,settleAttemptTiming} from './editor-evidence';
 import {reconcile} from '../domain/reconcile';
 import {refreshProvider} from './providers';
 import {refreshCalendar} from './calendar';
@@ -14,7 +15,9 @@ export async function persistObservation(owner:string,base:Workspace,observed:Wo
 export async function synchronize(owner:string){const token=await acquireSyncLease(owner);if(!token)return {running:true};try{const base=await load(owner),s=structuredClone(base),now=Date.now();for(const provider of ['leetcode','codeforces','github']){const c=s.connections.find(c=>c.id===provider)!;if(c.nextSync&&Date.parse(c.nextSync)>now)continue;const interval=provider==='github'?30*60000:15*60000;if(c.lastSync&&now-Date.parse(c.lastSync)<interval)continue;await refreshProvider(s,owner,provider);c.syncFailures=c.status==='error'?(c.syncFailures||0)+1:0;c.nextSync=new Date(Date.now()+(c.status==='error'?Math.min(6*3600000,interval*2**Math.min(c.syncFailures,5)):interval)).toISOString();}
  if(s.settings.calendars.length){const c=s.connections.find(c=>c.id==='icloud')!;if(!c.lastSync||now-Date.parse(c.lastSync)>30*60000)await refreshCalendar(s);}
  const currentDay=today();if(s.setupAcknowledged&&currentDay>=s.settings.startDate&&s.tasks.some(t=>t.date<currentDay&&!complete(t)&&t.scope!=='Optional'&&remaining(t)>0)&&!s.proposals.some(p=>p.status==='pending'&&p.planningVersion===planningFingerprint(s))){for(const old of s.proposals.filter(p=>p.status==='pending')){old.status='rejected';old.context='Superseded after progress or capacity changed; the latest proposal uses current evidence.';}s.proposals.push(createProposal(s,currentDay,'Unfinished work detected automatically. Review suitable buffers and continuation blocks before dates change.'));}
- await expireReplay(owner);
+ await settleAttemptTiming(s,owner);await expireReplay(owner);
+ for(const a of s.attempts){if(a.review?.comparedTo&&s.attempts.some(b=>b.id===a.review!.comparedTo&&!learningAttempt(b)))delete a.review;}
+ for(const a of s.attempts.filter(a=>learningAttempt(a)&&a.codeKey&&!a.review)){if(!s.jobs.some(j=>j.kind==='analysis'&&j.payload.attemptId===a.id&&j.status!=='done'))s.jobs.push({id:crypto.randomUUID(),kind:'analysis',payload:{attemptId:a.id},status:'pending',attempts:0,nextAt:new Date().toISOString()});}
  await runJobs(s);await runAnalysis(s,owner);
  await processReminders(s);
  const changed=JSON.stringify(base)!==JSON.stringify(s);if(changed)await persistObservation(owner,base,s,'Automatic synchronization');return {running:false,changed,pending:s.jobs.filter(j=>j.status!=='done').length,connections:s.connections.map(c=>({id:c.id,status:c.status,lastSync:c.lastSync,nextSync:c.nextSync}))};

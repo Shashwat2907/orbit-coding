@@ -1,3 +1,4 @@
+import {learningAttempt} from '../domain/learning-evidence';
 import type {Workspace,Attempt} from '../domain/types';
 import {snapshot,readCode} from './store';
 import {diffLines} from '../domain/diff';
@@ -10,12 +11,13 @@ async function attachCode(s:Workspace,owner:string,attempt:Attempt,code:string){
  attempt.codeKey=await snapshot(owner,attempt.id,code);
  // History can arrive newest first. Recompute the next captured source as well,
  // so an older imported snapshot becomes its real comparison baseline.
- const sources=s.attempts.filter(a=>canonical(a.problemUrl)===canonical(attempt.problemUrl)&&a.codeKey).sort((a,b)=>a.timestamp.localeCompare(b.timestamp)||a.providerId.localeCompare(b.providerId));
+ const sources=s.attempts.filter(a=>learningAttempt(a)&&canonical(a.problemUrl)===canonical(attempt.problemUrl)&&a.codeKey).sort((a,b)=>a.timestamp.localeCompare(b.timestamp)||a.providerId.localeCompare(b.providerId));
  const index=sources.findIndex(a=>a.id===attempt.id);
  for(const position of [index,index+1]){
   if(position<0||position>=sources.length)continue;
   const current=sources[position],previous=sources[position-1];
   if(previous){const lines=diffLines(await readCode(owner,previous.codeKey),current.id===attempt.id?code:await readCode(owner,current.codeKey));current.changeSummary={comparedTo:previous.id,added:lines.filter(l=>l.type==='added').length,removed:lines.filter(l=>l.type==='removed').length};}
+  if(current.review&&current.review.comparedTo!==previous?.id){delete current.review;const insight=s.insights?.find(i=>i.id==='analysis-'+current.id);if(insight){insight.body='An earlier source arrived. This comparison is being reviewed against the corrected baseline.';insight.uncertainty='Previous interpretation is stale until analysis finishes.';}}
   analyse(s,current.id);
  }
 }
@@ -29,6 +31,7 @@ export async function capture(s:Workspace,owner:string,input:CaptureInput){
   if(existing.verdict!==input.verdict&&!(['Accepted','OK'].includes(existing.verdict)&&/pending|testing|running/i.test(input.verdict))){
    existing.verdictHistory=[...(existing.verdictHistory||[{verdict:existing.verdict,observedAt:existing.timestamp}]),{verdict:input.verdict,observedAt:new Date().toISOString()}];existing.verdict=input.verdict;registerObservedProblem(s,input);changed=true;
    if(['Accepted','OK'].includes(input.verdict))markSolved(s,existing.taskId);
+   if(existing.codeKey)analyse(s,existing.id);
   }
   return changed;
  }
