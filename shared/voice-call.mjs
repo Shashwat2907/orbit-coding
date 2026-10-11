@@ -21,7 +21,7 @@ export function voiceCall({respond,transcribe,onState,onTranscript,onError,makeS
  }
  async function play(response,token=generation){
   if(!active||token!==generation)return;onTranscript?.(response,'');state('speaking');speechAbort=new AbortController();
-  try{await speak(response,speechAbort.signal);speechAbort=null;if(active&&token===generation)await listen();}
+  try{await speak(response,speechAbort.signal,{onStart:()=>{if(active&&token===generation)state('speaking',.4);},onBoundary:()=>{if(active&&token===generation)state('speaking',.9);}});speechAbort=null;if(active&&token===generation)await listen();}
   catch(e){if(active&&token===generation)pause(e.message||'Voice playback stopped.');}
  }
  return {
@@ -33,14 +33,17 @@ export function voiceCall({respond,transcribe,onState,onTranscript,onError,makeS
   dispose(){active=false;halt();},
  };
 }
-export function browserSpeak(text,signal){
+export function browserSpeak(text,signal,{onStart,onBoundary}={}){
  return new Promise((resolve,reject)=>{
   if(!globalThis.speechSynthesis||!globalThis.SpeechSynthesisUtterance){reject(new Error('Spoken replies are unavailable in this browser. Your answer is saved in text.'));return;}
   if(signal?.aborted){resolve();return;}
   const speech=new SpeechSynthesisUtterance(text);speech.lang='en-IN';speech.rate=1.04;let done=false,timer;
-  function finish(error){if(done)return;done=true;clearTimeout(timer);signal?.removeEventListener('abort',abort);speech.onend=null;speech.onerror=null;error?reject(error):resolve();}
+  function finish(error){if(done)return;done=true;clearTimeout(timer);signal?.removeEventListener('abort',abort);speech.onend=null;speech.onerror=null;speech.onstart=null;speech.onboundary=null;error?reject(error):resolve();}
   function abort(){globalThis.speechSynthesis.cancel();finish();}
   speech.onend=()=>finish();speech.onerror=e=>finish(new Error('Voice playback stopped ('+e.error+'). Your answer is saved in text.'));
+  speech.onstart=()=>onStart?.();speech.onboundary=()=>onBoundary?.();
+  const voices=globalThis.speechSynthesis.getVoices?.()||[];speech.voice=voices.find(v=>v.localService&&v.lang==='en-IN')||voices.find(v=>v.localService&&v.lang.startsWith('en'))||null;
+  globalThis.speechSynthesis.resume?.();
   signal?.addEventListener('abort',abort,{once:true});
   timer=setTimeout(()=>{globalThis.speechSynthesis.cancel();finish(new Error('Voice playback timed out. Return to text or retry the call.'));},Math.max(20000,Math.min(120000,text.length*90)));
   globalThis.speechSynthesis.speak(speech);

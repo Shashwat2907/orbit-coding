@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {voiceCall} from '../shared/voice-call.mjs';
+import {voiceCall,browserSpeak} from '../shared/voice-call.mjs';
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 function fixture({respond=async q=>'Answer '+q,speak=async()=>{}}={}){
  const sessions=[],states=[],errors=[],transcripts=[];let cancels=0;
@@ -27,4 +27,11 @@ test('empty turns do not spend quota or restart an endless microphone loop',asyn
 });
 test('a separately confirmed response can resume a paused call without resubmitting it',async()=>{
  let requests=0,spoken=[];const f=fixture({respond:async()=>{requests++;throw new Error('Confirm a full solution');},speak:async text=>spoken.push(text)});await f.call.start();f.sessions[0].options.onTranscript('full solution','');f.sessions[0].stop();await tick();assert.equal(f.states.at(-1),'paused');await f.call.reply('confirmed answer');assert.equal(requests,1);assert.deepEqual(spoken,['confirmed answer']);assert.equal(f.states.at(-1),'listening');f.call.end();
+});
+test('playback cues follow native start/word events and cancellation releases the utterance',async()=>{
+ const oldSpeech=globalThis.speechSynthesis,oldUtterance=globalThis.SpeechSynthesisUtterance;let utterance,starts=0,words=0,cancels=0;
+ globalThis.SpeechSynthesisUtterance=class {constructor(text){this.text=text;}};
+ globalThis.speechSynthesis={getVoices:()=>[{localService:true,lang:'en-IN'}],resume(){},speak(value){utterance=value;},cancel(){cancels++;}};
+ try {const abort=new AbortController(),pending=browserSpeak('Read this hint.',abort.signal,{onStart(){starts++;},onBoundary(){words++;}});assert.equal(starts,0);utterance.onstart();utterance.onboundary();assert.equal(starts,1);assert.equal(words,1);abort.abort();await pending;assert.equal(cancels,1);assert.equal(utterance.onboundary,null);assert.equal(utterance.onend,null);}
+ finally {globalThis.speechSynthesis=oldSpeech;globalThis.SpeechSynthesisUtterance=oldUtterance;}
 });

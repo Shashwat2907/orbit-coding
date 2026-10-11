@@ -14,12 +14,14 @@ export function createOrby(){
  const eyes=new Group();eyes.position.set(0,.12,.405);root.add(eyes);
  [-.24,.24].forEach(x=>mesh(new SphereGeometry(.043,12,10),glow,eyes,[x,0,0],[1,2.6,1]));
  const mouth=mesh(new TorusGeometry(.095,.012,6,14,Math.PI),glow,root,[0,-.115,.412]);mouth.rotation.z=Math.PI;
+ const talkMouth=mesh(new TorusGeometry(.065,.013,6,18),glow,root,[0,-.115,.414]);talkMouth.visible=false;
  const feeler=new Group();feeler.position.set(.42,.49,-.04);root.add(feeler);
  mesh(new CapsuleGeometry(.033,.23,4,8),violet,feeler,[0,.14,0]);mesh(new SphereGeometry(.068,12,10),violet,feeler,[0,.29,0],[1.5,1,1]);
  mesh(new CapsuleGeometry(.05,.15,4,8),violet,root,[-.47,.6,-.03]).rotation.z=.45;
  const arms=[-1,1].map(side=>{const a=new Group();a.position.set(side*.72,-.1,0);root.add(a);mesh(new CapsuleGeometry(.075,.23,4,10),violet,a,[side*.1,-.12,0]).rotation.z=side*.6;mesh(new SphereGeometry(.13,16,12),porcelain,a,[side*.2,-.25,.05],[1,.8,1]);return a;});
  const feet=[-.3,.3].map(x=>mesh(new SphereGeometry(.15,16,10),violet,root,[x,-.64,.06],[1.25,.65,1.6]));
  function update(state,time,delta,options){const p=orbyMotion(state,time,options),blend=options?.reduced?1:1-Math.exp(-Math.min(delta,.05)*12);function to(o,key,value){o[key]=MathUtils.lerp(o[key],value,blend);}
+  mouth.visible=state!=='speaking';talkMouth.visible=state==='speaking';to(talkMouth.scale,'y',Math.max(.15,p.mouth*8));
   to(root.rotation,'z',p.tilt);to(root.rotation,'y',p.turn);to(root.position,'y',p.lift);to(arms[0].rotation,'z',p.left);to(arms[1].rotation,'z',p.right);to(eyes.scale,'y',p.eye);to(eyes.position,'x',p.eyeX);to(eyes.position,'y',.12+p.eyeY);to(feeler.rotation,'z',p.antenna);to(mouth.scale,'y',p.mouth===0?.12:p.mouth*10);feet.forEach((f,i)=>to(f.rotation,'x',p.feet*(i?-1:1)));
  }
  function dispose(){const gs=new Set(),ms=new Set();root.traverse(o=>{if(o.isMesh){gs.add(o.geometry);ms.add(o.material);}});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());}
