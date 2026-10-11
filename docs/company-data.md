@@ -1,7 +1,11 @@
 # Company association catalog
 
-Source: [hxu296/leetcode-company-wise-problems-2022](https://github.com/hxu296/leetcode-company-wise-problems-2022), pinned to `33f44cb62594b13f7b3e0ec12e8f811b40fddd0d`. Maintainer: hxu296. Original license: MIT; see [retained license](../data/company-catalog.LICENSE).
+Current source: [snehasishroy/leetcode-companywise-interview-questions](https://github.com/snehasishroy/leetcode-companywise-interview-questions), commit `e095c259cfd036e3ddb6886e84d7075c2faac477`. The maintainer describes a 12 July 2026 snapshot. Commit dated 15 August 2026; inspected 11 October 2026.
 
-Observed 11 October 2026; source describes its snapshot as May 2022. Orbit extracts only canonical LeetCode slug → company-name associations from companies/*.csv. It does not import solutions or full problem statements, infer current hiring frequency, or use the counts as a readiness score. Each rendered tag links to the original CSV at the pinned commit. Duplicate associations collapse by name; the same title at an unrelated URL never receives a match.
+Orbit extracts only exact LeetCode problem slug → company-name associations from each company/all.csv. 3,398 slugs; 656 companies. Each tag links to its company file at the pinned commit. No counts, reported frequencies, solutions, or scraper code are copied. Codeforces remains unmatched. Absence of a tag does not mean a company never asks the problem.
 
-1,263 problem slugs; 187 companies. Unmatched problems display an explicit absence. Companies can rename, question coverage is incomplete, and Codeforces has no associations in this dataset. Future catalog refreshes must preserve attribution, include their date and source commit, validate exact URL identity, and not overwrite personal difficulty, notes or independently sourced tags.
+The repository declares no license. This personal-use fact index must not be represented as MIT-licensed. Before public dataset redistribution, obtain suitable source permission or replace it with a source with explicit redistribution terms. `data/company-catalog.LICENSE` applies only to the previous hxu296 May 2022 catalog, retained for historical attribution.
+
+Use `python3 scripts/import-company-catalog.py /path/to/source.zip COMMIT` to reproduce this metadata index. The archive must be the pinned source's download; the importer never executes its contents. Existing personal difficulty, notes and independently sourced tags are preserved. Old hxu296 tags are replaced by the updated source during enrichment.
+
+Imported cells containing a problem number and title are repaired only when both exactly match the published catalog; the original cell text is retained in `importedUrl`. Unmatched text is never guessed. Canonical duplicates share a discovery row while their original records remain stored.

@@ -1,0 +1,20 @@
+import type {Task,Workspace} from './types.ts';
+import {problemIdentity,accepted} from './problem-history.ts';
+import {learningAttempt} from './learning-evidence.ts';
+export function completionEvidence(s:Workspace,t:Task){
+ const start=Date.parse(t.date+'T00:00:00+05:30');
+ const attempts=s.attempts.filter(a=>learningAttempt(a)&&accepted(a)&&Date.parse(a.timestamp)>=start&&(a.taskId===t.id||problemIdentity(a.problemUrl)===problemIdentity(t.resource)));
+ const changes=(s.development||[]).filter(c=>c.taskIds?.includes(t.id)&&Date.parse(c.timestamp)>=start);
+ return {attempts,changes,ids:[...attempts.map(a=>a.id),...changes.map(c=>c.id)]};
+}
+export function confirmTaskCompletion(s:Workspace,t:Task,input:{confirmCriteria?:boolean;assistance?:'Independent'|'Assisted';completionMode?:'captured'|'self_reported'},at=new Date().toISOString()){
+ if(!input.confirmCriteria)throw new Error('Confirm that you can meet this task’s learning criteria.');
+ const prerequisite=s.tasks.find(p=>p.id===t.prerequisite);
+ if(t.prerequisite&&(!prerequisite||!['done','independent','assisted'].includes(prerequisite.status)))throw new Error('Complete the prerequisite learning outcome first.');
+ if(t.track==='dsa'&&!input.assistance)throw new Error('Record whether this outcome was independent or assisted.');
+ const evidence=completionEvidence(s,t);
+ if(input.completionMode!=='self_reported'&&!evidence.ids.length)throw new Error('No current evidence is linked. Confirm uncaptured work explicitly, or wait for synchronization.');
+ t.status=t.track==='web'?'done':input.assistance==='Assisted'?'assisted':'independent';
+ t.completion={at,evidenceIds:evidence.ids,source:input.completionMode==='self_reported'?'self_reported':'captured_and_confirmed',assistance:input.assistance||'Unknown'};
+ return t;
+}

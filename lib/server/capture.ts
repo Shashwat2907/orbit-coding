@@ -5,7 +5,7 @@ import {diffLines} from '../domain/diff';
 import {complete} from '../domain/planning';
 import {problemIdentity,taskForSubmission,registerObservedProblem} from '../domain/problem-history';
 export const canonical=problemIdentity;
-type CaptureInput={provider:Attempt['provider'];providerId:string;problemUrl:string;title:string;verdict:string;timestamp:string;language:string;editorEpisodeId?:string;code?:string;runtime?:string;memory?:string};
+type CaptureInput={provider:Attempt['provider'];providerId:string;problemUrl:string;title:string;verdict:string;timestamp:string;language:string;editorEpisodeId?:string;statement?:string;code?:string;runtime?:string;memory?:string};
 function analyse(s:Workspace,attemptId:string){if(!s.jobs.some(j=>j.kind==='analysis'&&j.payload.attemptId===attemptId&&['pending','running'].includes(j.status)))s.jobs.push({id:crypto.randomUUID(),kind:'analysis',payload:{attemptId},status:'pending',attempts:0,nextAt:new Date().toISOString()});}
 async function attachCode(s:Workspace,owner:string,attempt:Attempt,code:string){
  attempt.codeKey=await snapshot(owner,attempt.id,code);
@@ -23,9 +23,10 @@ async function attachCode(s:Workspace,owner:string,attempt:Attempt,code:string){
 }
 function markSolved(s:Workspace,taskId:string|undefined){const task=s.tasks.find(t=>t.id===taskId);if(task&&!complete(task)){task.status='solved';s.jobs.push({id:crypto.randomUUID(),kind:'sheets',payload:{taskId:task.id},status:'pending',attempts:0,nextAt:new Date().toISOString()});}}
 export async function capture(s:Workspace,owner:string,input:CaptureInput){
+ const problem=registerObservedProblem(s,input);const statementChanged=!!input.statement&&problem.statement!==input.statement;if(statementChanged){problem.statement=input.statement;problem.statementCapturedAt=new Date().toISOString();}
  const existing=s.attempts.find(a=>a.provider===input.provider&&a.providerId===input.providerId);
  if(existing){
-  let changed=false;
+  let changed=statementChanged;if(statementChanged&&existing.codeKey)analyse(s,existing.id);
   if(input.editorEpisodeId&&!existing.editorEpisodeId){existing.editorEpisodeId=input.editorEpisodeId;changed=true;}
   if(input.code&&!existing.codeKey){await attachCode(s,owner,existing,input.code);changed=true;}
   if(existing.verdict!==input.verdict&&!(['Accepted','OK'].includes(existing.verdict)&&/pending|testing|running/i.test(input.verdict))){
@@ -36,7 +37,7 @@ export async function capture(s:Workspace,owner:string,input:CaptureInput){
   return changed;
  }
  const id=crypto.randomUUID(),active=s.sessions.find(x=>!x.endedAt),task=taskForSubmission(s.tasks,s.sessions,input.problemUrl,input.timestamp);
- const attempt:Attempt={...input,id,assistance:'Unknown',taskId:task?.id,sessionId:active&&task&&active.taskId===task.id&&Date.parse(active.startedAt)<=Date.parse(input.timestamp)?active.id:undefined};delete (attempt as Attempt&{code?:string}).code;
+ const attempt:Attempt={...input,id,assistance:'Unknown',taskId:task?.id,sessionId:active&&task&&active.taskId===task.id&&Date.parse(active.startedAt)<=Date.parse(input.timestamp)?active.id:undefined};delete (attempt as Attempt&{code?:string}).code;delete (attempt as Attempt&{statement?:string}).statement;
  s.attempts.push(attempt);if(input.code)await attachCode(s,owner,attempt,input.code);
  registerObservedProblem(s,input);
  if(['Accepted','OK'].includes(input.verdict))markSolved(s,task?.id);

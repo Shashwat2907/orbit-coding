@@ -1,10 +1,14 @@
 import {learningAttempt} from './learning-evidence.ts';
 import {accepted,problemIdentity} from './problem-history.ts';
 import {personalDifficulty} from './personal-difficulty.ts';
-import {companyTags} from './company-tags.ts';
+import {enrichCompanies,companyTags} from './company-tags.ts';
 import type {Attempt,Problem} from './types';
 export type TrackerFilter={kind:'problems'|'attempts';query:string;platform:string;status:string;difficulty:string;company:string;sort:string;offset:number;limit:number};
 export function trackerPage(problems:Problem[],attempts:Attempt[],f:TrackerFilter){
+ problems=structuredClone(problems);enrichCompanies(problems);
+ // Multiple imports of the same canonical problem share one discovery row.
+ // All source records remain saved; prefer the original sheet record as the journal.
+ const unique=new Map<string,Problem>();for(const p of problems){const key=problemIdentity(p.url),old=unique.get(key);if(!old||p.sourceRow>0&&!(old.sourceRow>0))unique.set(key,p);}problems=[...unique.values()];
  attempts=attempts.filter(learningAttempt);
  const grouped=new Map<string,Attempt[]>();for(const a of attempts){const key=problemIdentity(a.problemUrl);grouped.set(key,[...(grouped.get(key)||[]),a]);}
  const enriched=problems.map(p=>{const history=(grouped.get(problemIdentity(p.url))||[]).slice().sort((a,b)=>b.timestamp.localeCompare(a.timestamp)||b.id.localeCompare(a.id));return {...p,companies:[...(p.companies||[]),...companyTags(p.url)].filter((c,i,all)=>all.findIndex(v=>v.name===c.name)===i),latest:history[0],latestSolve:history.find(accepted),attemptCount:history.length};});
@@ -13,5 +17,5 @@ export function trackerPage(problems:Problem[],attempts:Attempt[],f:TrackerFilte
  let records:any[];
  if(f.kind==='attempts')records=attempts.filter(a=>problemSet.has(problemIdentity(a.problemUrl))&&(f.status==='all'||f.status==='solved'&&accepted(a)||f.status==='unsolved'&&!accepted(a)||f.status==='revision'&&a.practice==='revision'||f.status==='source'&&!!a.codeKey)).map(a=>({...a,problemId:enriched.find(p=>problemIdentity(p.url)===problemIdentity(a.problemUrl))?.id})).sort((a,b)=>b.timestamp.localeCompare(a.timestamp)||b.id.localeCompare(a.id));
  else records=enriched.filter(p=>matches(p)&&(f.status==='all'||f.status==='solved'&&!!p.latestSolve||f.status==='unsolved'&&!p.latestSolve||f.status==='revision'&&p.revision==='Yes'||f.status==='source'&&!!p.latest?.codeKey)).sort((a,b)=>f.sort==='title'?a.title.localeCompare(b.title):(f.sort==='solved'?(b.latestSolve?.timestamp||'').localeCompare(a.latestSolve?.timestamp||''):(b.latest?.timestamp||'').localeCompare(a.latest?.timestamp||''))||a.title.localeCompare(b.title));
- return {records:records.slice(f.offset,f.offset+f.limit),total:records.length,next:f.offset+f.limit<records.length?f.offset+f.limit:null,companies:[...new Set(enriched.flatMap(p=>p.companies.map(c=>c.name)))].sort(),difficulties:[...new Set(problems.map(personalDifficulty))].sort()};
+ return {kind:f.kind,records:records.slice(f.offset,f.offset+f.limit),total:records.length,next:f.offset+f.limit<records.length?f.offset+f.limit:null,companies:[...new Set(enriched.flatMap(p=>p.companies.map(c=>c.name)))].sort(),difficulties:[...new Set(problems.map(personalDifficulty))].sort()};
 }

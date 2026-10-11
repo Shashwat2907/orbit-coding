@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {solveTiming} from '../lib/domain/solve-timing.ts';
 import {trackerPage} from '../lib/domain/tracker-query.ts';
-import {companyTags} from '../lib/domain/company-tags.ts';
+import {repairProblemLink,companyTags} from '../lib/domain/company-tags.ts';
 import {practiceKind,learningQueue} from '../lib/domain/learning-queue.ts';
 import {attemptReview} from '../lib/domain/attempt-review.ts';
 import {reconcile} from '../lib/domain/reconcile.ts';
@@ -22,7 +22,7 @@ test('latest-solved filters use full attempt history, personal difficulty and so
  assert.equal(trackerPage([problem],[old,newer],{...f,difficulty:'Easy'}).total,0);
  assert.equal(trackerPage([problem],[old,newer],{...f,kind:'attempts',status:'unsolved',company:''}).records[0].id,'new');
 });
-test('company sources are exact canonical matches with pinned historical provenance',()=>{const tags=companyTags(problem.url+'description/');assert.ok(tags.length>0);assert.ok(tags.every(t=>t.sourceUrl.includes('/blob/')&&t.window?.includes('2022')));assert.deepEqual(companyTags('https://codeforces.com/problemset/problem/1/A'),[]);assert.deepEqual(companyTags('https://leetcode.com/problems/not-a-real-problem/'),[]);});
+test('company sources are exact canonical matches with pinned historical provenance',()=>{const tags=companyTags(problem.url+'description/');assert.ok(tags.length>0);assert.ok(tags.every(t=>t.sourceUrl.includes('/blob/')&&t.window?.includes('2026')));assert.deepEqual(companyTags('https://codeforces.com/problemset/problem/1/A'),[]);assert.deepEqual(companyTags('https://leetcode.com/problems/not-a-real-problem/'),[]);});
 test('revisions require a task or explicit evidence, never just a gap after acceptance',()=>{
  const old=attempt('old','2026-10-09T00:00:00Z'),next=attempt('new','2026-10-11T00:00:00Z');assert.equal(practiceKind(next,[old,next],[]),'resubmission');
  const task={id:'revision',track:'dsa',type:'Revision',instructions:'Recall from a blank editor',resource:problem.url,date:'2026-10-11',status:'not_started',scope:'Core'} as any;
@@ -44,15 +44,19 @@ test('network submission keeps its source and matching editor period through the
  const listeners:((e:any)=>unknown)[]=[],captured:any[]=[];
  const window={addEventListener:(_type:string,handler:(e:any)=>unknown)=>listeners.push(handler),postMessage:()=>{}};
  const origin='https://leetcode.com';
- const sandbox=vm.createContext({window,location:{hostname:'leetcode.com',origin,pathname:'/problems/two-sum/',href:origin+'/problems/two-sum/'},document:{querySelector:()=>null,querySelectorAll:()=>[],addEventListener:()=>{},body:{}},chrome:{runtime:{sendMessage:async(m:any)=>{captured.push(m);return {ok:true};},onMessage:{addListener:()=>{}}},storage:{local:{get:async()=>({pendingLC:[]}),set:async()=>{},remove:async()=>{}}}},MutationObserver:class{observe(){}},Date,crypto,URL,setTimeout,clearTimeout,setInterval,clearInterval});
+ const sandbox=vm.createContext({window,location:{hostname:'leetcode.com',origin,pathname:'/problems/two-sum/',href:origin+'/problems/two-sum/'},document:{querySelector:(selector:string)=>selector.includes('data-track-load')?{innerText:'Two Sum: find indices of a pair with the target sum.'}:null,querySelectorAll:()=>[],addEventListener:()=>{},body:{}},chrome:{runtime:{sendMessage:async(m:any)=>{captured.push(m);return {ok:true};},onMessage:{addListener:()=>{}}},storage:{local:{get:async()=>({pendingLC:[]}),set:async()=>{},remove:async()=>{}}}},MutationObserver:class{observe(){}},Date,crypto,URL,setTimeout,clearTimeout,setInterval,clearInterval});
  vm.runInContext(await readFile(new URL('../extension/capture.js',import.meta.url),'utf8'),sandbox);
  const emit=async(data:any)=>{for(const listener of listeners)await listener({source:window,origin,data});};
  await emit({channel:'orbit-replay-state',episodeId:'captured-period',problemUrl:problem.url});
  const input={provider:'leetcode',providerId:'1234',problemUrl:problem.url,title:'Two Sum',timestamp:'2026-10-11T10:00:00Z',language:'cpp',code:'return result;'};
  await emit({channel:'orbit-platform',type:'submitted',payload:input});
  await emit({channel:'orbit-platform',type:'verdict',payload:{providerId:'1234',verdict:'Accepted'}});
- assert.equal(captured[0].payload.editorEpisodeId,'captured-period');assert.equal(captured[0].payload.code,'return result;');assert.equal(captured[0].payload.verdict,'Accepted');
+ assert.equal(captured[0].payload.editorEpisodeId,'captured-period');assert.equal(captured[0].payload.code,'return result;');assert.equal(captured[0].payload.verdict,'Accepted');assert.equal(captured[0].payload.statement,'Two Sum: find indices of a pair with the target sum.');
  await emit({channel:'orbit-platform',type:'submitted',payload:{...input,providerId:'1235',problemUrl:'https://leetcode.com/problems/three-sum/'}});
  await emit({channel:'orbit-platform',type:'verdict',payload:{providerId:'1235',verdict:'Wrong Answer'}});
- assert.equal(captured[1].payload.editorEpisodeId,undefined);
+ assert.equal(captured[1].payload.editorEpisodeId,undefined);assert.equal(captured[1].payload.statement,undefined);
 });
+
+test('imported display text is repaired only by a matching published ID and title, preserving its original cell',()=>{const p={...problem,url:'121. Best Time to Buy and Sell Stock',title:'121. Best Time To Buy And Sell Stock'};repairProblemLink(p);assert.equal(p.url,'https://leetcode.com/problems/best-time-to-buy-and-sell-stock/');assert.equal(p.importedUrl,'121. Best Time to Buy and Sell Stock');const other={...problem,url:'121. A different problem'};repairProblemLink(other);assert.equal(other.url,'121. A different problem');});
+
+test('canonical discovery joins repaired imports to every attempt while retaining original notes and records',()=>{const original={...problem,id:'sheet',sourceRow:2,title:'Best Time to Buy and Sell Stock',url:'121. Best Time to Buy and Sell Stock',notes:'My original trace'};const captured={...original,id:'capture',sourceRow:0,url:'https://leetcode.com/problems/best-time-to-buy-and-sell-stock/',notes:''};const a={...attempt('latest','2026-10-11T00:00:00Z'),problemUrl:captured.url};const filters={kind:'problems' as const,query:'',platform:'all',status:'all',difficulty:'',company:'',sort:'recent',offset:0,limit:40};const result=trackerPage([captured,original],[a],filters);assert.equal(result.total,1);assert.equal(result.records[0].id,'sheet');assert.equal(result.records[0].notes,'My original trace');assert.equal(result.records[0].attemptCount,1);assert.equal(original.url,'121. Best Time to Buy and Sell Stock');assert.equal(trackerPage([captured,original],[a],{...filters,kind:'attempts'}).records[0].problemId,'sheet');});

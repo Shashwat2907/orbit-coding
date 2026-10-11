@@ -3,7 +3,7 @@ import {environment,readCode} from '@/lib/server/store';
 import {problemIdentity,problemFindings,workPeriods} from '@/lib/domain/problem-history';
 import {practiceKind} from '@/lib/domain/learning-queue';
 import {learningAttempt,learningMessages} from '@/lib/domain/learning-evidence';
-import {companyTags} from '@/lib/domain/company-tags';
+import {enrichCompanies,companyTags} from '@/lib/domain/company-tags';
 import {solveTiming} from '@/lib/domain/solve-timing';
 import type {Attempt,Problem,Insight,Message} from '@/lib/domain/types';
 
@@ -14,7 +14,7 @@ export async function GET(request:Request){return endpoint(async()=>{
   const db=environment().DB!;
   const row=await db.prepare('SELECT data FROM problems WHERE owner=? AND id=?').bind(user,id).first<{data:string}>();
   if(!row)throw new HttpError(404,'Problem not found.');
-  const problem=JSON.parse(row.data) as Problem,identity=problemIdentity(problem.url);
+  const problem=JSON.parse(row.data) as Problem;enrichCompanies([problem]);const identity=problemIdentity(problem.url);
   // Legacy records predate problemKey. Select their URL metadata only, then fetch this problem's records.
   const refs=await db.prepare("SELECT id,json_extract(data,'$.problemUrl') AS url FROM attempts WHERE owner=?").bind(user).all<{id:string;url:string}>();
   const ids=refs.results.filter(r=>problemIdentity(r.url)===identity).map(r=>r.id);
