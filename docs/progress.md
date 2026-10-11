@@ -1,5 +1,11 @@
 # Implementation progress — 9 October 2026
 
+## 11 October 2026 — extension v0.6.1 installation repair
+
+The user's Arc screenshot exposed a missed packaging requirement: KaTeX's lexer range contained a literal U+FFFF in the minified guide. The project bundle and Downloads copy had identical SHA-256 hashes, both passed ordinary UTF-8 decoding, and both failed Chromium's noncharacter rule. See [Chromium's UTF-8 validator](https://raw.githubusercontent.com/chromium/chromium/main/base/strings/string_util.cc) and [character restrictions](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/base/strings/utf_string_conversion_utils.h).
+
+Changed extension-only builds to pinned Terser with ASCII escaping, preserving literal/regex semantics. Added fatal byte decoding, Unicode noncharacter checks and JavaScript syntax checks for all 15 packaged scripts. Two regression tests include an actual bundled math renderer executed with Unicode text and equations. All 94 tests pass; ZIP integrity and extracted-byte equality pass. Updated only the four changed generated files in the user's existing Downloads/orbit-extension directory to 0.6.1, preserving directory identity. Native Arc load/retry remains user-operated because prior automatic approval review denied Arc control. Installed capture, voice quality and line-flight verification remain outstanding; no deployment or runtime-data changes occurred.
+
 The private review release is available at https://shashwat-coding-workspace.vastbud.chatgpt.site. This is an implementation and review milestone; the real-account acceptance run remains open.
 
 ## Completed in the design and automation revision
