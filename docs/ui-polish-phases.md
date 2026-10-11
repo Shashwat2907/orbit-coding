@@ -34,7 +34,12 @@ No upstream fetches or changes to that folder.
    info popovers using the existing primitive. Popovers stay inside native dialog
    top layers; desktop/mobile and both themes verified. Build/typecheck pass;
    lint remains at its baseline. Proof in `outputs/ui-polish/phase2`.
-3. Dashboard — pending.
+3. Dashboard — complete. Focal session, compact week load indicators, shared
+   dismissible notice, free-time rows and nonzero time metrics. Eight browser
+   screenshots; both themes at 1440/393px; no horizontal overflow. Notice dismissal
+   verified. Typecheck/build pass; lint unchanged. `Plan this hour` opens the existing
+   combined schedule preview, not a new allocation operation; allocation was not
+   submitted during cosmetic QA. Proof in `outputs/ui-polish/phase3`.
 4. Lists — pending.
 5. Modals/Review/Chats — pending.
 6. Icons/navigation/visualization — pending.

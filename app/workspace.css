@@ -239,3 +239,31 @@ small,.quiet-note,.subtitle,.task-meta,.task-time,.tracker-result small,.tracker
 .rating-panel .info-trigger{align-self:flex-end}
 .solve-time-summary{align-items:center}
 @media(hover:hover){.info-trigger:hover{background:var(--surface-2);color:var(--icon-strong)}}
+
+/* Phase 3: focus, time and recovery share a clear hierarchy. */
+.dashboard-layout{grid-template-columns:minmax(0,1fr);gap:24px}
+@media(min-width:1024px){.dashboard-layout{grid-template-columns:minmax(0,1fr) 252px;gap:32px}}
+.current-work,:root[data-theme=dark] .current-work{background:var(--surface-1);border:1px solid transparent;box-shadow:var(--shadow-border),inset 4px 0 0 var(--accent-subtle);padding:24px;border-radius:var(--radius-card)}
+.current-task-title{font-size:var(--type-20);font-weight:600;line-height:1.4}
+.current-work>p{font-size:var(--type-13)}
+.schedule-notice{display:flex;align-items:center;gap:12px;background:var(--surface-2);border:1px solid transparent;box-shadow:var(--shadow-border);border-radius:var(--radius-control);padding:4px 8px 4px 16px;margin-bottom:24px}
+.schedule-notice>div{min-width:0;flex:1;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;font-size:var(--type-13)}
+.schedule-notice strong{font-weight:500;color:var(--text-primary)}
+.schedule-notice span{color:var(--text-secondary)}
+.schedule-notice>.text-button{flex:none}
+.day-picker{justify-content:flex-start;gap:8px;overflow:hidden}
+.day-picker>.icon-button{width:44px;height:44px}
+.day-picker-days{display:flex;flex:0 1 auto;gap:6px;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x mandatory}
+.day-picker-days button{flex:0 0 52px;width:52px;min-height:68px;border-radius:var(--radius-control);scroll-snap-align:center}
+.day-picker-selection{border-radius:var(--radius-control)}
+.day-picker-days button>.day-load{display:block;width:20px;height:3px;background:var(--border-subtle);border-radius:4px;overflow:hidden;margin-top:3px}
+.day-load>span{display:block;width:100%;height:100%;background:var(--accent);transform-origin:left}
+.agenda-free{flex-direction:row;justify-content:space-between;align-items:center;gap:12px;padding:0 12px;min-height:52px;border:0;border-radius:var(--radius-control);background:var(--surface-2)}
+.agenda-free>span{font-size:var(--type-13)}
+.agenda-free .text-button{white-space:nowrap}
+.day-capacity .section-header{margin-bottom:12px}
+.day-capacity .section-header h2{font-size:var(--type-16)}
+.day-capacity .info-trigger{margin:-12px -8px -12px 0}
+.allocation-track>span{width:100%;transform-origin:left}
+.day-capacity dl>div{font-size:var(--type-13)}
+@media(max-width:600px){.schedule-notice{align-items:center;flex-wrap:wrap;padding:8px 12px;gap:4px 8px}.schedule-notice>div{flex-basis:calc(100% - 44px)}.schedule-notice>.icon-button{order:-1;margin-left:auto}.schedule-notice>div{order:-2}.schedule-notice>.text-button{min-height:44px}.current-work{padding:20px}.day-picker{gap:0}.day-picker-days{gap:4px}.day-picker-days button{flex-basis:44px;width:44px}}
