@@ -4,11 +4,11 @@ import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 const origin='http://localhost:5173';
 const item=(id,kind='editor',ownerId='owner')=>({id,kind,ownerId,origin,payload:kind==='editor'?{eventId:id}:{provider:'leetcode',providerId:id}});
-async function harness(queue,reply){
- const state={queue,ownerId:'owner',pairedOrigin:origin,workspaceTarget:'local'},seen=[];
+async function harness(queue,reply,direct=false){
+ const state={queue,ownerId:'owner',pairedOrigin:origin,workspaceTarget:'local',...(direct?{directToken:'fixture-only',directExpiresAt:Date.now()+60000}:{})},seen=[];
  const storage={async get(keys){if(typeof keys==='string')keys=[keys];return structuredClone(Object.fromEntries(keys.map(k=>[k,state[k]])));},async set(values){Object.assign(state,structuredClone(values));},async remove(keys){for(const key of keys)delete state[key];}};
- const chrome={storage:{local:storage},tabs:{async query(){return [{id:1}];},async sendMessage(id,msg){if(msg.kind==='context')return {ok:true,ownerId:'owner'};seen.push(structuredClone(msg));return reply?reply(msg,seen.length):{ok:true,acknowledged:msg.payload.events?.map(e=>e.eventId)};},onUpdated:{addListener(){}}},runtime:{onMessage:{addListener(){}}},alarms:{create(){},onAlarm:{addListener(){}}}};
- const context=vm.createContext({chrome,crypto,TextEncoder,URL,console});vm.runInContext(await readFile(new URL('../extension/background.js',import.meta.url),'utf8'),context);
+ const chrome={storage:{local:storage},tabs:{async query(){return direct?[]:[{id:1}];},async sendMessage(id,msg){if(['context','pair'].includes(msg.kind))return {ok:true,ownerId:'owner'};seen.push(structuredClone(msg));return reply?reply(msg,seen.length):{ok:true,acknowledged:msg.payload.events?.map(e=>e.eventId)};},onUpdated:{addListener(){}}},runtime:{onMessage:{addListener(){}}},alarms:{create(){},onAlarm:{addListener(){}}}};
+ const context=vm.createContext({chrome,crypto,TextEncoder,URL,console,AbortSignal,Date,fetch:async(url,options)=>{seen.push({url,payload:JSON.parse(options.body),authorization:Boolean(options.headers.Authorization)});return {ok:true,json:async()=>({ok:true})};}});vm.runInContext(await readFile(new URL('../extension/background.js',import.meta.url),'utf8'),context);
  return {state,seen,flush:()=>vm.runInContext('flush()',context)};
 }
 test('mixed editor/submission queues settle every acknowledged ID without skipping intervening submissions',async()=>{
@@ -20,3 +20,5 @@ test('partial editor acknowledgements preserve unacknowledged events, and failur
 test('captures owned by another workspace are not relayed or reassigned',async()=>{
  const h=await harness([item('other','editor','another-owner')]);await assert.rejects(h.flush(),/another or an unpaired workspace/);assert.equal(h.seen.length,0);assert.equal(h.state.queue[0].ownerId,'another-owner');
 });
+
+test('paired direct transport acknowledges captures with no website tab',async()=>{const h=await harness([item('s1','capture')],null,true);await h.flush();assert.equal(h.state.queue.length,0);assert.equal(h.seen.length,1);assert(h.seen[0].url.endsWith('/api/extension/device/capture'));assert.equal(h.seen[0].authorization,true);});

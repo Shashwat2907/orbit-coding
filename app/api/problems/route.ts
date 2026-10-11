@@ -1,7 +1,7 @@
 import {endpoint,owner,json,HttpError} from '@/lib/server/http';
 import {environment,readCode} from '@/lib/server/store';
 import {problemIdentity,problemFindings,workPeriods} from '@/lib/domain/problem-history';
-import type {Attempt,Problem,Insight} from '@/lib/domain/types';
+import type {Attempt,Problem,Insight,Message} from '@/lib/domain/types';
 
 // Problem history has its own paginated read; it does not depend on the dashboard's recent-record limit.
 export async function GET(request:Request){return endpoint(async()=>{
@@ -27,5 +27,6 @@ export async function GET(request:Request){return endpoint(async()=>{
   const relevant=new Set([id,...ids]);
   const editor=await db.prepare('SELECT COUNT(DISTINCT episode_id) AS total FROM editor_events WHERE owner=? AND problem_identity=? AND expires_at>?').bind(user,identity,new Date().toISOString()).first<{total:number}>();
   const insights=stored.results.map(r=>JSON.parse(r.data) as Insight).filter(i=>i.evidenceIds.some(e=>relevant.has(e)));
-  return json({problem,editingPeriods:editor?.total||0,attempts:rows.slice(offset,offset+100),total:rows.length,next:offset+100<rows.length?offset+100:null,periods:workPeriods(rows).map(p=>({...p,attempts:p.attempts.map(a=>a.id)})),findings:problemFindings(rows),insights,comparison,replay:{status:editor?.total?'captured':'not_captured',retentionDays:90},coverage:{code:rows.filter(a=>a.codeKey).length,accepted:rows.filter(a=>/^(accepted|ok)$/i.test(a.verdict)).length}});
+  const conversations=await db.prepare("SELECT data FROM coaching_messages WHERE owner=? AND json_extract(data,'$.conversationId')=? ORDER BY json_extract(data,'$.timestamp') DESC LIMIT 40").bind(user,'problem:'+identity).all<{data:string}>();const messages=conversations.results.map(r=>JSON.parse(r.data) as Message).reverse();
+  return json({problem,messages,editingPeriods:editor?.total||0,attempts:rows.slice(offset,offset+100),total:rows.length,next:offset+100<rows.length?offset+100:null,periods:workPeriods(rows).map(p=>({...p,attempts:p.attempts.map(a=>a.id)})),findings:problemFindings(rows),insights,comparison,replay:{status:editor?.total?'captured':'not_captured',retentionDays:90},coverage:{code:rows.filter(a=>a.codeKey).length,accepted:rows.filter(a=>/^(accepted|ok)$/i.test(a.verdict)).length}});
 });}

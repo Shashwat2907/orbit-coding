@@ -36,3 +36,11 @@ Runtime storage remains D1/R2 with Sites authentication. This pass does not acti
 ## 10 October 2026 — latest local verification
 
 Gemini encrypted setup and a real C++ response are verified with the owner's saved key. The single search/coaching input and phone slide were inspected. Extension v0.4 source is packaged with an on-page guide, signed-in bounded history and exact fetch submission pairing. Actual installed capture, source coverage, contest accuracy, line navigation and relay remain unverified; native Arc inspection was rejected by automatic approval review. See `sync-audit.md` for observed missing attempts, cadences and the next acceptance run. No pixel-vision capability is claimed. Supabase remains a separate foundation, not runtime storage.
+
+## 11 October — current companion transport correction
+
+This section supersedes the earlier requirement for a local background relay tab. V0.5 direct local pairing and cookie-free backend requests are implemented and verified with revocation and a real multi-turn Gemini response. The extension can deliver its queue while no website tab exists; the local backend must remain running. During this pass real LC Accepted records, submitted source and editor activity reached the local dashboard. Full LeetCode backfill, CF installed capture, contest accuracy, source coverage and actual cursor navigation are still not established.
+
+Problem-specific saved conversations, current editor snapshots, bounded previous-snapshot edits, automatic help intent, queued-response refresh and website continuation are implemented. Native speech and an explicit backend recording fallback share a compact voice surface. Permission handling/disposal/late-result suppression have fixture checks; real microphone and language/identifier transcription quality remain acceptance work. The material palette and 3D states are shared across guide, popup and website; no measured smooth-frame guarantee is claimed.
+
+Private cloud tab-free transport is **not deployed**. Supabase remains a separate foundation, not the active runtime. No hosting service credential is placed in the extension. The cloud device API, authenticated Postgres migration, unattended cloud jobs and cross-device/private-release gates remain open.

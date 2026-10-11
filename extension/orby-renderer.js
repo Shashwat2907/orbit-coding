@@ -12,5 +12,5 @@ export function mountOrby(host){
  const observer=new ResizeObserver(resize);observer.observe(host);
  function visibility(){visible=!document.hidden;refresh();}document.addEventListener('visibilitychange',visibility);media.addEventListener('change',refresh);
  host.addEventListener('pointermove',e=>{const r=host.getBoundingClientRect();x=(e.clientX-r.left)/r.width*2-1;y=1-(e.clientY-r.top)/r.height*2;});host.addEventListener('pointerleave',()=>{x=0;y=0;});
- return {setState(next){state=next;host.dataset.state=next;refresh();},dispose(){cancelAnimationFrame(frame);observer.disconnect();media.removeEventListener('change',refresh);document.removeEventListener('visibilitychange',visibility);rig.dispose();renderer.dispose();renderer.domElement.remove();}};
+ return {setState(next){if(next===state)return;state=next;host.dataset.state=next;refresh();},dispose(){cancelAnimationFrame(frame);observer.disconnect();media.removeEventListener('change',refresh);document.removeEventListener('visibilitychange',visibility);rig.dispose();renderer.dispose();renderer.domElement.remove();}};
 }

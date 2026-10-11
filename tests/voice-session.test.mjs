@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFile} from 'node:fs/promises';
+const source=(await readFile(new URL('../shared/voice-session.mjs',import.meta.url),'utf8')).replace('export function voiceSession','function voiceSession');
+function fixture(overrides={}) {
+ const states=[],texts=[],errors=[];
+ const scope=vm.createContext({navigator:{},cancelAnimationFrame(){},clearTimeout,setTimeout,Blob,...overrides});
+ vm.runInContext(source,scope);
+ const make=vm.runInContext('voiceSession',scope);
+ const voice=make({onState:p=>states.push(p),onTranscript:(final,interim)=>texts.push([final,interim]),onError:e=>errors.push(e),transcribe:overrides.transcribe});
+ return {voice,states,texts,errors};
+}
+test('dictation separates interim/final words and ignores events after leaving voice mode',async()=>{
+ let recognizer;
+ class Speech {constructor(){recognizer=this;}start(){this.onstart();}stop(){this.onend();}abort(){}}
+ const f=fixture({SpeechRecognition:Speech});await f.voice.start();
+ recognizer.onresult({resultIndex:0,results:[Object.assign([{transcript:'current draft'}],{isFinal:false})]});
+ recognizer.onresult({resultIndex:0,results:[Object.assign([{transcript:'final words'}],{isFinal:true})]});
+ assert.deepEqual(f.texts,[['','current draft'],['final words','']]);
+ f.voice.dispose();recognizer.onresult({resultIndex:0,results:[Object.assign([{transcript:'late words'}],{isFinal:true})]});assert.equal(f.texts.length,2);
+});
+test('native dictation errors offer recorded fallback instead of silent failure',async()=>{
+ let recognizer;
+ class Speech {constructor(){recognizer=this;}start(){}stop(){}abort(){}}
+ const f=fixture({SpeechRecognition:Speech});await f.voice.start();recognizer.onerror({error:'network'});
+ assert.match(f.errors[0],/Record voice/);assert.equal(f.states.at(-1),'error');
+});
+test('a disposed recorded turn releases microphone and cannot add a late transcription',async()=>{
+ let recorder,finish,stopped=0,requests=0;
+ class Recorder {static isTypeSupported(){return true;}constructor(){recorder=this;this.state='inactive';}start(){this.state='recording';}stop(){this.state='inactive';this.done=this.onstop();}}
+ class Reader {readAsDataURL(){this.result='data:audio/webm;base64,'+'a'.repeat(120);this.onload();}}
+ const f=fixture({MediaRecorder:Recorder,FileReader:Reader,navigator:{mediaDevices:{async getUserMedia(){return {getTracks:()=>[{stop(){stopped++;}}]};}}},transcribe:()=>{requests++;return new Promise(resolve=>{finish=resolve;});}});
+ await f.voice.start(true);recorder.ondataavailable({data:new Blob(['fixture audio'])});f.voice.stop();await new Promise(resolve=>setImmediate(resolve));assert.equal(requests,1);assert.equal(stopped,1);
+ f.voice.dispose();finish({ok:true,text:'Late transcription'});await recorder.done;assert.equal(f.texts.length,0);assert.equal(stopped,1);
+});

@@ -11,5 +11,5 @@ function Character({state,reduced,interactive,gaze}:Props){
  return <primitive object={rig.root} dispose={null}/>;
 }
 export default function OrbyScene(props:Props){
- return <Canvas frameloop={props.reduced||props.state==='resting'?'demand':'always'} dpr={[1,1.25]} camera={{position:[0,.15,3.4],fov:37}} gl={{alpha:true,antialias:true,powerPreference:'default'}} onCreated={({gl})=>{gl.outputColorSpace=SRGBColorSpace;}} aria-hidden="true"><ambientLight intensity={1.1}/><directionalLight position={[2,3,4]} intensity={2.5}/><directionalLight position={[-3,1,-2]} intensity={2} color="#cdb9ed"/><Character {...props}/></Canvas>;
+ return <Canvas frameloop={props.reduced?'demand':'always'} dpr={[1,1.25]} camera={{position:[0,.15,3.4],fov:37}} gl={{alpha:true,antialias:true,powerPreference:'default'}} onCreated={({gl})=>{gl.outputColorSpace=SRGBColorSpace;}} aria-hidden="true"><ambientLight intensity={1.1}/><directionalLight position={[2,3,4]} intensity={2.5}/><directionalLight position={[-3,1,-2]} intensity={2} color="#cdb9ed"/><Character {...props}/></Canvas>;
 }

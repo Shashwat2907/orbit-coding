@@ -34,3 +34,13 @@ The extension displays capture/history gaps and keeps queued records attached to
 5. Interrupt the paired site, resume it, and verify acknowledgements without duplicates. Verify actual contest outcomes against provider pages before accepting them as complete.
 
 Automatic approval review rejected native Arc access with the message that Computer Use was not approved to use Arc. No more specific reason was returned. The installed extension was therefore not reloaded or verified through its manager in this pass.
+
+## 11 October — updated local evidence
+
+The v0.5 local route no longer needs a website relay tab after pairing. Scoped device authentication and a real two-turn conversation were exercised through cookie-free HTTP; the temporary test device was revoked. An extension background queue fixture also settled captures with zero website tabs. Its minute alarm requests synchronization on the backend. This does not imply cloud processing with the Mac off: the local backend must run, and a private cloud device API remains undeployed.
+
+Actual fresh LeetCode captures reached the dashboard during inspection: two accepted solves today, one inspected stored C++ source, and observed editor activity. Historical source imports were also accepted by the device endpoint. Their completeness, precise provider coverage, contest metadata and platform line navigation still require a reconciled installed acceptance run. No fabricated practice submissions were made.
+
+The guide now stores plain questions and structured context in canonical problem threads, loads saved history, refreshes queued answers and includes original numbered changes since the last coached snapshot. Popup questions continue on the coding page rather than opening a second chat. Website continuation uses saved context labeled explicitly; that is distinct from the extension's live editor read.
+
+Voice error/cleanup paths are tested, but physical microphone quality is unverified. The v0.3 screenshot errors came from an old popup and invalidated page script. Verify the installed popup says v0.5.0, reload the existing extension and refresh platform pages after replacing files. Re-pair only if direct pairing is missing/expired; existing v0.5 grants are retained. The native Arc manager remains inaccessible due to the earlier automatic approval rejection.
