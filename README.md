@@ -73,10 +73,10 @@ The extension now includes an on-page guide, exact LeetCode fetch submission/ver
 
 Current checks: `node --experimental-strip-types --test tests/*.test.*`, `npx tsc --noEmit`, and `npm run build`. Runtime storage remains D1/R2, with Supabase database foundations prepared separately.
 
-### Extension v0.8.6: update and direct local pairing
+### Extension v0.8.7: update and direct local pairing
 
 1. Download `/orbit-extension.zip` from local Orbit, or use `public/orbit-extension.zip`. Extract it. Replace the files in the **existing loaded extension directory**; retain that directory so its browser extension identity stays stable. If Arc already loads this repository's `extension/` directory, its packaged scripts are already current.
-2. Arc → Extensions → Manage Extensions. Find Orbit and click Reload. Its popup should show **v0.8.6**. If the failed-load dialog is still open, click **Retry** first. If the loaded directory changed, use Load unpacked for the newly extracted folder and remove/disable the old duplicate.
+2. Arc → Extensions → Manage Extensions. Find Orbit and click Reload. Its popup should show **v0.8.7**. If the failed-load dialog is still open, click **Retry** first. If the loaded directory changed, use Load unpacked for the newly extracted folder and remove/disable the old duplicate.
 3. Refresh the LeetCode/Codeforces problem page. An already injected script becomes invalid when its extension is reloaded; refresh replaces it.
 4. Keep local Orbit open once at the chosen localhost/127.0.0.1 origin. In the popup choose Local Orbit and **Pair with signed-in Orbit** if it is not already directly paired. Pairing lasts 30 days and is revocable in Orbit's extension setup. The website page can then close; the local backend must keep running.
 5. Popup questions continue beside the editor. The guide loads a problem-specific saved conversation and re-reads source/caret/statement when you send a question. Missing context is labeled. Enable editor replay explicitly if desired.
@@ -111,3 +111,6 @@ Brute/Better/Optimal-candidate editorials draft automatically when captured sour
 To finish roadmap work, open its task and choose **Complete task**. Confirm its criteria and whether DSA work was independent or assisted. Current accepted submissions or linked commits attach automatically; work outside capture needs an explicit self-reported confirmation. Old accepts cannot satisfy a newly scheduled revision.
 
 The newer company snapshot and its source/redistribution limits are documented in `docs/company-data.md`. Feature parity and actual product gaps are documented in `docs/market-comparison.md`. Profile access is at the bottom of the desktop sidebar and remains in mobile navigation.
+
+
+Project design skills are read directly from `/Users/shashwat/vscode/Skills`; that folder must remain unchanged, including generated caches. See `docs/design-system.md` for the active porcelain/graphite direction and skill rationale.

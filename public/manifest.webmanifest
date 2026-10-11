@@ -1,12 +1,12 @@
 {
   "id": "/",
-  "name": "Orbit · Coding workspace",
+  "name": "Orbit \u00b7 Coding workspace",
   "short_name": "Orbit",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#fbfaf7",
-  "theme_color": "#30382f",
+  "background_color": "#faf9f6",
+  "theme_color": "#1b1d20",
   "icons": [
     {
       "src": "/icon-192.png",
