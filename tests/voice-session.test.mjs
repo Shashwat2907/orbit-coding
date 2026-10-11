@@ -55,3 +55,31 @@ test('recorded calls resume suspended audio, show measured levels and send once 
  for(let i=0;i<70&&recorder.state==='recording';i++){now+=20;frame();}
  await recorder.done;assert.equal(requests,1);assert.equal(turns,1);assert.equal(released,1);assert.deepEqual(f.texts,[['give me a hint','']]);f.voice.dispose();
 });
+test('quiet speech below the previous threshold still completes after a natural pause',async()=>{
+ let recorder,frame,now=0,loud=false,requests=0;
+ class Audio {async resume(){}createAnalyser(){return {fftSize:512,getFloatTimeDomainData(values){values.fill(loud?.004:0);}};}createMediaStreamSource(){return {connect(){}};}async close(){}}
+ class Recorder {static isTypeSupported(){return true;}constructor(){recorder=this;this.state='inactive';}start(){this.state='recording';}stop(){this.state='inactive';this.done=this.onstop();}}
+ class Reader {readAsDataURL(){this.result='data:audio/webm;base64,'+'a'.repeat(120);this.onload();}}
+ const f=fixture({AudioContext:Audio,MediaRecorder:Recorder,FileReader:Reader,Date:{now:()=>now},requestAnimationFrame(fn){frame=fn;return 1;},navigator:{mediaDevices:{async getUserMedia(){return {getTracks:()=>[{stop(){}}]};}}},onTurnEnd(){},transcribe:async()=>{requests++;return {ok:true,text:'quiet question'};}});
+ await f.voice.start(true);recorder.ondataavailable({data:new Blob(['quiet speech'])});loud=true;
+ for(let i=0;i<15;i++){now+=20;frame();}loud=false;
+ for(let i=0;i<70&&recorder.state==='recording';i++){now+=20;frame();}
+ await recorder.done;assert.equal(requests,1);assert.deepEqual(f.texts,[['quiet question','']]);f.voice.dispose();
+});
+test('native captions can fail without cancelling recording, and explicit stop still transcribes a quiet turn',async()=>{
+ let recorder,recognizer,stops=0,requests=0;
+ class Speech {constructor(){recognizer=this;}start(){}abort(){}}
+ class Recorder {static isTypeSupported(){return true;}constructor(){recorder=this;this.state='inactive';}start(){this.state='recording';}stop(){this.state='inactive';this.done=this.onstop();}}
+ class Reader {readAsDataURL(){this.result='data:audio/webm;base64,'+'a'.repeat(120);this.onload();}}
+ const f=fixture({SpeechRecognition:Speech,MediaRecorder:Recorder,FileReader:Reader,navigator:{mediaDevices:{async getUserMedia(){return {getTracks:()=>[{stop(){stops++;}}]};}}},transcribe:async()=>{requests++;return {ok:true,text:'final transcript'};}});
+ await f.voice.start(true);recognizer.onresult({resultIndex:0,results:[Object.assign([{transcript:'live words'}],{isFinal:false})]});assert.deepEqual(f.texts,[['','live words']]);recognizer.onerror({error:'network'});assert.equal(recorder.state,'recording');assert.equal(f.errors.length,0);
+ recorder.ondataavailable({data:new Blob(['recorded words'])});f.voice.stop();await recorder.done;assert.equal(requests,1);assert.equal(stops,1);assert.deepEqual(f.texts.at(-1),['final transcript','']);f.voice.dispose();
+});
+test('a second stop before the asynchronous recorder end cannot send an empty turn',async()=>{
+ let recorder,turns=0,finish;
+ class Recorder {static isTypeSupported(){return true;}constructor(){recorder=this;this.state='inactive';}start(){this.state='recording';}stop(){this.state='inactive';}}
+ class Reader {readAsDataURL(){this.result='data:audio/webm;base64,'+'a'.repeat(120);this.onload();}}
+ const f=fixture({MediaRecorder:Recorder,FileReader:Reader,navigator:{mediaDevices:{async getUserMedia(){return {getTracks:()=>[{stop(){}}]};}}},onTurnEnd(){turns++;},transcribe:()=>new Promise(resolve=>finish=resolve)});
+ await f.voice.start(true);recorder.ondataavailable({data:new Blob(['speech'])});f.voice.stop();f.voice.stop();assert.equal(turns,0);assert.equal(f.states.at(-1),'transcribing');
+ const stopped=recorder.onstop();await new Promise(resolve=>setImmediate(resolve));assert.equal(turns,0);finish({ok:true,text:'actual words'});await stopped;assert.equal(turns,1);assert.deepEqual(f.texts,[['actual words','']]);f.voice.dispose();
+});

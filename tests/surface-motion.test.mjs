@@ -19,3 +19,10 @@ test('content and shell share timing and keep the composer bottom anchored durin
  motion.exit({width:100,height:44},()=>done=true);assert.equal(inner.at(-1).frames[1].transform,'translate(-252px,-556px)');assert.equal(shell.at(-1).frames[1].height,'44px');shell.at(-1).onfinish();assert(done);motion.dispose();
  }finally{globalThis.ResizeObserver=previous;}
 });
+test('status updates during an opening morph preserve its trajectory and late updates cannot cancel closing',()=>{
+ const previous=globalThis.ResizeObserver;globalThis.ResizeObserver=class{observe(){}disconnect(){}};
+ try {let visualHeight=44,changes=0,cancels=0;const shell=[],panel={hidden:false,getBoundingClientRect:()=>({width:352,height:visualHeight,right:1000,bottom:700}),animate(frames,timing){const a={frames,timing,playState:'running',cancel(){cancels++;this.playState='idle';}};shell.push(a);return a;}},content={offsetWidth:350,offsetHeight:278,querySelector:()=>null,animate:()=>({cancel(){}})};
+ const motion=surfaceMotion(panel,content,()=>false);motion.enter({width:100,height:44});visualHeight=150;motion.update(()=>changes++);assert.equal(shell.length,1);assert.equal(cancels,0);assert.equal(changes,1);
+ motion.exit({width:100,height:44},()=>{});const cancellations=cancels;motion.update(()=>changes++);assert.equal(changes,1);assert.equal(cancels,cancellations);assert.equal(shell.length,2);motion.dispose();
+ }finally{globalThis.ResizeObserver=previous;}
+});

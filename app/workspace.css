@@ -126,3 +126,13 @@ button{transition:transform .14s cubic-bezier(.2,.7,.2,1),background-color .14s,
 .recorded-conversation .message.user>p{white-space:pre-wrap}
 .chat-message.user>small,.unified-command .command-message.user>small{display:block;text-align:right;margin-top:5px}
 @media(max-width:600px){.chat-message.assistant,.unified-command .command-message.assistant,.recorded-conversation .message.assistant{width:94%}.chat-message.user,.unified-command .command-message.user,.recorded-conversation .message.user{max-width:88%}}
+
+/* Quiet, theme-aware scroll rails; no native opaque track across the transcript. */
+*{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--muted) 65%,transparent) transparent}
+.chat-list-scroll,.chat-message-scroll,.command-messages{scrollbar-gutter:stable}
+@supports selector(::-webkit-scrollbar){*{scrollbar-width:auto;scrollbar-color:auto}*::-webkit-scrollbar{width:8px;height:8px}*::-webkit-scrollbar-track{background:transparent}*::-webkit-scrollbar-thumb{border:2px solid transparent;border-radius:12px;background:color-mix(in srgb,var(--muted) 55%,transparent);background-clip:padding-box}*::-webkit-scrollbar-thumb:hover{background-color:var(--muted)}*::-webkit-scrollbar-corner{background:transparent}}
+.voice-input-wave{display:flex;align-items:center;justify-content:center;gap:2px;width:20px;height:20px}
+.voice-input-wave i{width:2px;height:16px;border-radius:2px;background:currentColor;transform:scaleY(calc(.18 + var(--voice-level,0)*.8));transition:transform 90ms linear}
+.voice-input-wave i:nth-child(2n){height:10px}
+.dictation-feedback{font-size:12px;color:var(--muted);margin:8px 0;min-height:20px}
+@media(forced-colors:active){*{scrollbar-color:auto}*::-webkit-scrollbar-thumb{background:CanvasText}}

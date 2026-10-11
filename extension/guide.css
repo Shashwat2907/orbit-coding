@@ -56,3 +56,19 @@
 .line-marker{height:auto;border:2px solid var(--accent);background:color-mix(in srgb,var(--accent) 9%,transparent);box-shadow:0 0 0 2px #0004,0 0 20px color-mix(in srgb,var(--accent) 20%,transparent);border-radius:5px;animation:marker-arrive .22s ease-out}@keyframes marker-arrive{from{opacity:0;transform:scaleX(.85)}to{opacity:1;transform:none}}
 .line-caption{transition:opacity .16s}
 @media(max-width:600px){.panel[data-layout=expanded] .surface-content{height:min(640px,calc(100dvh - 26px - env(safe-area-inset-bottom)))}.surface-content{max-height:calc(100dvh - 26px - env(safe-area-inset-bottom))}.composer textarea{font-size:16px}.surface-content>header{height:80px}.presence{width:64px;height:64px}}
+
+/* Two deliberate text-window states; incidental status updates do not resize them. */
+.panel[data-layout=compact] .surface-content{height:min(280px,calc(100dvh - 42px))}
+.panel[data-layout=compact] .conversation-scroll{max-height:none;padding-top:8px;padding-bottom:8px}
+.panel[data-layout=call] .surface-content{height:min(460px,calc(100dvh - 42px))}
+.panel[data-layout=call] .conversation-scroll{max-height:none}
+*{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--muted) 65%,transparent) transparent}
+.conversation-scroll{scrollbar-gutter:stable}
+@supports selector(::-webkit-scrollbar){*{scrollbar-width:auto;scrollbar-color:auto}*::-webkit-scrollbar{width:8px;height:8px}*::-webkit-scrollbar-track{background:transparent}*::-webkit-scrollbar-thumb{border:2px solid transparent;border-radius:12px;background:color-mix(in srgb,var(--muted) 55%,transparent);background-clip:padding-box}*::-webkit-scrollbar-thumb:hover{background-color:var(--muted)}*::-webkit-scrollbar-corner{background:transparent}}
+.dictation-feedback{font-size:12px;color:var(--muted);margin:0 0 8px;max-height:60px;overflow:auto}
+.composer .mic-control{position:relative}
+.composer[data-dictating=true] .mic-icon{opacity:0;transform:scale(.5)}
+.composer[data-dictating=true] .waveform{opacity:1;transform:scale(1)}
+.composer[data-dictating=true] .waveform i{transform:scaleY(clamp(.12,calc(.12 + var(--level,0)*var(--gain)),1))}
+@media(max-width:600px){.panel[data-layout=compact] .surface-content{height:min(280px,calc(100dvh - 26px - env(safe-area-inset-bottom)))}.panel[data-layout=call] .surface-content{height:min(460px,calc(100dvh - 26px - env(safe-area-inset-bottom)))}}
+@media(forced-colors:active){*{scrollbar-color:auto}*::-webkit-scrollbar-thumb{background:CanvasText}}

@@ -1,8 +1,9 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
-import {ArrowUpRight,ArrowUp,Check,Mic,Search,X} from 'lucide-react';
+import {ArrowUpRight,ArrowUp,Check,Mic,AudioLines,Search,X} from 'lucide-react';
 import type {Task,Workspace} from '@/lib/domain/types';
 import {voiceCall} from '@/shared/voice-call.mjs';
+import {voiceSession} from '@/shared/voice-session.mjs';
 import {spokenResponse} from '@/shared/learning-response.mjs';
 import {threadKey,threadMessages,inferHelpIntent,type CoachContext} from '@/lib/domain/coaching-thread';
 import {commandText,resolveCommand,type CommandMode} from '@/lib/domain/command-intent';
@@ -15,15 +16,16 @@ type Props={s:Workspace;context?:Task;problemContext?:CoachContext;savedConversa
 export default function CommandWorkspace({s,context,problemContext,savedConversationId,initialMode,initialText='',close,open,mutate,configure,propose,chats}:Props){
  const [query,setQuery]=useState(initialText),[force,setForce]=useState<CommandMode|null>(initialMode==='find'?null:initialMode),[cursor,setCursor]=useState(0),[remote,setRemote]=useState<ReturnType<typeof searchWorkspace>|null>(null),[searchState,setSearchState]=useState<'pending'|'ready'|'failed'>('pending'),[sending,setSending]=useState(false),[error,setError]=useState(''),[recording,setRecording]=useState(false),[confirmSolution,setConfirmSolution]=useState(false),[includeContext,setIncludeContext]=useState(true),[discard,setDiscard]=useState(false),[incoming,setIncoming]=useState(''),[showHistory,setShowHistory]=useState(false);
  const [voiceMode,setVoiceMode]=useState(false),[voicePhase,setVoicePhase]=useState('idle'),[interim,setInterim]=useState(''),[voiceLevel,setVoiceLevel]=useState(0),[voiceTranscript,setVoiceTranscript]=useState('');const voice=useRef<ReturnType<typeof voiceCall>|null>(null),respond=useRef<(question:string)=>Promise<string|undefined>>(async()=>undefined);
+ const dictation=useRef<ReturnType<typeof voiceSession>|null>(null),[dictationPhase,setDictationPhase]=useState('idle'),[dictationPreview,setDictationPreview]=useState('');
  const input=useRef<HTMLTextAreaElement>(null),resultList=useRef<HTMLDivElement>(null),previousInitial=useRef(initialText),openedAt=useRef(new Date().toISOString());
  const text=commandText(query),results=remote??searchWorkspace(s,text);
  const exact=results.some(r=>r.id.toLowerCase()===text.toLowerCase()||r.title.toLowerCase()===text.toLowerCase());
  const mode=force||resolveCommand(query,exact,results.length,searchState);
  const connection=s.connections.find(c=>c.id==='gemini'),configured=Boolean(s.settings.aiConsent&&connection?.lastSync&&connection.status!=='error');
  const conversationId=threadKey({taskId:includeContext?context?.id:undefined,context:includeContext?problemContext:undefined,conversationId:includeContext?savedConversationId:undefined}),messages=threadMessages(s.messages,conversationId,undefined,true).slice(-12),last=messages.at(-1),job=s.jobs.find(j=>j.kind==='coaching'&&j.payload.userMessageId===last?.id);
- const characterState=voicePhase==='speaking'?'speaking':voicePhase==='thinking'||voicePhase==='transcribing'?'thinking':recording?'listening':sending?'thinking':error||connection?.status==='error'?'uncertain':last?.pending&&!text?'resting':!text&&last?.role==='assistant'?'helping':'attentive';
+ const characterState=voicePhase==='speaking'?'speaking':voicePhase==='thinking'||voicePhase==='transcribing'||dictationPhase==='transcribing'?'thinking':recording||dictationPhase==='listening'?'listening':sending?'thinking':error||connection?.status==='error'?'uncertain':last?.pending&&!text?'resting':!text&&last?.role==='assistant'?'helping':'attentive';
  useEffect(()=>{input.current?.focus();void import('./OrbyScene');},[]);
- useEffect(()=>()=>{voice.current?.dispose();window.speechSynthesis?.cancel();},[]);
+ useEffect(()=>()=>{voice.current?.dispose();dictation.current?.dispose();window.speechSynthesis?.cancel();},[]);
  useEffect(()=>{if(initialText===previousInitial.current)return;const old=previousInitial.current;previousInitial.current=initialText;if(!initialText)return;if(query&&query!==old)setIncoming(initialText);else{setQuery(initialText);setForce('ask');}},[initialText,query]);
  useEffect(()=>{resultList.current?.querySelector('[aria-current="true"]')?.scrollIntoView({block:'nearest',behavior:'instant'});},[cursor]);
  useEffect(()=>{
@@ -47,8 +49,13 @@ export default function CommandWorkspace({s,context,problemContext,savedConversa
  }
  respond.current=async question=>{const response=await send(false,question);return response?spokenResponse(response):undefined;};
  function dictate(recorded=true){
-  setForce('ask');setVoiceMode(true);setError('');voice.current?.dispose();
+  dictation.current?.dispose();setDictationPhase('idle');setForce('ask');setVoiceMode(true);setError('');voice.current?.dispose();
   voice.current=voiceCall({respond:question=>respond.current(question),onState:(phase,level)=>{setVoicePhase(phase);setRecording(phase==='listening');setVoiceLevel(level);},onTranscript:(final,partial)=>{setInterim(partial);setVoiceTranscript(final);},onError:setError,transcribe:async payload=>{const r=await fetch('/api/voice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}),data:any=await r.json();return r.ok?data:{ok:false,error:data.error};}});void voice.current.start(recorded);
+ }
+ function dictateMessage(){
+  if(dictationPhase==='listening'){dictation.current?.stop();return;}
+  setError('');setDictationPreview('');dictation.current?.dispose();
+  dictation.current=voiceSession({onState:(p,l)=>{setDictationPhase(p);setVoiceLevel(l);},onTranscript:(final,partial)=>{setDictationPreview(partial);if(final){setQuery(q=>[q,final].filter(Boolean).join(' '));setForce(null);setSearchState('pending');}},onError:setError,transcribe:async payload=>{const r=await fetch('/api/voice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});return await r.json();},onTurnEnd:()=>{setDictationPhase('idle');input.current?.focus();}});void dictation.current.start(true);
  }
  function endCall(){voice.current?.end();setVoiceMode(false);setRecording(false);setVoicePhase('idle');}
 
@@ -57,9 +64,10 @@ export default function CommandWorkspace({s,context,problemContext,savedConversa
    {discard&&<div className="unsaved-note-guard" role="alert"><p>Your question has not been sent.</p><button className="button secondary" onClick={()=>setDiscard(false)}>Keep writing</button><button className="button secondary" onClick={close}>Discard & close</button></div>}
    {!voiceMode&&<div className="command-input">
     <Search size={21}/><textarea ref={input} rows={query.includes('\n')?3:1} aria-label="Search or ask Orby" value={query} onChange={e=>change(e.target.value)} placeholder="Search anything, or ask a question…" onKeyDown={e=>{if(mode==='find'&&e.key==='ArrowDown'){e.preventDefault();setCursor(n=>Math.min(13,Math.max(0,results.length-1),n+1));}if(mode==='find'&&e.key==='ArrowUp'){e.preventDefault();setCursor(n=>Math.max(0,n-1));}if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();void send();}}}/>
-    <button className={'icon-button '+(recording?'recording':'')} aria-label="Start a voice call" onClick={()=>dictate()}><Mic size={18}/></button>
+    <button className="icon-button" aria-label={dictationPhase==='listening'?'Finish dictation':'Dictate message'} title="Dictate a message" aria-pressed={dictationPhase==='listening'} disabled={dictationPhase==='transcribing'} onClick={dictateMessage}>{dictationPhase==='listening'?<span className="voice-input-wave" style={{'--voice-level':voiceLevel} as React.CSSProperties}>{Array.from({length:5},(_,i)=><i key={i}/>)}</span>:<Mic size={18}/>}</button><button className={'icon-button '+(recording?'recording':'')} aria-label="Start a voice call" title="Talk with Orby" disabled={dictationPhase==='transcribing'} onClick={()=>dictate()}><AudioLines size={18}/></button>
     {mode!=='find'&&<div className="orby-emergence"><Orby state={characterState}/></div>}
    </div>}
+   {!voiceMode&&dictationPhase!=='idle'&&<p className="dictation-feedback" role="status">{dictationPreview||(dictationPhase==='transcribing'?'Transcribing your words…':dictationPhase==='error'?'Dictation paused':'Listening — words appear after a pause.')}</p>}
    {voiceMode&&<div className="voice-workspace" data-phase={voicePhase} style={{'--voice-level':voiceLevel} as React.CSSProperties}><div className="voice-character"><Orby state={characterState} level={voiceLevel}/></div><div className="voice-wave" aria-hidden="true">{Array.from({length:7},(_,i)=><i key={i}/>)}</div><strong>{{listening:'I’m listening',transcribing:'Making sense of your words',thinking:'Thinking with you',speaking:'Here’s what I see',paused:'Call paused'}[voicePhase]||'Your turn, at your pace'}</strong><p aria-live="polite">{voiceTranscript+(interim?' '+interim:'')||'Speak naturally. A pause sends your turn.'}</p><div className="voice-controls"><button className="button secondary" disabled={sending||voicePhase==='transcribing'} onClick={()=>voicePhase==='listening'?voice.current?.finish():void voice.current?.interrupt()}>{voicePhase==='listening'?'Finish my turn':'Interrupt & speak'}</button><button className="button primary" onClick={endCall}>End call</button></div>{voicePhase==='paused'&&<div className="voice-controls"><button className="text-button" onClick={()=>dictate()}>Retry microphone</button><button className="text-button" onClick={endCall}>Back to text</button></div>}<small>Replies are spoken aloud. Recorded audio is transcribed by Gemini and is not stored.</small></div>}
    {incoming&&<div className="incoming-context" role="status"><p>Your extension has new context. Your current draft is preserved.</p><button className="text-button" onClick={()=>{setQuery(incoming);setForce('ask');setIncoming('');}}>Use extension context</button><button className="text-button" onClick={()=>setIncoming('')}>Keep this draft</button></div>}
    {error&&<p className="command-error" role="alert">{error}</p>}

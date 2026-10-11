@@ -73,10 +73,10 @@ The extension now includes an on-page guide, exact LeetCode fetch submission/ver
 
 Current checks: `node --experimental-strip-types --test tests/*.test.*`, `npx tsc --noEmit`, and `npm run build`. Runtime storage remains D1/R2, with Supabase database foundations prepared separately.
 
-### Extension v0.8.1: update and direct local pairing
+### Extension v0.8.3: update and direct local pairing
 
 1. Download `/orbit-extension.zip` from local Orbit, or use `public/orbit-extension.zip`. Extract it. Replace the files in the **existing loaded extension directory**; retain that directory so its browser extension identity stays stable. If Arc already loads this repository's `extension/` directory, its packaged scripts are already current.
-2. Arc → Extensions → Manage Extensions. Find Orbit and click Reload. Its popup should show **v0.8.1**. If the failed-load dialog is still open, click **Retry** first. If the loaded directory changed, use Load unpacked for the newly extracted folder and remove/disable the old duplicate.
+2. Arc → Extensions → Manage Extensions. Find Orbit and click Reload. Its popup should show **v0.8.3**. If the failed-load dialog is still open, click **Retry** first. If the loaded directory changed, use Load unpacked for the newly extracted folder and remove/disable the old duplicate.
 3. Refresh the LeetCode/Codeforces problem page. An already injected script becomes invalid when its extension is reloaded; refresh replaces it.
 4. Keep local Orbit open once at the chosen localhost/127.0.0.1 origin. In the popup choose Local Orbit and **Pair with signed-in Orbit** if it is not already directly paired. Pairing lasts 30 days and is revocable in Orbit's extension setup. The website page can then close; the local backend must keep running.
 5. Popup questions continue beside the editor. The guide loads a problem-specific saved conversation and re-reads source/caret/statement when you send a question. Missing context is labeled. Enable editor replay explicitly if desired.
@@ -92,3 +92,5 @@ Version 0.7 defaults calls to backend-transcribed recorded turns, avoiding the b
 Version 0.8 adds a bottom-anchored composer, one scrollable transcript, older-message pagination, shell/content resize compensation, dock opening/closing motion and a rectangle over the measured editor row. Reduced motion retains the rectangle without flight; stale or missing geometry never produces an invented destination. Refresh existing coding pages after Reload so their content scripts match the installed version.
 
 Open **Chats** in website navigation to search, reopen, rename or continue conversations saved from the website and extension. New chats have separate identities; canonical extension threads remain grouped by problem. Earlier messages load in bounded pages rather than relying on the workspace's last 100 messages. A continued chat labels the age of saved code context; open the extension on that problem to capture the current editor. Unsent drafts are kept while switching chats within the current page, and become durable messages only after sending.
+
+Voice and dictation (0.8.3): the microphone icon fills an editable draft; the waveform icon starts a spoken call. Quiet input is detected with an adaptive threshold, native captions are optional, and recorded transcription continues if browser captions cannot connect. Without native captions, words appear after a pause. Click the microphone/Finish your turn to end a turn explicitly. Calls stop capture during playback and resume after the reply. Audio is transient; provider transcription uses the same free request budget as coaching.
