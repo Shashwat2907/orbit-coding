@@ -30,7 +30,10 @@ No upstream fetches or changes to that folder.
    surfaces captured in both themes at 1440px and 393px. No horizontal page overflow.
    Typecheck and build pass; lint retains the baseline 170 errors / 5,338 warnings.
    Three theme concurrency regression tests pass; changed backend files lint clean.
-2. Headers/copy — pending.
+2. Headers/copy — complete. Compact titles, prescribed copy replacements, and
+   info popovers using the existing primitive. Popovers stay inside native dialog
+   top layers; desktop/mobile and both themes verified. Build/typecheck pass;
+   lint remains at its baseline. Proof in `outputs/ui-polish/phase2`.
 3. Dashboard — pending.
 4. Lists — pending.
 5. Modals/Review/Chats — pending.
@@ -60,3 +63,7 @@ Phase 1 proof: `outputs/ui-polish/phase1` (32 screenshots plus contact sheets,
 ignored runtime artifacts). Light accent is #B24515 rather than approximately
 #B84A17 to meet 4.5:1 on every cream surface; secondary/tertiary text meets AA.
 Physical-device behavior and motion frame performance: Not verified in this phase.
+
+Phase 1 contact sheets preserve the initial visual checkpoint; individual
+screenshot files were refreshed during Phase 2 and copied to the Phase 2 proof
+folder. Do not treat refreshed individual files as original Phase 1 proof.

@@ -223,3 +223,19 @@ small,.quiet-note,.subtitle,.task-meta,.task-time,.tracker-result small,.tracker
 .activity-heatmap [data-level="4"],.heatmap-caption [data-level="4"]{background:var(--accent)}
 @media(hover:hover){.button.primary:hover{box-shadow:var(--shadow-border-hover)}.text-button:hover{color:var(--accent-hover)}}
 @media(max-width:640px){.main-column{border:0;box-shadow:none}}
+
+/* Phase 2: compact headings and explanations on demand. */
+.page-heading h1,.day-heading h1,.profile-heading h1{font-size:var(--type-28);font-weight:600;letter-spacing:-.02em;line-height:1.25}
+.page-heading{margin-bottom:24px;align-items:flex-start}
+.page-heading .subtitle{font-size:var(--type-13);margin-top:8px}
+.page-heading .eyebrow{display:none}
+.profile-section .section-header h2,.profile-activity .section-header h2{font-size:var(--type-20);font-weight:600;letter-spacing:-.02em}
+.info-trigger{display:inline-grid;place-items:center;width:44px;height:44px;flex:none;color:var(--icon-muted);border-radius:var(--radius-control);vertical-align:middle}
+.info-popover[data-slot=popover-content]{width:min(320px,calc(100vw - 32px));padding:16px;border:1px solid transparent;border-radius:var(--radius-card);background:var(--surface-3);color:var(--text-primary);box-shadow:var(--shadow-floating),var(--shadow-border);font-size:var(--type-13);line-height:1.6;z-index:110;animation:none}
+.info-popover strong{display:block;font-weight:600;margin-bottom:6px}
+.info-popover p{color:var(--text-secondary);margin:0}
+.profile-solves .solve-total .info-trigger{position:absolute;right:0;top:0}
+.solve-total{position:relative}
+.rating-panel .info-trigger{align-self:flex-end}
+.solve-time-summary{align-items:center}
+@media(hover:hover){.info-trigger:hover{background:var(--surface-2);color:var(--icon-strong)}}
