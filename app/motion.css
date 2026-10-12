@@ -27,6 +27,14 @@
 .tracker-result { transition: background-color 120ms ease; }
 .tracker-result:hover { transform: none; }
 .orby-emergence { animation-duration: 260ms; animation-timing-function: var(--ease-out); }
+/* Reveal a rendered character rather than swapping into a new/empty canvas. */
+.orby-scene,.orby-placeholder { position:absolute;inset:0;transition:opacity 180ms var(--ease-out); }
+.orby-scene { opacity:0;pointer-events:none; }
+.orby-scene canvas { display:block;width:100%;height:100%; }
+.orby-placeholder { opacity:1;pointer-events:none; }
+.orby-placeholder>svg { width:100%;height:100%;padding:22px; }
+.orby-character[data-ready=true]>.orby-scene { opacity:1; }
+.orby-character[data-ready=true]>.orby-placeholder { opacity:0; }
 @media(max-width:640px) {
   .dialog[open] { transform: translateX(0); transition: transform 260ms var(--ease-drawer), opacity 220ms var(--ease-out); }
   .dialog.is-leaving[open], .dialog.dialog-inspector.is-leaving[open] { transform: translateX(100%); }

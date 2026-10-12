@@ -1,15 +1,18 @@
 'use client';
-import {Canvas,useFrame} from '@react-three/fiber';
-import {useEffect,useMemo,type RefObject} from 'react';
-import {SRGBColorSpace} from 'three';
-import {createOrby} from '@/shared/orby-model.mjs';
-type Props={level?:number;state:string;reduced:boolean;interactive:boolean;gaze:RefObject<{x:number;y:number}>};
-function Character({state,reduced,interactive,gaze,level}:Props){
- const rig=useMemo(()=>createOrby(),[]);
- useEffect(()=>()=>rig.dispose(),[rig]);
- useFrame(({clock},delta)=>rig.update(state,clock.elapsedTime,delta,{reduced,level,x:interactive?gaze.current.x:0,y:interactive?gaze.current.y:0}));
- return <primitive object={rig.root} dispose={null}/>;
-}
-export default function OrbyScene(props:Props){
- return <Canvas frameloop={props.reduced?'demand':'always'} dpr={[1,1.25]} camera={{position:[0,.15,3.4],fov:37}} gl={{alpha:true,antialias:true,powerPreference:'default'}} onCreated={({gl})=>{gl.outputColorSpace=SRGBColorSpace;}} aria-hidden="true"><ambientLight intensity={1.1}/><directionalLight position={[2,3,4]} intensity={2.5}/><directionalLight position={[-3,1,-2]} intensity={2} color="#cdb9ed"/><Character {...props}/></Canvas>;
+import {useEffect,useRef,type RefObject} from 'react';
+import {ACESFilmicToneMapping} from 'three';
+import {mountOrby} from '@/shared/orby-renderer.mjs';
+type Props={level?:number;state:string;reduced:boolean;interactive:boolean;gaze:RefObject<{x:number;y:number}>;onReady:()=>void;onError:()=>void};
+export default function OrbyScene({state,reduced,interactive,gaze,level=0,onReady,onError}:Props){
+ const host=useRef<HTMLDivElement>(null),renderer=useRef<ReturnType<typeof mountOrby>|null>(null),current=useRef({state,reduced,level,onReady,onError});
+ useEffect(()=>{current.current={state,reduced,level,onReady,onError};renderer.current?.setState(state);renderer.current?.setReduced(reduced);renderer.current?.setLevel(level);},[state,reduced,level,onReady,onError]);
+ useEffect(()=>{
+  let first=0,second=0,disposed=false;
+  first=requestAnimationFrame(()=>{second=requestAnimationFrame(()=>{
+   if(disposed||!host.current)return;
+   try{const p=current.current;renderer.current=mountOrby(host.current,{gaze:interactive?gaze:undefined,trackPointer:false,decayLevel:false,reduced:p.reduced,toneMapping:ACESFilmicToneMapping,onReady:()=>current.current.onReady(),onError:()=>current.current.onError()});renderer.current.setState(p.state);renderer.current.setLevel(p.level);}catch{current.current.onError();}
+  });});
+  return()=>{disposed=true;cancelAnimationFrame(first);cancelAnimationFrame(second);renderer.current?.dispose();renderer.current=null;};
+ },[gaze,interactive]);
+ return <div ref={host} className="orby-scene" aria-hidden="true"/>;
 }

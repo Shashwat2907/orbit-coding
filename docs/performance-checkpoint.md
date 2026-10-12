@@ -1,5 +1,10 @@
 # Dashboard stutter checkpoint — 12 October 2026
 
+**User feedback:** this repair did not resolve the reported Arc stutter. The user
+subsequently identified Orby appearing/moving as the most noticeable case. The
+measurements below verify the queue improvement, not completion of the overall
+performance request. See `docs/orby-motion-checkpoint.md` for the next focused repair.
+
 Fixed a measured synchronous stall in the existing Dashboard without replacing
 its UI, removing motion or changing learning outcomes/schedules.
 
@@ -73,9 +78,9 @@ Used the user's read-only `better-ui` performance guidance, `animate` recipes an
 | Medium | components/Dialog.tsx | Entry forced layout and began before its initial surface had painted. | Prepared paint boundary with cancellable native entry; instant paths skip preparation. | Preserve smooth entry, reversal, accessibility and immediate keyboard feedback. |
 | Medium | components/CommandWorkspace.tsx | Plain search loaded a 3D renderer before it was used. | Existing lazy loading activates with Orby. | Avoid unrelated script initialization during frequent search interactions. |
 
-Approve the inspected source behavior and local layouts. Exact Arc/iPhone/iPad GPU
+The inspected source behavior and local layouts pass their checks. Exact Arc/iPhone/iPad GPU
 pacing and 10%-speed DevTools review are not verified; user feedback in Arc remains
-the final subjective smoothness check.
+the final subjective smoothness check; that check was not accepted by the user.
 
 ## Verification
 

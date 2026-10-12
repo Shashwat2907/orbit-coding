@@ -308,3 +308,22 @@ inconclusive production-mode experiment. New owner progress was observed and
 opened correctly; no QA progress, source-sheet edits, coaching requests, deployment
 or database cutover occurred. A captured “APPROACH” title issue is recorded for a
 separate identity check. See `docs/performance-checkpoint.md`.
+
+## 12 October — Orby appearance and movement follow-up
+
+The user reported continued stutter and identified Orby as the clearest case.
+The earlier queue improvement remains verified; overall smoothness was not
+accepted. Replaced the separate website 3D rendering layer with the existing
+Three.js rig through one shared website/extension renderer. Shaders prepare
+before drawing; the fallback cross-fades only after a rendered frame exists.
+One clock survives state changes and pauses with hidden pages. Repeated updates
+do not cancel pending frames. Geometry, expressions, lights, camera, website
+tone mapping, pointer/greeting interactions and reduced-motion behavior remain.
+
+Removed the unused React Three Fiber dependency, retained the restored UI and
+expanded local diagnostics beyond overlay entrance. 186 tests, typecheck and
+focused lint pass. Desktop/tablet/phone character samples are mostly around
+8–9 ms; an isolated longer gap remains in the measured greeting window. These
+are callback timings, not a proof of Arc GPU smoothness. User feedback remains
+required before broadening scope. See `docs/orby-motion-checkpoint.md` for the
+repair, verification and limits. No provider requests or learning writes in QA.

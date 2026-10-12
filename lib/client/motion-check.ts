@@ -14,19 +14,38 @@ export function safeFrame(entry:FrameEntry){
 }
 export function observeDialogMotion(dialog:HTMLDialogElement){
  if(!motionCheckEnabled())return ()=>{};
- let frame=0,started=0,last=0,until=Infinity;const gaps:number[]=[],entries:ReturnType<typeof safeFrame>[]=[];
+ let frame=0,last=0,until=Infinity,deadline=performance.now()+1500,disposed=false;const gaps:number[]=[],pauses:{atMs:number;gapMs:number}[]=[],entries:ReturnType<typeof safeFrame>[]=[],events:{kind:string;atMs:number;width?:number;height?:number}[]=[];
  const since=performance.now()-250,supported=typeof PerformanceObserver!=='undefined'&&PerformanceObserver.supportedEntryTypes?.includes('long-animation-frame')===true;
  const collect=(items:PerformanceEntry[])=>{for(const entry of items)if(entry.startTime>=since&&entry.startTime<=until&&entries.length<12)entries.push(safeFrame(entry));};
  const observer=supported?new PerformanceObserver(list=>collect(list.getEntries())):null;
  observer?.observe({type:'long-animation-frame',buffered:true});
+ const publish=()=>{
+  if(observer)collect(observer.takeRecords());
+  const sorted=[...gaps].sort((a,b)=>a-b),median=sorted[Math.floor(sorted.length/2)]||0;
+  const value={surface:dialog.classList.contains('dialog-command')?'command':dialog.classList.contains('dialog-inspector')?'inspector':'dialog',samples:gaps.length,longFrames:gaps.filter(g=>g>34).length,missedCadence:gaps.filter(g=>median&&g>median*1.5).length,medianGapMs:Math.round(median*10)/10,maxGapMs:Math.round(Math.max(0,...gaps)),hidden:document.hidden,attributionSupported:supported,entries,events,pauses};
+  dialog.dataset.motionCheck=JSON.stringify(value);
+  const root=document.documentElement;let history:unknown[]=[];
+  try{const parsed:unknown=JSON.parse(root.dataset.motionHistory||'[]');if(Array.isArray(parsed))history=parsed;}catch{/* Local diagnostics never affect the interaction. */}
+  root.dataset.motionHistory=JSON.stringify([...history,value].slice(-8));
+ };
+ const wake=(kind:string,width?:number,height?:number)=>{
+  if(disposed)return;
+  deadline=performance.now()+1500;
+  if(events.length<24)events.push({kind,atMs:Math.round(performance.now()-since),...(width===undefined?{}:{width:Math.round(width),height:Math.round(height||0)})});
+  if(!frame){last=0;frame=requestAnimationFrame(sample);}
+ };
+ const transition=(event:TransitionEvent)=>{if(event.target===dialog)wake(event.type+':'+event.propertyName);};
+ dialog.addEventListener('transitionrun',transition);dialog.addEventListener('transitionend',transition);dialog.addEventListener('transitioncancel',transition);
+ const resize=new ResizeObserver(items=>{const rect=items[0]?.contentRect;if(rect)wake('resize',rect.width,rect.height);});resize.observe(dialog);
+ const classes=new MutationObserver(()=>{if(dialog.classList.contains('is-leaving'))wake('dismiss');});classes.observe(dialog,{attributes:true,attributeFilter:['class']});
  const sample=(time:number)=>{
-  if(!started)started=time;if(last)gaps.push(time-last);last=time;
-  if(time-started<300){frame=requestAnimationFrame(sample);return;}
-  until=performance.now();
+  frame=0;
+  if(last){const gap=time-last;if(gaps.length===600)gaps.shift();gaps.push(gap);if(gap>17&&pauses.length<24)pauses.push({atMs:Math.round(time-since),gapMs:Math.round(gap)});}last=time;
+  if(time<deadline){frame=requestAnimationFrame(sample);return;}
   // The final sampled frame is attributed only after it paints. Drain on the
   // following frame rather than disconnecting before its timing is published.
-  frame=requestAnimationFrame(()=>{if(observer)collect(observer.takeRecords());observer?.disconnect();dialog.dataset.motionCheck=JSON.stringify({samples:gaps.length,longFrames:gaps.filter(g=>g>34).length,maxGapMs:Math.round(Math.max(0,...gaps)),hidden:document.hidden,attributionSupported:supported,entries});});
+  frame=requestAnimationFrame(()=>{frame=0;publish();});
  };
  frame=requestAnimationFrame(sample);
- return()=>{cancelAnimationFrame(frame);observer?.disconnect();};
+ return()=>{disposed=true;until=performance.now();cancelAnimationFrame(frame);publish();observer?.disconnect();resize.disconnect();classes.disconnect();dialog.removeEventListener('transitionrun',transition);dialog.removeEventListener('transitionend',transition);dialog.removeEventListener('transitioncancel',transition);};
 }
