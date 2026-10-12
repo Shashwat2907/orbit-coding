@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useMemo,useRef} from 'react';
-import {responseHTML,revealResponse} from '@/shared/learning-response.mjs';
+import {responseHTML} from '@/shared/learning-response.mjs';
 export default function LearningResponse({text,animate=false,records}:{text:string;animate?:boolean;records?:{id:string;title:string}[]}){
  const node=useRef<HTMLDivElement>(null),html=useMemo(()=>responseHTML(text),[text]);
  useEffect(()=>{
@@ -20,6 +20,6 @@ export default function LearningResponse({text,animate=false,records}:{text:stri
    fragment.append(document.createTextNode(value.slice(offset)));textNode.replaceWith(fragment);
   }
  },[html,records]);
- useEffect(()=>{if(animate&&node.current)return revealResponse(node.current,{reduced:matchMedia('(prefers-reduced-motion: reduce)').matches||document.documentElement.dataset.motion==='off'});},[html,animate]);
+ useEffect(()=>{if(animate&&node.current){const fade=node.current.animate([{opacity:0},{opacity:1}],{duration:150,easing:'cubic-bezier(0.23,1,0.32,1)'});return()=>fade.cancel();}},[html,animate]);
  return <div ref={node} className="learning-response" dangerouslySetInnerHTML={{__html:html}}/>;
 }

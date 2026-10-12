@@ -65,7 +65,17 @@ No upstream fetches or changes to that folder.
    Both themes at 1440/393px captured, no page overflow; build/typecheck pass and lint
    remains at 170 errors / 5,338 warnings. Tooltip keyboard opening verified;
    pointer movement between adjacent cells: Not verified. Proof: outputs/ui-polish/phase6.
-7. Motion — pending.
+7. Motion — complete. Reversible native dialog/select/popover/tooltip transitions,
+   retained closing presence, notice exit, enabled-only pressed feedback, instant
+   command/navigation/filter states and infrequent icon swaps. Removed legacy
+   interactive keyframes, preemptive will-change and ungated CSS hover rules.
+   Reduced motion keeps opacity; MotionConfig and explicit blur guards apply.
+   Build/typecheck pass; lint: 170 baseline errors / 5,337 warnings (one removed).
+   Browser checks: modal centered at 880px, enter/exit, focus popover/select Escape,
+   notice dismissal and command's zero-duration state; 32 screenshots, both themes
+   at desktop/393px. Timing inspected from computed styles. Animation-panel replay
+   at 10% speed, physical-device frame performance and reduced-motion OS simulation:
+   Not verified. Proof: outputs/ui-polish/phase7.
 8. Responsive/accessibility/whole-codebase polish audit — pending.
 
 Each implementation phase must run typecheck, lint and build, capture each touched
@@ -94,3 +104,24 @@ Physical-device behavior and motion frame performance: Not verified in this phas
 Phase 1 contact sheets preserve the initial visual checkpoint; individual
 screenshot files were refreshed during Phase 2 and copied to the Phase 2 proof
 folder. Do not treat refreshed individual files as original Phase 1 proof.
+
+## Motion gate ledger
+
+| Item | Frequency / purpose | Tool |
+| --- | --- | --- |
+| Search, navigation, tabs, day selection | 100+/day; fast access | Instant static state; no transition |
+| Buttons | Tens/day; feedback | CSS scale .96 / 150ms, enabled only |
+| Dialog | Occasional; spatial consistency | CSS starting-style, opacity/scale .96 / 250ms |
+| Select/popover | Occasional; spatial consistency | Existing primitive + reversible opacity/scale .95 / 200ms |
+| Tooltip | Tens/day; state indication | Opacity/scale .97 / 125ms; adjacent instant |
+| Notice removal | Occasional; state indication | CSS opacity/blur4/y-12 / 150ms; retained exit |
+| Session/replay/revision icon | Occasional; state indication | Motion spring .3s / bounce0; scale .25 + blur4, reduced-motion opacity |
+| Progress/difficulty | Occasional data update; state indication | Transform scaleX, origin left / 150ms |
+| New reply | Tens/day; prevent jarring change | One opacity fade / 150ms; no word stagger |
+| Theme | Occasional; coherent appearance | Existing transition suppression, no smear |
+
+Completion still closes its existing dialog after saving; no invented intermediate
+success state. Data-changing icon transitions were inspected statically rather
+than completing real tasks or altering revisions for a cosmetic test.
+Controlled unused Radix overlay consumers retain their supplied state; closing
+presence is verified for the currently used uncontrolled information popovers.
