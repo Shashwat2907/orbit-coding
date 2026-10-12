@@ -226,3 +226,22 @@ message-history edits, practice completions, source-sheet writes, extension
 package changes, deployment or Supabase cutover occurred. Voice and real-device
 frame-rate verification remain outside this checkpoint. User design review is
 pending before the next feature.
+
+## 12 October — UI rollback, then Dashboard tracking
+
+The user rejected the phased UI polish; restored presentation to `a0e9784` in
+`e6c74d9`, retaining the approved theme-save repair and owner data. Historical
+polish reports are marked as reverted. Skills remain read-only.
+
+The next authorized checkpoint is functional Dashboard tracking, preserving that
+UI. Added complete owned daily activity/evidence reads, accepted-task review
+selection, exact captured seconds, recovery mode protection, evidence-reuse
+protection and accepted-state preservation while timing a review. Duplicate
+accepted transitions no longer add a redundant task mirror job.
+
+54 focused tests, typecheck and build pass. Actual saved 11 October activity
+showed two submissions and 1m 39s of foreground editor time; the journal opened
+from recent work. Desktop/tablet/phone and both themes checked. Runtime remains
+D1/R2, with installed capture, Sheets, calendar and Postgres cutover still requiring
+acceptance. No owner completions or schedule approvals were made for QA.
+See `docs/dashboard-tracking-checkpoint.md` for exact scope and remaining boundaries.

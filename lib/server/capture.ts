@@ -21,7 +21,7 @@ async function attachCode(s:Workspace,owner:string,attempt:Attempt,code:string){
   analyse(s,current.id);
  }
 }
-function markSolved(s:Workspace,taskId:string|undefined){const task=s.tasks.find(t=>t.id===taskId);if(task&&!complete(task)){task.status='solved';s.jobs.push({id:crypto.randomUUID(),kind:'sheets',payload:{taskId:task.id},status:'pending',attempts:0,nextAt:new Date().toISOString()});}}
+function markSolved(s:Workspace,taskId:string|undefined){const task=s.tasks.find(t=>t.id===taskId);if(task&&!complete(task)&&task.status!=='solved'){task.status='solved';s.jobs.push({id:crypto.randomUUID(),kind:'sheets',payload:{taskId:task.id},status:'pending',attempts:0,nextAt:new Date().toISOString()});}}
 export async function capture(s:Workspace,owner:string,input:CaptureInput){
  const problem=registerObservedProblem(s,input);const statementChanged=!!input.statement&&problem.statement!==input.statement;if(statementChanged){problem.statement=input.statement;problem.statementCapturedAt=new Date().toISOString();}
  const existing=s.attempts.find(a=>a.provider===input.provider&&a.providerId===input.providerId);

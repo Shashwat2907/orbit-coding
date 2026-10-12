@@ -3,7 +3,8 @@ import {problemIdentity,accepted} from './problem-history.ts';
 import {learningAttempt} from './learning-evidence.ts';
 export function completionEvidence(s:Workspace,t:Task){
  const start=Date.parse(t.date+'T00:00:00+05:30');
- const attempts=s.attempts.filter(a=>learningAttempt(a)&&accepted(a)&&Date.parse(a.timestamp)>=start&&(a.taskId===t.id||problemIdentity(a.problemUrl)===problemIdentity(t.resource)));
+ const alreadyUsed=new Set(s.tasks.filter(other=>other.id!==t.id&&['done','independent','assisted'].includes(other.status)).flatMap(other=>other.completion?.evidenceIds||[]));
+ const attempts=s.attempts.filter(a=>learningAttempt(a)&&accepted(a)&&!alreadyUsed.has(a.id)&&(!a.taskId||a.taskId===t.id)&&Date.parse(a.timestamp)>=start&&(a.taskId===t.id||problemIdentity(a.problemUrl)===problemIdentity(t.resource)));
  const changes=(s.development||[]).filter(c=>c.taskIds?.includes(t.id)&&Date.parse(c.timestamp)>=start);
  return {attempts,changes,ids:[...attempts.map(a=>a.id),...changes.map(c=>c.id)]};
 }
