@@ -1,7 +1,7 @@
 'use client';
 import InfoPopover from './InfoPopover';
 import {useState} from 'react';
-import {ArrowUpRight,Trophy} from 'lucide-react';
+import {ArrowUpRight,Trophy} from '@/components/Icons';
 import {providerProfile,rankedRating,type ContestRecord} from '@/lib/domain/profile';
 import type {Workspace} from '@/lib/domain/types';
 import PlatformFilter from './PlatformFilter';

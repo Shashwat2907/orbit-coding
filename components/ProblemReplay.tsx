@@ -1,7 +1,7 @@
 'use client';
 import OrbitSelect from './OrbitSelect';
 import {useEffect,useMemo,useState,useRef} from 'react';
-import {Code2,Play,Pause} from 'lucide-react';
+import {Code2,Play,Pause} from '@/components/Icons';
 import {replayFrames} from '@/shared/replay.mjs';
 type ReplayEvent={sequence:number;occurredAt:string;kind:string;payload:{code?:string;prefix?:number;remove?:number;insert?:string;baseSequence?:number}};
 type Data={periods:{id:string;startedAt:string;lastAt:string;events:number}[];episodeId?:string;events:ReplayEvent[];next:number|null};

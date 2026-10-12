@@ -1,6 +1,6 @@
 'use client';
 import {useState} from 'react';
-import {ArrowUpRight,X} from 'lucide-react';
+import {ArrowUpRight,X} from '@/components/Icons';
 
 export default function ScheduleNotice({title,detail,action,onReview,disabled=false}:{title:string;detail:string;action:string;onReview:()=>void;disabled?:boolean}){
  const [dismissed,setDismissed]=useState(false);

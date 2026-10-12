@@ -1,7 +1,7 @@
 'use client';
 import InfoPopover from './InfoPopover';
 import ScheduleNotice from './ScheduleNotice';
-import {ArrowUpRight, ChevronLeft, ChevronRight, Clock3, GitBranch, Pause, Play, Settings2} from 'lucide-react';
+import {ArrowUpRight, ChevronLeft, ChevronRight, Clock3, GitBranch, Pause, Play, CalendarClock} from '@/components/Icons';
 import {useEffect, useMemo, useState, type ReactNode} from 'react';
 import type {Task, Workspace, Proposal} from '@/lib/domain/types';
 import {addDays, weekday, maintenance, complete, remaining, ready, today} from '@/lib/domain/planning';
@@ -36,7 +36,7 @@ export default function TodayWorkspace(p:Props) {
   const entries=agenda.entries.filter(e=>!e.task||p.filter==='all'||e.task.track===p.filter);
   const unallocated=agenda.unallocated.filter(t=>p.filter==='all'||t.track===p.filter);
   return <div className="daily-workspace">
-    <header className="day-heading"><div><div className="day-caption">{date(day,{weekday:'long',day:'numeric',month:'long'})}{!isToday&&<span>Viewing another day</span>}</div><h1>{isToday?'Today':'Your agenda'}</h1><p>{maintenance(day)?'A light study day. Your exams take priority.':'A clear next step, with space to do it well.'}</p></div><div className="day-tools">{!isToday&&<button className="button secondary" onClick={()=>setDay(today())}>Back to today</button>}<button className="button secondary" onClick={p.adjust}><Settings2 size={16}/>Availability</button></div></header>
+    <header className="day-heading"><div><div className="day-caption">{date(day,{weekday:'long',day:'numeric',month:'long'})}{!isToday&&<span>Viewing another day</span>}</div><h1>{isToday?'Today':'Your agenda'}</h1><p>{maintenance(day)?'A light study day. Your exams take priority.':'A clear next step, with space to do it well.'}</p></div><div className="day-tools">{!isToday&&<button className="button secondary" onClick={()=>setDay(today())}>Back to today</button>}<button className="button secondary" onClick={p.adjust}><CalendarClock size={18}/>Availability</button></div></header>
     <div className="day-picker"><button className="icon-button" aria-label="Previous week" onClick={()=>setDay(addDays(day,-7))}><ChevronLeft size={16}/></button><div className="day-picker-days">{Array.from({length:7},(_,i)=>addDays(week,i)).map(d=><button key={d} className={d===day?'selected':''} aria-pressed={d===day} onClick={()=>setDay(d)}>{d===day&&<span className="day-picker-selection"/>}<span>{date(d,{weekday:'short'})}</span><strong>{Number(d.slice(-2))}</strong><i className="day-load" aria-label={`${(s.studyBlocks||[]).filter(b=>b.date===d).reduce((n,b)=>n+b.minutes,0)} minutes planned`}><span style={{transform:`scaleX(${Math.min(1,(s.studyBlocks||[]).filter(b=>b.date===d).reduce((n,b)=>n+b.minutes,0)/480)})`}}/></i></button>)}</div><button className="icon-button" aria-label="Next week" onClick={()=>setDay(addDays(day,7))}><ChevronRight size={16}/></button></div>
     {!s.setupAcknowledged&&<ScheduleNotice title="Your combined schedule is ready to review" detail="Normal study starts 17 October. Preview allocations before dates change in your sheets." action="Preview schedule" onReview={p.createPlan} disabled={busy}/>}
     <div className="dashboard-layout"><section className="agenda-column">

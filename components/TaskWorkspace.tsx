@@ -2,7 +2,7 @@
 import InfoPopover from './InfoPopover';
 import OrbitSelect from './OrbitSelect';
 import {useState} from 'react';
-import {ArrowUpRight, Check, Code2, GitBranch, Play} from 'lucide-react';
+import {ArrowUpRight, Check, Code2, GitBranch, Play} from '@/components/Icons';
 import type {Task, Workspace} from '@/lib/domain/types';
 import {complete, ready, remaining} from '@/lib/domain/planning';
 import {completionEvidence} from '@/lib/domain/task-completion';

@@ -346,3 +346,37 @@ small,.quiet-note,.subtitle,.task-meta,.task-time,.tracker-result small,.tracker
 .dialog-footer .task-outcome{position:static;border:0;margin:0;padding:0}
 :root :is(h1,h2,h3,main)[tabindex="-1"]:focus-visible{outline:none}
 @media(max-width:640px){.dialog:has(.task-workspace){max-height:100dvh;height:100dvh}.dialog:has(.problem-workspace) .dialog-head{display:block;position:relative}.dialog:has(.problem-workspace) .dialog-head h2{padding-left:64px}.dialog:has(.problem-workspace) .dialog-head>.icon-button{position:absolute;top:10px;left:16px}.problem-heading-controls>label{flex-direction:row;flex-wrap:nowrap}.problem-heading-controls .orbit-select-trigger{min-width:84px;width:104px}.problem-heading-controls .button{padding-inline:10px}.dialog-footer{padding:16px; padding-bottom:calc(16px + env(safe-area-inset-bottom))}}
+
+/* Phase 6 — one glyph system, clear navigation and compact data marks. */
+.orbit-icon{flex-shrink:0;--icon-stroke:1.5;stroke-width:var(--icon-stroke)}
+.orbit-icon[data-variant="outline"]>path,.orbit-icon[data-variant="outline"]>circle,.orbit-icon[data-variant="outline"]>rect{vector-effect:non-scaling-stroke;stroke-width:inherit}
+button .orbit-icon,.button .orbit-icon,.nav-item .orbit-icon,h2 .orbit-icon,h3 .orbit-icon{--icon-stroke:2}
+strong .orbit-icon{--icon-stroke:2.5}
+.icon-button{color:var(--icon-muted)}
+.nav-item.active .orbit-icon{color:var(--icon-active)}
+.calendar-clock{position:relative;display:inline-block;flex-shrink:0}
+.calendar-clock>.orbit-icon:last-child{position:absolute;bottom:-2px;right:-3px;background:var(--surface-1);border-radius:50%;--icon-stroke:1.5}
+.sidebar-bottom{gap:8px}
+.semester-note{display:grid;gap:4px;padding:10px 14px;color:var(--text-secondary);font-size:var(--type-13)}
+.semester-note small{padding:0;margin:0;display:block}
+.private-caption{display:flex;align-items:center;gap:12px;padding:12px 14px;color:var(--text-tertiary);font-size:var(--type-13)}
+.heatmap-months{grid-template-columns:repeat(52,12px);gap:3px;min-width:777px}
+.activity-heatmap{grid-template-rows:repeat(7,12px);grid-auto-columns:12px;gap:3px;min-width:777px}
+.activity-heatmap button{width:12px;height:12px;min-height:12px;border:0;transition:none}
+.activity-heatmap button:hover{transform:none}
+.heatmap-caption i{width:12px;height:12px}
+.activity-tooltip{background:var(--surface-3);color:var(--text-primary);box-shadow:var(--shadow-border),var(--shadow-floating);font-size:var(--type-12);padding:6px 9px;border-radius:var(--radius-control)}
+.activity-tooltip>svg{background:var(--surface-3);fill:var(--surface-3)}
+.activity-tooltip[data-state="instant-open"]{animation:none;transition:none}
+.difficulty-meter{height:8px;border-radius:999px;gap:2px}
+.difficulty-meter>span{transition:none}
+.difficulty-legend{gap:16px}
+.difficulty-legend>div{display:flex;align-items:center;gap:8px;flex:0 1 auto;min-width:0}
+.difficulty-legend strong{font-size:var(--type-14);letter-spacing:0;margin:0;font-weight:600}
+@media(hover:hover){.icon-button:hover{color:var(--icon-strong)}}
+/* User-approved exception: mobile heatmap cells are full touch targets. */
+@media(max-width:600px){
+ .activity-heatmap{grid-template-rows:repeat(7,44px);grid-auto-columns:44px;min-width:2441px}
+ .activity-heatmap button{width:44px;height:44px;min-height:44px}
+ .heatmap-months{grid-template-columns:repeat(52,44px);min-width:2441px}
+}

@@ -1,5 +1,5 @@
 'use client';
-import {Check, ChevronRight, Code2, LayoutDashboard,RotateCcw} from 'lucide-react';
+import {Check, ChevronRight, Code2, LayoutDashboard,RotateCcw} from '@/components/Icons';
 import {StatusBadge} from './RecordBadges';
 import type {Task} from '@/lib/domain/types';
 import {complete, remaining} from '@/lib/domain/planning';

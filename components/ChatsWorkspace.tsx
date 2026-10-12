@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 import {Collapsible} from '@base-ui/react/collapsible';
-import {Clock3,ArrowUp,ArrowUpRight,MessageSquare,Mic,AudioLines,Plus,Pencil,Search,ChevronLeft,ChevronDown,ArrowDown,Code2,RefreshCw,FlaskConical,Check,ShieldCheck} from 'lucide-react';
+import {Clock3,ArrowUp,ArrowUpRight,MessageSquare,Mic,AudioLines,Plus,Pencil,Search,ChevronLeft,ChevronDown,ArrowDown,Code2,RefreshCw,FlaskConical,Check,ShieldCheck} from '@/components/Icons';
 import type {Message,Workspace} from '@/lib/domain/types';
 import type {CoachContext} from '@/lib/domain/coaching-thread';
 import {inferHelpIntent} from '@/lib/domain/coaching-thread';

@@ -1,7 +1,7 @@
 'use client';
 import OrbitSelect from './OrbitSelect';
 import {useEffect,useState} from 'react';
-import {ArrowUpRight,GitBranch,Code2,Link2,CheckCircle2} from 'lucide-react';
+import {ArrowUpRight,GitBranch,Code2,Link2,CheckCircle2} from '@/components/Icons';
 import type {DevelopmentChange,Workspace} from '@/lib/domain/types';
 import {complete} from '@/lib/domain/planning';
 import Dialog from './Dialog';

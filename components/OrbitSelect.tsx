@@ -3,7 +3,7 @@ import {Children,isValidElement,useEffect,useRef,useState} from 'react';
 import type {ReactNode,ChangeEvent} from 'react';
 import {Select} from '@base-ui/react/select';
 import {Combobox} from '@base-ui/react/combobox';
-import {Check,ChevronDown,Search} from 'lucide-react';
+import {Check,ChevronDown,Search} from '@/components/Icons';
 
 type Props={value:string;onChange:(event:ChangeEvent<HTMLSelectElement>)=>void;children:ReactNode;disabled?:boolean;'aria-label'?:string;name?:string;className?:string};
 /** One visual control; library primitives own focus, typeahead and keyboard selection. */

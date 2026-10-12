@@ -1,6 +1,6 @@
 'use client';
 import {useCallback,useState,type ReactNode} from 'react';
-import {Info} from 'lucide-react';
+import {Info} from '@/components/Icons';
 import {Popover,PopoverTrigger,PopoverContent} from './ui/popover';
 
 export default function InfoPopover({label,children}:{label:string;children:ReactNode}){

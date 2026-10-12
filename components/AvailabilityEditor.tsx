@@ -2,7 +2,7 @@
 import {useState} from 'react';
 import type {Workspace,Window} from '@/lib/domain/types';
 import {defaultWindows} from '@/lib/domain/planning';
-import {Plus,X,Check} from 'lucide-react';
+import {Plus,X,Check} from '@/components/Icons';
 export default function AvailabilityEditor({s,day,mutate}:{s:Workspace;day:string;mutate:(path:string,data:Record<string,unknown>,method?:string)=>Promise<Workspace|null>}){
  const [windows,setWindows]=useState(s.settings.windows||structuredClone(defaultWindows)),[date,setDate]=useState(day),[college,setCollege]=useState(s.settings.availability?.[day]?.collegeMinutes??s.settings.collegeMinutes),[homework,setHomework]=useState(s.settings.availability?.[day]?.homeworkMinutes??s.settings.homeworkMinutes),[saving,setSaving]=useState(false);
  async function save(payload:Record<string,unknown>){setSaving(true);await mutate('workspace',{settings:payload},'PATCH');setSaving(false);}

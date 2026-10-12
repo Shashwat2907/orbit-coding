@@ -2,7 +2,7 @@
 import OrbitSelect from './OrbitSelect';
 import {StatusBadge,DifficultyBadge} from './RecordBadges';
 import {useEffect,useState} from 'react';
-import {ArrowUpRight,Search,SlidersHorizontal,RefreshCw} from 'lucide-react';
+import {ArrowUpRight,Search,SlidersHorizontal,RefreshCw} from '@/components/Icons';
 import type {Attempt,Problem} from '@/lib/domain/types';
 import PlatformIcon from './PlatformIcon';
 import {personalDifficulty} from '@/lib/domain/personal-difficulty';

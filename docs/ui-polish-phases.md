@@ -55,7 +55,16 @@ No upstream fetches or changes to that folder.
    No missing-title chips in that sample. Revision/completion writes and unavailable
    title fallback: Not verified live, to preserve real records. Start focus retains
    existing active-session/prerequisite locks. Proof: `outputs/ui-polish/phase5`.
-6. Icons/navigation/visualization — pending.
+6. Icons/navigation/visualization — complete. User approved replacing Lucide;
+   Heroicons 2.2.0 now supplies outline/solid pairs across components and primitives.
+   Absolute strokes and the complete glyph set inspected at 16px; active navigation
+   swaps instantly. Settings/calendar-clock controls, aligned footer and passive lock
+   caption replace duplicated controls. Five-level accent heatmap, first-activity
+   month labels, keyboard tooltips and inline difficulty legend. User approved 44px
+   mobile heatmap cells as an exception to the specified 12px cells; desktop is 12px.
+   Both themes at 1440/393px captured, no page overflow; build/typecheck pass and lint
+   remains at 170 errors / 5,338 warnings. Tooltip keyboard opening verified;
+   pointer movement between adjacent cells: Not verified. Proof: outputs/ui-polish/phase6.
 7. Motion — pending.
 8. Responsive/accessibility/whole-codebase polish audit — pending.
 

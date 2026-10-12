@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useRef,useId,useState,type ReactNode} from 'react';
-import {X,ArrowLeft} from 'lucide-react';
+import {X,ArrowLeft} from '@/components/Icons';
 type Props={title:string;headingExtras?:ReactNode;footer?:ReactNode;onClose:()=>void;beforeClose?:()=>boolean;children:ReactNode;wide?:boolean;variant?:'default'|'command'|'inspector'};
 export default function Dialog({title,headingExtras,footer,onClose,beforeClose,children,wide=false,variant='default'}:Props){
  const ref=useRef<HTMLDialogElement>(null),titleId=useId(),[mobile,setMobile]=useState(false),[leaving,setLeaving]=useState(false),gesture=useRef<{x:number;y:number}|null>(null),timer=useRef<ReturnType<typeof setTimeout>|null>(null),handlers=useRef({onClose,beforeClose});handlers.current={onClose,beforeClose};

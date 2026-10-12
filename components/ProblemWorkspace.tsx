@@ -3,7 +3,7 @@ import InfoPopover from './InfoPopover';
 import OrbitSelect from './OrbitSelect';
 import PersonalEditorial from './PersonalEditorial';
 import {useEffect,useState} from 'react';
-import {ArrowUpRight,Check,Code2,FileText,History,RefreshCw,Sparkles} from 'lucide-react';
+import {ArrowUpRight,Check,Code2,FileText,History,RefreshCw,Sparkles} from '@/components/Icons';
 import type {Attempt,Insight,Problem,Workspace,Message} from '@/lib/domain/types';
 import type {ProblemFinding} from '@/lib/domain/problem-history';
 import {diffLines} from '@/lib/domain/diff';

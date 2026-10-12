@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
-import {ArrowUpRight,ArrowUp,Check,Mic,AudioLines,Search,X} from 'lucide-react';
+import {ArrowUpRight,ArrowUp,Check,Mic,AudioLines,Search,X} from '@/components/Icons';
 import type {Task,Workspace} from '@/lib/domain/types';
 import {voiceCall} from '@/shared/voice-call.mjs';
 import {naturalVoice,requestSpeech} from '@/shared/natural-voice.mjs';
