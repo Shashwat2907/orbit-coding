@@ -27,7 +27,7 @@ function PopoverContent({
 }: React.ComponentProps<typeof PopoverPrimitive.Content> & {container?:HTMLElement|null}) {
   const leaving=React.useContext(LeavingContext);
   return (
-    <PopoverPrimitive.Portal container={container}>
+    <PopoverPrimitive.Portal container={container} forceMount={leaving||undefined}>
       <PopoverPrimitive.Content
         data-slot="popover-content"
         data-leaving={leaving||undefined}

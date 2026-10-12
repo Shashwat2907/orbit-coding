@@ -39,7 +39,7 @@ function TooltipContent({
 }: React.ComponentProps<typeof TooltipPrimitive.Content>) {
   const leaving=React.useContext(LeavingContext);
   return (
-    <TooltipPrimitive.Portal>
+    <TooltipPrimitive.Portal forceMount={leaving||undefined}>
       <TooltipPrimitive.Content
         data-slot="tooltip-content"
         data-leaving={leaving||undefined}

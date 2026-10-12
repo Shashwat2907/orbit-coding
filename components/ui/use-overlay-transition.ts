@@ -8,7 +8,7 @@ export function useOverlayTransition({open,defaultOpen=false,onOpenChange}:{open
   if(timer.current)clearTimeout(timer.current);
   onOpenChange?.(next);
   if(open!==undefined)return;
-  if(next){setLeaving(false);setOpen(true);}else{setLeaving(true);timer.current=setTimeout(()=>{setOpen(false);setLeaving(false);},duration);}
+  if(next){setLeaving(false);setOpen(true);}else{setOpen(false);setLeaving(true);timer.current=setTimeout(()=>setLeaving(false),duration);}
  }
  return {open:open??localOpen,leaving,onOpenChange:change};
 }

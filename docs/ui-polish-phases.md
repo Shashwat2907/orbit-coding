@@ -76,7 +76,16 @@ No upstream fetches or changes to that folder.
    at desktop/393px. Timing inspected from computed styles. Animation-panel replay
    at 10% speed, physical-device frame performance and reduced-motion OS simulation:
    Not verified. Proof: outputs/ui-polish/phase7.
-8. Responsive/accessibility/whole-codebase polish audit — pending.
+8. Responsive/accessibility/whole-codebase polish audit — complete for the
+   requested website presentation scope. 76px icon rail at 641–1099px; content
+   capped at 1120px; one mobile header, 44px targets and safe-area navigation.
+   Read-only browser measurements found no text contrast failures or unnamed
+   visible buttons on the six main screens in either theme, plus sampled task/problem
+   dialogs. No horizontal page overflow at 393/1024/1440/1920px. Focus checked at
+   2px accent / 2px offset. Short desktop problem panels now fit content; Replay
+   sampled at 576px instead of 936px. Overlay close/reopen regression fixed during
+   QA and checked. Final build/typecheck pass; existing lint failures are retained.
+   Screenshots: outputs/ui-polish/phase8. Full report: docs/ui-polish-report.md.
 
 Each implementation phase must run typecheck, lint and build, capture each touched
 screen in light/dark at desktop/393px, and commit before the next phase.
