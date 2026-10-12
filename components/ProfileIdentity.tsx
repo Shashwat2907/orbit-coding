@@ -1,5 +1,5 @@
 'use client';
-import {ArrowUpRight} from '@/components/Icons';
+import {ArrowUpRight} from 'lucide-react';
 import type {Workspace} from '@/lib/domain/types';
 import PlatformIcon from './PlatformIcon';
 

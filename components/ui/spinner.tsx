@@ -1,4 +1,4 @@
-import { Loader2Icon } from "@/components/Icons"
+import { Loader2Icon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 
@@ -7,7 +7,7 @@ function Spinner({ className, ...props }: React.ComponentProps<"svg">) {
     <Loader2Icon
       role="status"
       aria-label="Loading"
-      className={cn("size-4 motion-safe:animate-spin", className)}
+      className={cn("size-4 animate-spin", className)}
       {...props}
     />
   )

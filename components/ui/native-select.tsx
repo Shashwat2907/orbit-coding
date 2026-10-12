@@ -1,5 +1,5 @@
 import * as React from "react"
-import { ChevronDownIcon } from "@/components/Icons"
+import { ChevronDownIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 

@@ -1,4 +1,4 @@
-import { LinkIcon } from "@/components/Icons";
+import { LinkIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { connectorErrorRecovery } from "@/lib/connector-errors.mjs";
 

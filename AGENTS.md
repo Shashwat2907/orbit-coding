@@ -37,3 +37,11 @@ The user's latest pasted specification authorizes sequential presentation-only
 phases across all existing screens. Follow `docs/ui-polish-phases.md`; validate and
 commit each phase before the next. This supersedes the prior Chats-only hold for
 this pass, without authorizing business logic, data, routing or API changes.
+
+## UI rollback — 12 October 2026
+
+The user rejected the presentation polish pass and requested the previous UI.
+The presentation source is restored to `a0e9784`. The phased presentation-pass
+authorization above is historical and does not authorize reapplying rejected
+changes. The approved theme-save concurrency fix remains. Keep the restored UI
+unless the user requests a new design change.

@@ -1,5 +1,7 @@
 # Orbit presentation polish — 11 October 2026
 
+> Historical report: this UI pass was reverted at the user’s request on 12 October 2026. The current presentation is restored to `a0e9784`; the approved theme-save fix remains.
+
 The user supplied a phased presentation-only specification. This authorizes work
 across Dashboard, Roadmap, Review, Tracker, Chats, Profile and task/problem dialogs.
 No business logic, data, routing or API changes belong in these phases.

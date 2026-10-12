@@ -1,5 +1,7 @@
 # Orbit UI polish — final report
 
+> Historical report: this UI pass was reverted at the user’s request on 12 October 2026. The current presentation is restored to `a0e9784`; the approved theme-save fix remains.
+
 12 October 2026. Local review checkpoint for the user's eight-phase presentation
 brief. This report does not certify integration, coaching or deployment readiness.
 The trusted skills folder was read without modification.

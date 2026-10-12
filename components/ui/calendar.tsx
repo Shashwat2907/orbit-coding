@@ -5,7 +5,7 @@ import {
   ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
-} from "@/components/Icons"
+} from "lucide-react"
 import {
   DayPicker,
   getDefaultClassNames,

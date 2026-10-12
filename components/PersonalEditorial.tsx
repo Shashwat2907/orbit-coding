@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useState} from 'react';
-import {FileText,Pencil,Check,RotateCcw} from '@/components/Icons';
+import {FileText,Pencil,Check,RotateCcw} from 'lucide-react';
 import type {Attempt,Problem,Workspace} from '@/lib/domain/types';
 import {editorialText} from '@/lib/domain/editorial';
 import LearningResponse from './LearningResponse';
