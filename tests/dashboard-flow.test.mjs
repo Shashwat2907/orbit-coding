@@ -1,3 +1,4 @@
+import {attemptTarget} from '../lib/domain/attempt-target.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -16,7 +17,7 @@ test('capture → Dashboard learning review → confirmation → fresh revision 
  const state={revision:1,tasks:[task],attempts:[],sessions:[],jobs:[],problems:[],messages:[]};
  const code=new Map(),source=await readFile(new URL('../lib/server/capture.ts',import.meta.url),'utf8');
  const script=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText.replace(/^import .*;$/gm,'').replace(/\bexport /g,'');
- const context=vm.createContext({crypto,Date,diffLines,problemIdentity,taskForSubmission,registerObservedProblem,learningAttempt,complete,snapshot:async(owner,id,text)=>{const key=owner+'/attempts/'+id;code.set(key,text);return key;},readCode:async(_owner,key)=>code.get(key)});
+ const context=vm.createContext({attemptTarget,crypto,Date,diffLines,problemIdentity,taskForSubmission,registerObservedProblem,learningAttempt,complete,snapshot:async(owner,id,text)=>{const key=owner+'/attempts/'+id;code.set(key,text);return key;},readCode:async(_owner,key)=>code.get(key)});
  vm.runInContext(script,context);const capture=vm.runInContext('capture',context);
  const firstSession=startTaskSession(state,task.id,'2026-10-17T07:00:00Z');
  const input=(id,at,verdict)=>({provider:'leetcode',providerId:id,title:'Two Sum',problemUrl:task.resource,timestamp:at,verdict,language:'cpp',code:'// Isolated flow fixture; no real submission'});
@@ -24,6 +25,7 @@ test('capture → Dashboard learning review → confirmation → fresh revision 
  assert.equal(task.status,'in_progress');
  await capture(state,'isolated-owner',input('accepted','2026-10-17T07:02:00Z','Accepted'));
  assert.equal(task.status,'solved');assert.equal(dashboardNextTask(state,'2026-10-17').kind,'learning_check');assert.equal(dashboardActivity(state,'2026-10-17').submissions,2);
+ const beforeConflict=JSON.stringify(state),sourceCount=code.size;await assert.rejects(()=>capture(state,'isolated-owner',{...input('accepted','2026-10-17T07:02:00Z','Wrong Answer'),provider:'manual',problemUrl:'https://leetcode.com/problems/three-sum/'}),/problem link conflicts/);assert.equal(JSON.stringify(state),beforeConflict);assert.equal(code.size,sourceCount);
  const evidence=completionEvidence(state,task);assert.equal(evidence.attempts.length,1);assert.equal(evidence.attempts[0].providerId,'accepted');
  const jobs=state.jobs.length;assert.equal(await capture(state,'isolated-owner',input('accepted','2026-10-17T07:02:00Z','Accepted')),false);assert.equal(state.jobs.length,jobs);
  const mirrorJobs=state.jobs.filter(job=>job.kind==='sheets').length;

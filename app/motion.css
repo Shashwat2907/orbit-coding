@@ -1,0 +1,39 @@
+/* Overlays and scoped selection indicators preserve spatial context.
+   Native transitions retarget during dismissal instead of restarting keyframes. */
+:root { --ease-drawer: cubic-bezier(.32,.72,0,1); }
+.dialog[open], .dialog.is-leaving[open] {
+  animation: none !important;
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  transition: opacity 220ms var(--ease-out), transform 220ms var(--ease-out);
+  will-change: transform;
+}
+.dialog.is-leaving[open] { opacity: 0; transform: translateY(12px) scale(.98); }
+.dialog.dialog-inspector[open] { transform: translateX(0); }
+.dialog.dialog-inspector.is-leaving[open] { opacity: 0; transform: translateX(48px); }
+.dialog.is-entering[open] { opacity: 0; transform: translateY(12px) scale(.98); }
+.dialog.dialog-inspector.is-entering[open] { opacity: 0; transform: translateX(48px); }
+.dialog::backdrop {
+  backdrop-filter: none;
+  transition: opacity 220ms var(--ease-out);
+}
+.dialog.is-entering::backdrop, .dialog.is-leaving::backdrop { opacity: 0; }
+/* Keyboard search is instant; pointer opening retains the surface transition. */
+.dialog.dialog-command[data-instant][open], .dialog.dialog-command[data-instant].is-leaving[open] {
+  transition: none; transform: none; opacity: 1; will-change: auto;
+}
+.dialog.dialog-command[data-instant].is-entering[open] { transform: none; opacity: 1; }
+.dialog.dialog-command[data-instant]::backdrop { transition: none; opacity: 1; }
+.tracker-result { transition: background-color 120ms ease; }
+.tracker-result:hover { transform: none; }
+.orby-emergence { animation-duration: 260ms; animation-timing-function: var(--ease-out); }
+@media(max-width:640px) {
+  .dialog[open] { transform: translateX(0); transition: transform 260ms var(--ease-drawer), opacity 220ms var(--ease-out); }
+  .dialog.is-leaving[open], .dialog.dialog-inspector.is-leaving[open] { transform: translateX(100%); }
+  .dialog.is-entering[open], .dialog.dialog-inspector.is-entering[open] { transform: translateX(100%); opacity: 1; }
+  .dialog.dialog-command[data-instant][open] { transition: none; transform: none; }
+  .dialog.dialog-command[data-instant].is-entering[open] { transform: none; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .dialog[open], .dialog.is-entering[open], .dialog.is-leaving[open] { animation: none !important; transition: none !important; transform: none !important; opacity: 1; will-change: auto; }
+}

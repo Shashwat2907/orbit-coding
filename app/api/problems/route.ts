@@ -1,6 +1,7 @@
 import {endpoint,owner,json,HttpError} from '@/lib/server/http';
 import {environment,readCode} from '@/lib/server/store';
 import {problemIdentity,problemFindings,workPeriods} from '@/lib/domain/problem-history';
+import {attemptTarget} from '@/lib/domain/attempt-target';
 import {practiceKind} from '@/lib/domain/learning-queue';
 import {learningAttempt,learningMessages} from '@/lib/domain/learning-evidence';
 import {enrichCompanies,companyTags} from '@/lib/domain/company-tags';
@@ -16,8 +17,10 @@ export async function GET(request:Request){return endpoint(async()=>{
   if(!row)throw new HttpError(404,'Problem not found.');
   const problem=JSON.parse(row.data) as Problem;enrichCompanies([problem]);const identity=problemIdentity(problem.url);
   // Legacy records predate problemKey. Select their URL metadata only, then fetch this problem's records.
-  const refs=await db.prepare("SELECT id,json_extract(data,'$.problemUrl') AS url FROM attempts WHERE owner=?").bind(user).all<{id:string;url:string}>();
-  const ids=refs.results.filter(r=>problemIdentity(r.url)===identity).map(r=>r.id);
+  const refs=await db.prepare("SELECT id,json_extract(data,'$.problemUrl') AS problemUrl,json_extract(data,'$.provider') AS provider,json_extract(data,'$.providerId') AS providerId,json_extract(data,'$.title') AS title,json_extract(data,'$.timestamp') AS timestamp,json_extract(data,'$.verdict') AS verdict FROM attempts WHERE owner=?").bind(user).all<Pick<Attempt,'id'|'problemUrl'|'provider'|'providerId'|'title'|'timestamp'|'verdict'>>();
+  const associated=refs.results.filter(r=>problemIdentity(r.problemUrl)===identity);
+  const conflicts=new Set(associated.filter(r=>attemptTarget(r,refs.results).associationWarning).map(r=>r.id));
+  const ids=associated.filter(r=>!conflicts.has(r.id)).map(r=>r.id);
   const offset=Number(q.get('offset')||0);if(!Number.isSafeInteger(offset)||offset<0)throw new HttpError(400,'Invalid history offset.');
   const rows:Attempt[]=[];
   // D1 parameter limit is 100. A Postgres indexed problem_id query replaces this compatibility read on migration.
@@ -40,5 +43,5 @@ export async function GET(request:Request){return endpoint(async()=>{
   const conversations=await db.prepare("SELECT data FROM coaching_messages WHERE owner=? AND json_extract(data,'$.conversationId')=? ORDER BY json_extract(data,'$.timestamp') DESC LIMIT 40").bind(user,'problem:'+identity).all<{data:string}>();const messages=learningMessages(conversations.results.map(r=>JSON.parse(r.data) as Message).reverse());
   const jobs=await db.prepare("SELECT data FROM sync_jobs WHERE owner=? AND json_extract(data,'$.kind')='analysis'").bind(user).all<{data:string}>();
   const analysis=jobs.results.map(r=>JSON.parse(r.data)).filter(j=>ids.includes(j.payload?.attemptId));
-  return json({analysis,problem,messages,editingPeriods:editor?.total||0,attempts:rows.slice(offset,offset+100),total:rows.length,next:offset+100<rows.length?offset+100:null,periods:workPeriods(rows).map(p=>({...p,attempts:p.attempts.map(a=>a.id)})),findings:problemFindings(rows),insights,comparison,replay:{status:editor?.total?'captured':'not_captured',retentionDays:90},coverage:{code:rows.filter(a=>a.codeKey).length,accepted:rows.filter(a=>/^(accepted|ok)$/i.test(a.verdict)).length}});
+  return json({associationConflicts:conflicts.size,analysis,problem,messages,editingPeriods:editor?.total||0,attempts:rows.slice(offset,offset+100),total:rows.length,next:offset+100<rows.length?offset+100:null,periods:workPeriods(rows).map(p=>({...p,attempts:p.attempts.map(a=>a.id)})),findings:problemFindings(rows),insights,comparison,replay:{status:editor?.total?'captured':'not_captured',retentionDays:90},coverage:{code:rows.filter(a=>a.codeKey).length,accepted:rows.filter(a=>/^(accepted|ok)$/i.test(a.verdict)).length}});
 });}

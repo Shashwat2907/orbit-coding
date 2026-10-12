@@ -1,4 +1,5 @@
 import {learningAttempt} from '../domain/learning-evidence';
+import {attemptTarget} from '../domain/attempt-target';
 import type {Workspace,Attempt} from '../domain/types';
 import {snapshot,readCode} from './store';
 import {diffLines} from '../domain/diff';
@@ -23,6 +24,7 @@ async function attachCode(s:Workspace,owner:string,attempt:Attempt,code:string){
 }
 function markSolved(s:Workspace,taskId:string|undefined){const task=s.tasks.find(t=>t.id===taskId);if(task&&!complete(task)&&task.status!=='solved'){task.status='solved';s.jobs.push({id:crypto.randomUUID(),kind:'sheets',payload:{taskId:task.id},status:'pending',attempts:0,nextAt:new Date().toISOString()});}}
 export async function capture(s:Workspace,owner:string,input:CaptureInput){
+ if(attemptTarget({id:'incoming',language:input.language,assistance:'Unknown',provider:input.provider,providerId:input.providerId,title:input.title,timestamp:input.timestamp,verdict:input.verdict,problemUrl:input.problemUrl},s.attempts).associationWarning)throw new Error('This problem link conflicts with the saved platform submission. Use its matching problem link; no source or progress was saved.');
  const problem=registerObservedProblem(s,input);const statementChanged=!!input.statement&&problem.statement!==input.statement;if(statementChanged){problem.statement=input.statement;problem.statementCapturedAt=new Date().toISOString();}
  const existing=s.attempts.find(a=>a.provider===input.provider&&a.providerId===input.providerId);
  if(existing){

@@ -245,3 +245,19 @@ from recent work. Desktop/tablet/phone and both themes checked. Runtime remains
 D1/R2, with installed capture, Sheets, calendar and Postgres cutover still requiring
 acceptance. No owner completions or schedule approvals were made for QA.
 See `docs/dashboard-tracking-checkpoint.md` for exact scope and remaining boundaries.
+
+## 12 October — problem evidence and motion repair
+
+Fixed the reported Cover in Water evidence destination using corroborating owned
+Codeforces submission metadata. Conflicting manual sources remain preserved and
+are shown as warnings; unrelated LeetCode histories and problem-list counts exclude
+them. Capture rejects a newly corroborated conflict before writing source/progress.
+
+Repaired native overlay entry/exit transitions and restored scoped navigation,
+calendar, journal and profile-filter movement after the user's reminder. Companion
+motion preference now affects Orby only. Pointer search animates; keyboard search
+is instant. Draft protection precedes dismissal. No palette/layout redesign or
+skills changes. 60 focused tests, typecheck and build pass; changed backend files
+lint clean, whole-project lint remains a baseline limitation. Local-preview frame
+spacing samples show no gaps over 34ms; actual Arc/device GPU performance is not
+verified. See `docs/links-and-motion-checkpoint.md` for proof and boundaries.
