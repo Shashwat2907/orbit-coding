@@ -327,3 +327,20 @@ focused lint pass. Desktop/tablet/phone character samples are mostly around
 are callback timings, not a proof of Arc GPU smoothness. User feedback remains
 required before broadening scope. See `docs/orby-motion-checkpoint.md` for the
 repair, verification and limits. No provider requests or learning writes in QA.
+
+## 12 October — overflow and complete character framing
+
+Fixed the compact sidebar profile rule collision, bounded the search/history
+surface and kept its input sticky. Search now closes directly and retains its
+unsent query per context until the workspace is reloaded; task/editorial guards
+remain. Orby's camera fits its complete articulated silhouette to the canvas
+aspect ratio. Shared extension framing is rebuilt in the package. Persistent,
+locally anchored selection indicators prevent the initial origin jump in main
+navigation and journal tabs. The time label now explains that it is partial
+active-editor coverage rather than full solving/thinking time.
+
+187 tests, typecheck, production build, new-source lint and unused audit pass.
+Established components have unchanged baseline lint counts. Desktop/tablet/phone
+checks and exact draft restoration pass; physical devices and installed extension
+remain unverified. No coaching requests or learning/source-sheet changes in QA.
+See `docs/overflow-framing-checkpoint.md` for behavior, timing rules and proof.

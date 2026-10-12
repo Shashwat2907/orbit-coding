@@ -1,6 +1,6 @@
 /* Overlays and scoped selection indicators preserve spatial context.
    Native transitions retarget during dismissal instead of restarting keyframes. */
-:root { --ease-drawer: cubic-bezier(.32,.72,0,1); }
+:root { --ease-drawer: cubic-bezier(.32,.72,0,1); --ease-in-out:cubic-bezier(.77,0,.175,1); }
 .dialog[open], .dialog.is-leaving[open] {
   animation: none !important;
   opacity: 1;

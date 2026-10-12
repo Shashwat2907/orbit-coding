@@ -1,6 +1,7 @@
 import {Scene,PerspectiveCamera,WebGLRenderer,AmbientLight,DirectionalLight,SRGBColorSpace} from 'three';
 import {createOrby} from './orby-model.mjs';
 import {orbyLoop} from './orby-loop.mjs';
+import {orbyCameraDistance} from './orby-camera.mjs';
 /**
  * @param {HTMLElement} host
  * @param {{onReady?:()=>void,onError?:(error:unknown)=>void,gaze?:{current:{x:number,y:number}},trackPointer?:boolean,decayLevel?:boolean,reduced?:boolean,toneMapping?:import('three').ToneMapping}} [options]
@@ -23,7 +24,7 @@ export function mountOrby(host,{onReady=()=>{},onError=()=>{},gaze,trackPointer=
  },{onError:fail});
  function fail(error){if(disposed)return;host.dataset.renderer='error';loop.setActive(false);onError(error);}
  function refresh(){loop.setContinuous(!(reduced??media.matches));loop.setActive(prepared&&width>0&&height>0&&!document.hidden);loop.invalidate();}
- function resize(){const nextWidth=host.clientWidth,nextHeight=host.clientHeight;if(nextWidth!==width||nextHeight!==height){width=nextWidth;height=nextHeight;if(width&&height){renderer.setSize(width,height,false);camera.aspect=width/height;camera.updateProjectionMatrix();}}refresh();}
+ function resize(){const nextWidth=host.clientWidth,nextHeight=host.clientHeight;if(nextWidth!==width||nextHeight!==height){width=nextWidth;height=nextHeight;if(width&&height){renderer.setSize(width,height,false);camera.aspect=width/height;camera.position.z=orbyCameraDistance(width,height,camera.fov);camera.updateProjectionMatrix();camera.updateMatrixWorld();}}refresh();}
  const observer=new ResizeObserver(resize);observer.observe(host);
  // Compile with final lighting before the first animation frame. The fallback
  // stays visible while Three prepares shaders, using parallel compilation.

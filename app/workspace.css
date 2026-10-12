@@ -194,3 +194,37 @@ button{transition:background-color 120ms,color 120ms,border-color 120ms;filter:n
 .orbit-option-search input{border:0}
 @media(max-width:640px){.orbit-option-search input{font-size:16px}}
 @media(hover:none){.solve-ledger>.material-highlight{display:none}}
+
+/* Keep compact identity content inside its rail; base profile styles must not
+   re-enable the full name block after the responsive navigation rules. */
+.sidebar-profile{min-width:0;max-width:100%}
+.sidebar .sidebar-profile .avatar{font-size:12px}
+@media(min-width:641px) and (max-width:900px){
+ .sidebar .sidebar-profile>span:nth-child(2),.sidebar .sidebar-profile>svg{display:none}
+ .sidebar .sidebar-profile{padding:12px;gap:0;justify-content:center}
+}
+.main-column,main,.command-workspace,.command-coaching,.command-routing{min-width:0}
+.command-routing{flex-wrap:wrap;row-gap:4px}
+.unified-command .command-input{position:sticky;top:0;z-index:1;background:linear-gradient(var(--control),transparent),var(--surface)}
+.unified-command .command-input textarea{min-width:0;overflow-wrap:anywhere;scrollbar-width:none}
+.unified-command .command-input textarea::-webkit-scrollbar{display:none}
+.dialog.dialog-command.wide{display:none}
+.dialog.dialog-command.wide[open]{display:flex;flex-direction:column;max-height:calc(90dvh - 24px)}
+.dialog-command>.dialog-head{flex-shrink:0}
+.dialog-command>.dialog-body{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+.command-footer{flex-wrap:wrap;row-gap:6px}
+.sidebar nav,.journal-tabs{position:relative;isolation:isolate}
+.journal-tabs{overflow-x:auto;max-width:100%;overscroll-behavior-x:contain}
+.journal-tabs>button{flex-shrink:0;white-space:nowrap}
+.sidebar nav>.nav-item,.journal-tabs>button{position:relative;z-index:1}
+.sidebar nav>.anchored-selection,.journal-tabs>.anchored-selection{inset:auto;left:0;top:0;z-index:0;pointer-events:none;transform-origin:top left}
+.orby-emergence{width:100px;top:-10px;right:54px}
+.orby-emergence .orby-character{width:100px;height:108px}
+.unified-command.with-orby .command-input{padding-right:166px}
+@media(max-width:640px){
+ .dialog.dialog-command.wide[open]{max-height:100dvh}
+ .unified-command .command-input{gap:8px}
+ .unified-command.with-orby .command-input{padding-right:96px}
+ .orby-emergence{width:80px;height:92px;right:6px;top:0}
+ .orby-emergence .orby-character{width:80px;height:92px}
+}

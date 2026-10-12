@@ -1,5 +1,5 @@
 'use client';
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {ArrowUpRight,ArrowUp,Check,Mic,AudioLines,Search,X} from 'lucide-react';
 import type {Task,Workspace} from '@/lib/domain/types';
 import {voiceCall} from '@/shared/voice-call.mjs';
@@ -13,9 +13,9 @@ import Dialog from './Dialog';
 import Orby from './Orby';
 import LearningResponse from './LearningResponse';
 
-type Props={instant?:boolean;s:Workspace;context?:Task;problemContext?:CoachContext;savedConversationId?:string;initialMode:CommandMode;initialText?:string;close:()=>void;open:(kind:string,id:string)=>void;mutate:(path:string,payload:Record<string,unknown>,method?:string)=>Promise<Workspace|null>;chats:()=>void;configure:(draft:string)=>void;propose:()=>void};
-export default function CommandWorkspace({instant=false,s,context,problemContext,savedConversationId,initialMode,initialText='',close,open,mutate,configure,propose,chats}:Props){
- const [query,setQuery]=useState(initialText),[force,setForce]=useState<CommandMode|null>(initialMode==='find'?null:initialMode),[cursor,setCursor]=useState(0),[remote,setRemote]=useState<ReturnType<typeof searchWorkspace>|null>(null),[searchState,setSearchState]=useState<'pending'|'ready'|'failed'>('pending'),[sending,setSending]=useState(false),[error,setError]=useState(''),[recording,setRecording]=useState(false),[confirmSolution,setConfirmSolution]=useState(false),[includeContext,setIncludeContext]=useState(true),[discard,setDiscard]=useState(false),[incoming,setIncoming]=useState(''),[showHistory,setShowHistory]=useState(false);
+type Props={instant?:boolean;s:Workspace;context?:Task;problemContext?:CoachContext;savedConversationId?:string;initialMode:CommandMode;initialText?:string;onDraftChange:(text:string)=>void;close:()=>void;open:(kind:string,id:string)=>void;mutate:(path:string,payload:Record<string,unknown>,method?:string)=>Promise<Workspace|null>;chats:()=>void;configure:(draft:string)=>void;propose:()=>void};
+export default function CommandWorkspace({instant=false,s,context,problemContext,savedConversationId,initialMode,initialText='',onDraftChange,close,open,mutate,configure,propose,chats}:Props){
+ const [query,setQuery]=useState(initialText),[force,setForce]=useState<CommandMode|null>(initialMode==='find'?null:initialMode),[cursor,setCursor]=useState(0),[remote,setRemote]=useState<ReturnType<typeof searchWorkspace>|null>(null),[searchState,setSearchState]=useState<'pending'|'ready'|'failed'>('pending'),[sending,setSending]=useState(false),[error,setError]=useState(''),[recording,setRecording]=useState(false),[confirmSolution,setConfirmSolution]=useState(false),[includeContext,setIncludeContext]=useState(true),[incoming,setIncoming]=useState(''),[showHistory,setShowHistory]=useState(false);
  const [voiceMode,setVoiceMode]=useState(false),[voicePhase,setVoicePhase]=useState('idle'),[interim,setInterim]=useState(''),[voiceLevel,setVoiceLevel]=useState(0),[voiceTranscript,setVoiceTranscript]=useState('');const voice=useRef<ReturnType<typeof voiceCall>|null>(null),respond=useRef<(question:string)=>Promise<string|undefined>>(async()=>undefined);
  const dictation=useRef<ReturnType<typeof voiceSession>|null>(null),[dictationPhase,setDictationPhase]=useState('idle'),[dictationPreview,setDictationPreview]=useState('');
  const input=useRef<HTMLTextAreaElement>(null),resultList=useRef<HTMLDivElement>(null),previousInitial=useRef(initialText),openedAt=useRef(new Date().toISOString());
@@ -26,8 +26,10 @@ export default function CommandWorkspace({instant=false,s,context,problemContext
  const conversationId=threadKey({taskId:includeContext?context?.id:undefined,context:includeContext?problemContext:undefined,conversationId:includeContext?savedConversationId:undefined}),messages=threadMessages(s.messages,conversationId,undefined,true).slice(-12),last=messages.at(-1),job=s.jobs.find(j=>j.kind==='coaching'&&j.payload.userMessageId===last?.id);
  const characterState=voicePhase==='speaking'?'speaking':voicePhase==='thinking'||voicePhase==='transcribing'||dictationPhase==='transcribing'?'thinking':recording||dictationPhase==='listening'?'listening':sending?'thinking':error||connection?.status==='error'?'uncertain':last?.pending&&!text?'resting':!text&&last?.role==='assistant'?'helping':'attentive';
  useEffect(()=>{input.current?.focus();},[]);
+ const latestDraft=useRef(query);useLayoutEffect(()=>{latestDraft.current=query;},[query]);
+ useEffect(()=>()=>onDraftChange(latestDraft.current),[onDraftChange]);
  useEffect(()=>()=>{voice.current?.dispose();dictation.current?.dispose();window.speechSynthesis?.cancel();},[]);
- useEffect(()=>{if(initialText===previousInitial.current)return;const old=previousInitial.current;previousInitial.current=initialText;if(!initialText)return;if(query&&query!==old)setIncoming(initialText);else{setQuery(initialText);setForce('ask');}},[initialText,query]);
+ useEffect(()=>{if(initialText===previousInitial.current)return;const old=previousInitial.current;previousInitial.current=initialText;if(!initialText||initialText===query)return;if(query&&query!==old)setIncoming(initialText);else{setQuery(initialText);setForce('ask');}},[initialText,query]);
  useEffect(()=>{resultList.current?.querySelector('[aria-current="true"]')?.scrollIntoView({block:'nearest',behavior:'instant'});},[cursor]);
  useEffect(()=>{
   setCursor(0);setRemote(null);setSearchState('pending');if(!text){setSearchState('ready');return;}
@@ -60,11 +62,10 @@ export default function CommandWorkspace({instant=false,s,context,problemContext
  }
  function endCall(){voice.current?.end();setVoiceMode(false);setRecording(false);setVoicePhase('idle');}
 
- return <Dialog instant={instant} title="Search or ask Orby" onClose={close} beforeClose={()=>{if(mode!=='find'&&text){setDiscard(true);return false;}return true;}} wide variant="command">
+ return <Dialog instant={instant} title="Search or ask Orby" onClose={close} wide variant="command">
   <div className={'command-workspace unified-command '+(mode!=='find'?'with-orby':'')}>
-   {discard&&<div className="unsaved-note-guard" role="alert"><p>Your question has not been sent.</p><button className="button secondary" onClick={()=>setDiscard(false)}>Keep writing</button><button className="button secondary" onClick={close}>Discard & close</button></div>}
    {!voiceMode&&<div className="command-input">
-    <Search size={21}/><textarea ref={input} rows={query.includes('\n')?3:1} aria-label="Search or ask Orby" value={query} onChange={e=>change(e.target.value)} placeholder="Search anything, or ask a question…" onKeyDown={e=>{if(mode==='find'&&e.key==='ArrowDown'){e.preventDefault();setCursor(n=>Math.min(13,Math.max(0,results.length-1),n+1));}if(mode==='find'&&e.key==='ArrowUp'){e.preventDefault();setCursor(n=>Math.max(0,n-1));}if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();void send();}}}/>
+    <Search size={21}/><textarea ref={input} wrap="off" rows={query.includes('\n')?3:1} aria-label="Search or ask Orby" value={query} onChange={e=>change(e.target.value)} placeholder="Search anything, or ask a question…" onKeyDown={e=>{if(mode==='find'&&e.key==='ArrowDown'){e.preventDefault();setCursor(n=>Math.min(13,Math.max(0,results.length-1),n+1));}if(mode==='find'&&e.key==='ArrowUp'){e.preventDefault();setCursor(n=>Math.max(0,n-1));}if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();void send();}}}/>
     <button className="icon-button" aria-label={dictationPhase==='listening'?'Finish dictation':'Dictate message'} title="Dictate a message" aria-pressed={dictationPhase==='listening'} disabled={dictationPhase==='transcribing'} onClick={dictateMessage}>{dictationPhase==='listening'?<span className="voice-input-wave" style={{'--voice-level':voiceLevel} as React.CSSProperties}>{Array.from({length:5},(_,i)=><i key={i}/>)}</span>:<Mic size={18}/>}</button><button className={'icon-button '+(recording?'recording':'')} aria-label="Start a voice call" title="Talk with Orby" disabled={dictationPhase==='transcribing'} onClick={()=>dictate()}><AudioLines size={18}/></button>
     {mode!=='find'&&!voiceMode&&<div className="orby-emergence"><Orby state={characterState}/></div>}
    </div>}
