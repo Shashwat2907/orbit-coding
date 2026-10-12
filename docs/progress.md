@@ -284,3 +284,27 @@ gap, so Arc/GPU smoothness remains unverified and deserves a dedicated next
 performance checkpoint. No source-sheet writes, approvals, practice completions,
 new coaching requests, deployment or database cutover occurred.
 See `docs/code-cleanup-checkpoint.md` for decisions, proof and limitations.
+
+
+## 12 October — measured Dashboard stutter repair
+
+Located a 140–152 ms revision-queue calculation caused by repeated canonical URL
+parsing inside nested scans. Indexed links/records once; representative output is
+identical at 0.7–1.3 ms. Memoized the queue and unchanged Dashboard, with stable
+actions updated after commit. Live Dashboard update samples fell from 182–223 ms
+to roughly 2–4 ms.
+
+Dialog entry now allows its initial surface to paint before the existing transition
+and cancels preparation on unmount. Removed eager 3D preloading from ordinary
+search; Orby still loads on demand and greets. Local, opt-in render/frame attribution
+adds no telemetry or saved records.
+
+182 tests, typecheck, production build, focused lint and unused audit pass. Desktop/
+tablet/phone samples show no long animation frames and peak frame spacing of 9 ms
+for the inspected task/search/journal entrances. Keyboard search and draft guards
+were verified. Exact Arc/GPU and authenticated release-browser timing remain
+unverified; user Arc feedback is pending. The normal preview is restored after an
+inconclusive production-mode experiment. New owner progress was observed and
+opened correctly; no QA progress, source-sheet edits, coaching requests, deployment
+or database cutover occurred. A captured “APPROACH” title issue is recorded for a
+separate identity check. See `docs/performance-checkpoint.md`.

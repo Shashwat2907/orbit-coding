@@ -1,7 +1,7 @@
 'use client';
 import {formatCalendarDay} from '@/lib/domain/date-format';
 import {ArrowUpRight, ChevronLeft, ChevronRight, Clock3, GitBranch, Pause, Play, Settings2} from 'lucide-react';
-import {useEffect, useMemo, useState, type ReactNode} from 'react';
+import {memo, useEffect, useMemo, useState, type ReactNode} from 'react';
 import {LayoutGroup,motion,useReducedMotion} from 'motion/react';
 import type {Task, Workspace, Proposal} from '@/lib/domain/types';
 import {addDays, weekday, maintenance, complete, remaining, ready, today} from '@/lib/domain/planning';
@@ -16,12 +16,12 @@ const date = (d:string, options:Intl.DateTimeFormatOptions) => formatCalendarDay
 const duration = (m:number) => m >= 60 ? `${Math.floor(m/60)}h${m%60?' '+Math.round(m%60)+'m':''}` : `${Math.round(m)}m`;
 type Props = {reviewProposal:(p:Proposal)=>void;s:Workspace;day:string;setDay:(day:string)=>void;browseTasks:()=>void;filter:string;setFilter:(filter:string)=>void;busy:boolean;adjust:()=>void;navigate:(view:string)=>void;open:(kind:string,id:string)=>void;createPlan:()=>void;recoverPlan:()=>void;mutate:(path:string,payload:Record<string,unknown>)=>unknown;renderTask:(task:Task)=>ReactNode;};
 
-export default function TodayWorkspace(p:Props) {
+export default memo(function TodayWorkspace(p:Props) {
   const {s,day,setDay,busy} = p,reduced=useReducedMotion();
   const active = s.sessions.find(x=>!x.endedAt);
   const choice=dashboardNextTask(s,day,p.filter),next=choice?.task,needsCheck=choice?.kind==='learning_check';
   const agenda = useMemo(()=>dailyAgenda(s,day),[s,day]);
-  const queue=learningQueue(s,day);
+  const queue=useMemo(()=>learningQueue(s,day),[s,day]);
   const week = addDays(day,-((weekday(day)+6)%7));
   const isToday = day===today();
   const [observation,setObservation]=useState<{data?:DashboardActivity;error?:string}>({});
@@ -64,4 +64,4 @@ export default function TodayWorkspace(p:Props) {
     </aside></div>
     {s.proposals.filter(x=>x.status==='pending').slice(-1).map(proposal=><button className="recovery-notice" key={proposal.id} onClick={()=>p.reviewProposal(proposal)}><span><strong>{proposal.title}</strong><small>{proposal.moves.length} proposed moves · awaiting your decision</small></span><span>Review changes<ArrowUpRight size={16}/></span></button>)}
   </div>;
-}
+});

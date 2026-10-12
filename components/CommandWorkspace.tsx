@@ -25,7 +25,7 @@ export default function CommandWorkspace({instant=false,s,context,problemContext
  const connection=s.connections.find(c=>c.id==='gemini'),configured=Boolean(s.settings.aiConsent&&connection?.lastSync&&connection.status!=='error');
  const conversationId=threadKey({taskId:includeContext?context?.id:undefined,context:includeContext?problemContext:undefined,conversationId:includeContext?savedConversationId:undefined}),messages=threadMessages(s.messages,conversationId,undefined,true).slice(-12),last=messages.at(-1),job=s.jobs.find(j=>j.kind==='coaching'&&j.payload.userMessageId===last?.id);
  const characterState=voicePhase==='speaking'?'speaking':voicePhase==='thinking'||voicePhase==='transcribing'||dictationPhase==='transcribing'?'thinking':recording||dictationPhase==='listening'?'listening':sending?'thinking':error||connection?.status==='error'?'uncertain':last?.pending&&!text?'resting':!text&&last?.role==='assistant'?'helping':'attentive';
- useEffect(()=>{input.current?.focus();void import('./OrbyScene');},[]);
+ useEffect(()=>{input.current?.focus();},[]);
  useEffect(()=>()=>{voice.current?.dispose();dictation.current?.dispose();window.speechSynthesis?.cancel();},[]);
  useEffect(()=>{if(initialText===previousInitial.current)return;const old=previousInitial.current;previousInitial.current=initialText;if(!initialText)return;if(query&&query!==old)setIncoming(initialText);else{setQuery(initialText);setForce('ask');}},[initialText,query]);
  useEffect(()=>{resultList.current?.querySelector('[aria-current="true"]')?.scrollIntoView({block:'nearest',behavior:'instant'});},[cursor]);
