@@ -261,3 +261,26 @@ skills changes. 60 focused tests, typecheck and build pass; changed backend file
 lint clean, whole-project lint remains a baseline limitation. Local-preview frame
 spacing samples show no gaps over 34ms; actual Arc/device GPU performance is not
 verified. See `docs/links-and-motion-checkpoint.md` for proof and boundaries.
+
+
+## 12 October — unused-code cleanup and active refresh performance
+
+Removed 63 unreachable source files, three starter SVGs, 13 unused direct
+dependencies and 186 dead CSS rules. Retained planned Supabase/connector support,
+all routes, owner records, custom controls, KaTeX and the current animations.
+Added reproducible conservative import/CSS audits; no skill files were changed.
+
+Unchanged workspace polls now use an owned revision tag to avoid full snapshot
+loads/parsing/renders. Refresh bursts coalesce with a trailing read for captures;
+timeouts and stale-response guards remain. Cached date formatters and direct
+profile-highlight transforms reduce synchronous/style work; root scrollbar space
+prevents overlay layout movement.
+
+173 tests, typecheck, build, focused lint and extension packaging pass. The import
+audit and authored unused-variable lint have no findings; whole-project lint still
+has 136 baseline errors and 12 warnings. Desktop/tablet/phone checks preserve the
+restored UI. Motion samples are mixed, including one 175 ms phone task-browser
+gap, so Arc/GPU smoothness remains unverified and deserves a dedicated next
+performance checkpoint. No source-sheet writes, approvals, practice completions,
+new coaching requests, deployment or database cutover occurred.
+See `docs/code-cleanup-checkpoint.md` for decisions, proof and limitations.

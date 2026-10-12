@@ -1,3 +1,4 @@
+import {formatDate} from './date-format.ts';
 import type {Attempt} from './types.ts';
 
 /** A platform problem identity is independent of submission/editor URLs. */
@@ -42,7 +43,7 @@ export function problemFindings(attempts:Attempt[]):ProblemFinding[]{
 }
 
 export function taskForSubmission(tasks:import('./types.ts').Task[],sessions:import('./types.ts').Session[],url:string,timestamp:string){
- const day=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(timestamp));
+ const day=formatDate(new Date(timestamp),'en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'});
  const candidates=tasks.filter(t=>t.track==='dsa'&&problemIdentity(t.resource)===problemIdentity(url)&&t.date<=day&&!['solved','done','independent','assisted'].includes(t.status));
  const active=sessions.find(s=>!s.endedAt&&Date.parse(s.startedAt)<=Date.parse(timestamp));
  return candidates.find(t=>t.id===active?.taskId)||candidates.sort((a,b)=>b.date.localeCompare(a.date)||a.id.localeCompare(b.id))[0];

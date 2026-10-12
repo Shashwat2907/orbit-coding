@@ -1,7 +1,8 @@
+import {formatDate} from './date-format.ts';
 import type {Workspace,Task,Proposal,Move,StudyBlock} from './types';
 import {collegeCapacity,commitments,minute} from './academic.ts';
 export const zone='Asia/Kolkata';
-export function today(now=new Date()){return new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(now);}
+export function today(now=new Date()){return formatDate(now,'en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'});}
 export function addDays(day:string,count:number){const d=new Date(day+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+count);return d.toISOString().slice(0,10);}
 export function weekday(day:string){return new Date(day+'T12:00:00Z').getUTCDay();}
 export const examWindows=[['2026-10-05','2026-10-16'],['2026-11-09','2026-11-28'],['2026-11-26','2026-12-18']];

@@ -12,9 +12,21 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Rebuilt extension/preview bundles are not authored source.
+    "extension/assets/**",
+    "extension/guide-assets/**",
+    "public/extension-preview/**",
+    "public/guide-preview/**",
   ]),
   {
-    files: ["components/ui/**/*.{ts,tsx}", "hooks/use-mobile.ts"],
+    rules: {
+      // Destructuring a key out of a rest object deliberately omits it. Keep
+      // unused-variable checks on; don't report these redaction/filter keys.
+      "@typescript-eslint/no-unused-vars": ["warn", { ignoreRestSiblings: true }],
+    },
+  },
+  {
+    files: ["components/ui/button.tsx"],
     rules: {
       // These files are vendored verbatim from shadcn@4.17.0. Keep the
       // registry source intact while applying the stricter rules to Site code.

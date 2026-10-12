@@ -11,6 +11,7 @@ function chunks<T>(items:T[],limit=100){const result:T[][]=[];for(let i=0;i<item
 export class D1WorkspaceRepository implements WorkspaceRepository {
  private db:D1Database;
  constructor(db:D1Database){this.db=db;}
+ async readRevision(owner:string){const row=await this.db.prepare('SELECT revision FROM workspaces WHERE owner=?').bind(owner).first<{revision:number}>();return row?.revision??null;}
  private upsert(owner:string,token:string,kind:Collection,rows:RecordRow[],at:string){return this.db.prepare(`INSERT INTO ${collections[kind]} (owner,id,version,position,data,updated_at) SELECT ?, json_extract(value,'$.id'),1,json_extract(value,'$.position'),json_extract(value,'$.data'),? FROM json_each(?) WHERE EXISTS(SELECT 1 FROM workspaces WHERE owner=? AND write_token=?) ON CONFLICT(owner,id) DO UPDATE SET data=excluded.data,position=excluded.position,version=${collections[kind]}.version+1,updated_at=excluded.updated_at`).bind(owner,at,JSON.stringify(rows),owner,token);}
  async initialize(owner:string,state:Workspace){const token=crypto.randomUUID(),at=new Date().toISOString(),{metadata,records}=splitWorkspace(state);const statements=[this.db.prepare('INSERT INTO workspaces (owner,revision,data,updated_at,storage_version,write_token) VALUES (?,?,?,?,2,?) ON CONFLICT(owner) DO NOTHING').bind(owner,state.revision,JSON.stringify(metadata),at,token)];for(const kind of keys)for(const rows of chunks(records[kind]))statements.push(this.upsert(owner,token,kind,rows,at));await this.db.batch(statements);}
  async load(owner:string):Promise<Workspace|null>{
