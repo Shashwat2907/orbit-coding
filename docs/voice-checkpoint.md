@@ -98,3 +98,35 @@ quality and subjective motion feel remain the acceptance check. Quota/provider
 failures can still use the clearly announced device voice. Neither previews nor
 unit tests establish those installed-device capabilities. No Supabase cutover,
 deployment, changed budget limits or new AI-provider requests occurred.
+
+## User acceptance and v0.8.10 refinement
+
+On 14 October the user confirmed voice turns work properly in Arc. This establishes
+that observed capture/turn/response journey on their device, not broad response
+correctness or all-device acceptance. They disliked the expanding oval mouth and
+reported a 2–3 second wait between written and spoken answers.
+
+v0.8.10 replaces the oval with independently articulated curved upper/lower lips,
+with smaller audio-linked opening, a subtle tooth highlight and head/hand gestures. Geometry is allocated
+once; the mouth width stays fixed. Existing rig interpolation, reduced motion and
+visibility behavior remain.
+
+Call setup now warms model discovery, which consumes no inference budget. Verified
+model access is cached for one hour in memory and owner-private R2 metadata,
+scoped to a key fingerprint; rotated keys/expired entries require verification.
+Concurrent warmup/generation discovery within one worker shares its in-flight check. Different cold workers can still race before a cache write settles. Cache failure
+falls back to fresh discovery. Saved-chat refreshing no longer blocks returning a
+received answer to the voice player. The reply still waits for whole-WAV generation:
+these changes remove avoidable work, not the underlying provider generation delay.
+
+253 tests, typecheck and build pass. New checks cover cold cache reuse, owner/key
+rotation, expiry, unsupported models, concurrent verification, cache failure,
+warmup cancellation and bounded separate lip geometry. Live warmup latency is not
+measured: direct local API inspection correctly returned 401 without a signed-in
+session. No cookies/identity headers were fabricated and no new speech generation
+was requested for QA. Updated motion/device feel still requires user review.
+
+Speaking refinement was inspected at desktop/tablet/phone sizes without horizontal
+overflow. One local 120-frame sample measured median 8.3 ms, p95 9.3 ms and zero
+intervals above 33 ms. These fixtures use synthetic amplitude with the microphone
+off; physical Arc feel and latency remain unmeasured for v0.8.10.

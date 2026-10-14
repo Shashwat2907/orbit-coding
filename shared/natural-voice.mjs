@@ -1,11 +1,11 @@
 import {browserSpeak} from './voice-call.mjs';
 // Audio stays in memory. This player is shared by the website and coding-page
 // guide; the extension worker fetches it directly from the paired backend.
-export function naturalVoice({request,onNotice,fallback=browserSpeak,makeContext=()=>new (globalThis.AudioContext||globalThis.webkitAudioContext)()}){
- let context=null,source=null;
- function prepareSpeech(){try{if(!context||context.state==='closed')context=makeContext();void context.resume().catch(()=>{});}catch{context=null;}}
+export function naturalVoice({request,warmup,onNotice,fallback=browserSpeak,makeContext=()=>new (globalThis.AudioContext||globalThis.webkitAudioContext)()}){
+ let context=null,source=null,warming=null,warmAbort=null;
+ function prepareSpeech(){try{if(!context||context.state==='closed')context=makeContext();void context.resume().catch(()=>{});}catch{context=null;}if(warmup&&!warming){warmAbort=new AbortController();const signal=warmAbort.signal,pending=Promise.resolve().then(()=>signal.aborted?undefined:warmup(signal));warming=pending;void pending.catch(()=>{}).finally(()=>{if(warming===pending)warming=null;});}}
  function cancelSpeech(){try{source?.stop();}catch{}source=null;globalThis.speechSynthesis?.cancel();}
- function disposeSpeech(){cancelSpeech();const old=context;context=null;void old?.close().catch(()=>{});}
+ function disposeSpeech(){warmAbort?.abort();warmAbort=null;warming=null;cancelSpeech();const old=context;context=null;void old?.close().catch(()=>{});}
  async function speak(text,signal,cues={}){
   if(signal?.aborted)return;
   cues.onPreparing?.();let result;

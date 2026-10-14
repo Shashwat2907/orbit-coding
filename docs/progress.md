@@ -428,3 +428,27 @@ isolated microphone/API-disabled fixtures at desktop, tablet and phone sizes. On
 local renderer sample had 8.3 ms median, 9 ms p95 and no intervals over 33 ms.
 Physical Arc microphone acceptance and subjective voice/motion quality remain to be
 checked after reloading v0.8.9. Details and limits: docs/voice-checkpoint.md.
+
+## 14 October — voice expression refinement and release audit (v0.8.10)
+
+User confirmed automatic voice turns work in Arc, then requested a more expressive
+mouth and less answer-to-audio delay. Replaced the expanding oval with separate
+smiling lips and modest audio-linked head/hand movement. Added inference-free
+catalog warmup and owner/key-scoped one-hour persistent model cache; removed the
+saved-chat read from the critical audio-return path. Complete WAV generation still
+introduces provider delay; chunked/live voice is not claimed.
+
+253 tests, typecheck/build and extension packaging pass. Read-only live hosting
+inspection finds production version 4 dated 9 October, one allowed account, hourly
+sync disabled and evening check-in enabled. Supabase is healthy in Mumbai on
+Postgres 17; its ten prepared evidence tables are empty. Current runtime remains
+D1/R2. Profile shows disconnected Sheets/iCloud, zero selected GitHub repos,
+partial platform/contest coverage and two invalid editorial jobs. This audit makes
+no learning, schedule, deployment or database migration changes. The local API
+correctly rejects an unsigned read with 401.
+
+Recorded active/prepared technologies, verification boundaries, remaining feature
+work, independent automation workflow and ordered release gates in
+`docs/shipping-audit-2026-10-14.md`. The requested Supabase/auth/migration/worker
+checkpoints should use Astra. Per-problem agent repairs and hosting-linked agent
+schedules are not the final autonomous product architecture.

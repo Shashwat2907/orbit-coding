@@ -1,0 +1,4 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createOrby} from '../shared/orby-model.mjs';
+test('speaking uses separate smiling lips, with modest bounded movement and a stable width',()=>{const rig=createOrby(),mouth=rig.root.getObjectByName('orby-speech-lips'),lower=rig.root.getObjectByName('speech-lower-lip');assert(mouth&&lower);assert(mouth.getObjectByName('speech-upper-lip'));assert(mouth.getObjectByName('speech-teeth'));for(let i=0;i<60;i++)rig.update('speaking',i/60,1/60,{level:0});const quiet=lower.position.y;for(let i=0;i<60;i++)rig.update('speaking',i/60,1/60,{level:1});assert(lower.position.y<quiet);assert(lower.position.y>=-.04);assert.equal(mouth.scale.x,1);assert.equal(mouth.scale.y,1);assert.equal(lower.geometry.type,'TubeGeometry');assert(mouth.visible);rig.update('listening',0,.1,{});assert(!mouth.visible);rig.dispose();});
