@@ -365,3 +365,21 @@ a fresh real capture → learning confirmation journey still require acceptance.
 No skill files, roadmap approvals, source-sheet writes, coaching requests, remote
 migration or deployment were changed for this checkpoint. Runtime remains D1/R2.
 See `docs/automatic-problem-tracking-checkpoint.md` for behavior and boundaries.
+
+## 14 October — replay follows the selected submission
+
+The user clarified that the failing “relay editor” is the journal Replay tab.
+It opened a newer single snapshot instead of the solve's linked editing period.
+Replay now defaults to the selected submission's recording, cuts at submission
+time, keeps older retained linked periods selectable, and distinguishes timing-only
+capture, single snapshots, missing checkpoints and unavailable recordings.
+Actual local playback for Maximize Sum of Squares of Digits advances through
+52 retained events with 37 readable source states; keyboard scrubbing works.
+
+212 tests, typecheck, production build and unused-code audit pass. One existing
+Replay hook-rule lint finding remains; former dependency warnings are removed.
+Desktop/tablet/phone checks show no replay horizontal overflow. No owner practice,
+coaching, source-sheet or deployment writes occurred for QA. The extension package
+remains v0.8.8; this website fix does not require a reload. Editorial placeholder
+code/grounding and voice auto-turn/speaking motion remain unfinished next checkpoints.
+See `docs/replay-checkpoint.md` for evidence, skill decisions and limitations.

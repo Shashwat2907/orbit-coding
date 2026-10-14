@@ -26,7 +26,7 @@ async function fixture() {
   const context = vm.createContext({z, crypto, TextEncoder, Date, Intl, activeMilliseconds, mergeIntervals, problemIdentity, solveTiming,
     environment: () => ({DB: db, BUCKET: bucket}), HttpError: class extends Error {constructor(status, text) {super(text); this.status = status;}}});
   vm.runInContext(script, context);
-  return {sqlite, objects, schema: vm.runInContext('editorEvent', context), record: vm.runInContext('recordEditorEvents', context), settle: vm.runInContext('settleAttemptTiming', context)};
+  return {sqlite, objects, schema: vm.runInContext('editorEvent', context), record: vm.runInContext('recordEditorEvents', context), settle: vm.runInContext('settleAttemptTiming', context), replay: vm.runInContext('editorReplay', context)};
 }
 const origin = Date.now() - 120000;
 function event(sequence, activeMs, engagedMs) {
@@ -61,4 +61,20 @@ test('new activity validation rejects inflated or contradictory durations but ac
     assert.equal(f.schema.safeParse(event(2, 0, 5001)).success, false);
     assert.equal(f.schema.safeParse(event(3, 0, -1)).success, false);
   } finally {f.sqlite.close();}
+});
+
+test('replay opens the linked solve and excludes later editor work instead of substituting a newer recording',async()=>{
+ const f=await fixture();try{
+  const start={...event(0,0),kind:'checkpoint',payload:{code:'int result = 0;'}},edited={...event(1,3000),kind:'edit',payload:{prefix:13,remove:1,insert:'1',baseSequence:0}},after={...event(2,0),kind:'checkpoint',payload:{code:'// work after submission'}},newer={...event(0,0),episodeId:crypto.randomUUID(),occurredAt:new Date(origin+20000).toISOString(),kind:'checkpoint',payload:{code:'// later single snapshot'}};
+  await f.record('first',[start,edited,after,newer]);
+  const latest=await f.replay('first',start.problemUrl);assert.equal(latest.episodeId,newer.episodeId);
+  const linked=await f.replay('first',start.problemUrl,start.episodeId,undefined,edited.occurredAt);assert.equal(linked.episodeId,start.episodeId);assert.deepEqual(Array.from(linked.events,e=>e.sequence),[0,1]);assert.equal(linked.periods.find(p=>p.id===start.episodeId).sourceEvents,3);
+  assert.equal((await f.replay('second',start.problemUrl,start.episodeId)).events.length,0);assert.equal((await f.replay('first','https://leetcode.com/problems/three-sum/',start.episodeId)).events.length,0);
+ }finally{f.sqlite.close();}
+});
+
+test('an explicitly selected retained recording remains available outside the recent-period list',async()=>{
+ const f=await fixture();try{const selected={...event(0,0),kind:'checkpoint',payload:{code:'selected source'}};await f.record('first',[selected]);for(let i=1;i<=31;i++){const newer={...event(0,0),episodeId:crypto.randomUUID(),occurredAt:new Date(origin+i*1000).toISOString(),kind:'checkpoint',payload:{code:'later '+i}};await f.record('first',[newer]);}
+ const linked=await f.replay('first',selected.problemUrl,selected.episodeId);assert(linked.periods.some(p=>p.id===selected.episodeId));assert.equal(linked.events[0].payload.code,'selected source');
+ }finally{f.sqlite.close();}
 });
