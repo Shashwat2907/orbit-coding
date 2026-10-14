@@ -1,15 +1,15 @@
 import {voiceSession} from './voice-session.mjs';
 // Turn based call, not a realtime audio transport. Recognition is stopped while
 // Orby speaks, so its own voice cannot become the learner's next question.
-export function voiceCall({respond,transcribe,onState,onTranscript,onError,makeSession=voiceSession,speak=browserSpeak,prepareSpeech,disposeSpeech,cancelSpeech=()=>globalThis.speechSynthesis?.cancel()}){
+export function voiceCall({respond,transcribe,onState,onTranscript,onError,onNotice,makeSession=voiceSession,speak=browserSpeak,prepareSpeech,disposeSpeech,cancelSpeech=()=>globalThis.speechSynthesis?.cancel()}){
  let active=false,generation=0,session=null,text='',phase='idle',recorded=false,speechAbort=null;
  const state=(next,level=0)=>{phase=next;onState?.(next,level);};
  function halt(){generation++;session?.dispose();session=null;speechAbort?.abort();speechAbort=null;cancelSpeech();}
  function pause(message){halt();state('paused');onError?.(message);}
  async function listen(){
   if(!active)return;session?.dispose();const token=generation;text='';onTranscript?.('','');
-  session=makeSession({onState:(next,level)=>{if(!active||token!==generation)return;if(next==='listening'||next==='transcribing')state(next,level);},onTranscript:(final,interim)=>{if(!active||token!==generation)return;if(final)text+=(text?' ':'')+final;onTranscript?.(text,interim);},onError:message=>{if(active&&token===generation)pause(message);},onTurnEnd:()=>{if(active&&token===generation)void answer();},transcribe});
-  state('listening');await session.start(recorded);
+  session=makeSession({onNotice:message=>{if(active&&token===generation)onNotice?.(message);},onState:(next,level)=>{if(!active||token!==generation)return;if(next==='calibrating'||next==='listening'||next==='transcribing')state(next,level);},onTranscript:(final,interim)=>{if(!active||token!==generation)return;if(final)text+=(text?' ':'')+final;onTranscript?.(text,interim);},onError:message=>{if(active&&token===generation)pause(message);},onTurnEnd:()=>{if(active&&token===generation)void answer();},transcribe});
+  state(recorded?'calibrating':'listening');await session.start(recorded);
  }
  async function answer(){
   if(!active||!['listening','transcribing'].includes(phase))return;
@@ -20,8 +20,8 @@ export function voiceCall({respond,transcribe,onState,onTranscript,onError,makeS
   catch(e){if(active&&token===generation)pause(e.message||'The call stopped. Your saved conversation is available in text.');}
  }
  async function play(response,token=generation){
-  if(!active||token!==generation)return;onTranscript?.(response,'');state('speaking');speechAbort=new AbortController();
-  try{await speak(response,speechAbort.signal,{onPreparing:()=>{if(active&&token===generation)state('thinking');},onStart:()=>{if(active&&token===generation)state('speaking',.4);},onBoundary:()=>{if(active&&token===generation)state('speaking',.9);},onLevel:level=>{if(active&&token===generation)state('speaking',level);}});if(token===generation)speechAbort=null;if(active&&token===generation)await listen();}
+  if(!active||token!==generation)return;onTranscript?.(response,'');state('thinking');speechAbort=new AbortController();
+  try{await speak(response,speechAbort.signal,{onPreparing:()=>{if(active&&token===generation)state('thinking');},onStart:()=>{if(active&&token===generation)state('speaking',0);},onLevel:level=>{if(active&&token===generation)state('speaking',level);}});if(token===generation)speechAbort=null;if(active&&token===generation)await listen();}
   catch(e){if(active&&token===generation)pause(e.message||'Voice playback stopped.');}
  }
  return {
@@ -33,15 +33,15 @@ export function voiceCall({respond,transcribe,onState,onTranscript,onError,makeS
   dispose(){active=false;halt();disposeSpeech?.();},
  };
 }
-export function browserSpeak(text,signal,{onStart,onBoundary}={}){
+export function browserSpeak(text,signal,{onStart,onBoundary,onLevel}={}){
  return new Promise((resolve,reject)=>{
   if(!globalThis.speechSynthesis||!globalThis.SpeechSynthesisUtterance){reject(new Error('Spoken replies are unavailable in this browser. Your answer is saved in text.'));return;}
   if(signal?.aborted){resolve();return;}
-  const speech=new SpeechSynthesisUtterance(text);speech.lang='en-IN';speech.rate=1;let done=false,timer;
-  function finish(error){if(done)return;done=true;clearTimeout(timer);signal?.removeEventListener('abort',abort);speech.onend=null;speech.onerror=null;speech.onstart=null;speech.onboundary=null;error?reject(error):resolve();}
+  const speech=new SpeechSynthesisUtterance(text);speech.lang='en-IN';speech.rate=1;let done=false,timer,pulse;
+  function finish(error){if(done)return;done=true;clearTimeout(timer);clearTimeout(pulse);onLevel?.(0);signal?.removeEventListener('abort',abort);speech.onend=null;speech.onerror=null;speech.onstart=null;speech.onboundary=null;if(error)reject(error);else resolve();}
   function abort(){globalThis.speechSynthesis.cancel();finish();}
   speech.onend=()=>finish();speech.onerror=e=>finish(new Error('Voice playback stopped ('+e.error+'). Your answer is saved in text.'));
-  speech.onstart=()=>onStart?.();speech.onboundary=()=>onBoundary?.();
+  speech.onstart=()=>{onStart?.();onLevel?.(0);};speech.onboundary=()=>{onBoundary?.();onLevel?.(.65);clearTimeout(pulse);pulse=setTimeout(()=>onLevel?.(0),130);};
   const voices=globalThis.speechSynthesis.getVoices?.()||[];speech.voice=preferredVoice(voices);if(speech.voice)speech.lang=speech.voice.lang;
   globalThis.speechSynthesis.resume?.();
   signal?.addEventListener('abort',abort,{once:true});

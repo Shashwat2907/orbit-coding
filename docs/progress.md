@@ -406,3 +406,25 @@ journal header and removed the inert preview Save action. Existing lint findings
 remain. No skill files, practice completions, Sheets dates, remote migrations or
 deployment were changed. Voice auto-turn/speaking motion is the next checkpoint.
 See `docs/editorial-checkpoint.md` for scope, proof and provider limitations.
+
+## 14 October — automatic voice turns and audio-driven feedback (v0.8.9)
+
+Added an adaptive local recorded-turn endpoint with a 240 ms microphone baseline,
+180 ms sustained-speech requirement and about 1.2 seconds of silence before send.
+Native captions no longer end an actively spoken recorded turn. Audio sampling is
+independent of painting. Missing audio meters expose manual finish; transient
+recordings retain the existing 20-second cap.
+
+Command, Chats and extension audio envelopes now update waveform/renderer directly,
+without rerendering the entire chat for every sample. Orby's mouth follows actual
+reply amplitude; device voice has bounded word-event cues. Removed arbitrary mouth
+oscillation and looping speech ring. Call labels, optional finish and footer copy
+now match automatic turn sending. Restored palette and unrelated features remain.
+
+246 tests, typecheck and production build pass. New source lint and the unused audit
+pass; legacy lint findings are compared rather than suppressed. Extension packaging
+validates 18 scripts. Actual website components and guide layouts were checked in
+isolated microphone/API-disabled fixtures at desktop, tablet and phone sizes. One
+local renderer sample had 8.3 ms median, 9 ms p95 and no intervals over 33 ms.
+Physical Arc microphone acceptance and subjective voice/motion quality remain to be
+checked after reloading v0.8.9. Details and limits: docs/voice-checkpoint.md.

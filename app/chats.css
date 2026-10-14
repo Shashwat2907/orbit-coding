@@ -189,3 +189,8 @@
  .room-history[aria-hidden=false],.room-thread[aria-hidden=false]{opacity:1}
  .room-thinking-dots{opacity:1;animation:none}
 }
+
+.room-call .voice-wave{opacity:.35;transition:opacity 150ms var(--ease-out)}
+.room-call:is([data-phase=listening],[data-phase=speaking]) .voice-wave{opacity:1}
+.room-call>p{max-height:160px;overflow:auto;flex-shrink:0}
+@media(max-height:700px){.room-call{justify-content:flex-start}.room-call-character,.room-call-character .orby-character{width:140px;height:150px}}

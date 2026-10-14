@@ -8,7 +8,7 @@ function fixture({respond=async q=>'Answer '+q,speak=async()=>{}}={}){
  return {call,sessions,states,errors,transcripts,get cancels(){return cancels;}};
 }
 test('a final turn automatically sends once, speaks, then resumes listening without echo',async()=>{
- let finishSpeech,requests=0;const f=fixture({respond:async q=>{requests++;assert.equal(q,'first question');return 'First answer';},speak:()=>new Promise(resolve=>finishSpeech=resolve)});
+ let finishSpeech,requests=0;const f=fixture({respond:async q=>{requests++;assert.equal(q,'first question');return 'First answer';},speak:(_text,_signal,{onStart})=>{onStart();return new Promise(resolve=>finishSpeech=resolve);}});
  await f.call.start();const session=f.sessions[0];session.options.onTranscript('first question','');session.options.onTurnEnd();session.options.onTurnEnd();await tick();assert.equal(requests,1);assert.equal(f.states.at(-1),'speaking');assert(session.disposed);assert.equal(f.sessions.length,1);
  // Late recognition callbacks from the previous turn must not become a question.
  session.options.onTranscript('the assistant voice','');finishSpeech();await tick();assert.equal(f.sessions.length,2);assert.equal(f.states.at(-1),'listening');assert.doesNotMatch(f.transcripts.at(-1),/assistant voice/);f.call.end();
@@ -34,4 +34,11 @@ test('playback cues follow native start/word events and cancellation releases th
  globalThis.speechSynthesis={getVoices:()=>[{localService:true,lang:'en-IN'}],resume(){},speak(value){utterance=value;},cancel(){cancels++;}};
  try {const abort=new AbortController(),pending=browserSpeak('Read this hint.',abort.signal,{onStart(){starts++;},onBoundary(){words++;}});assert.equal(starts,0);utterance.onstart();utterance.onboundary();assert.equal(starts,1);assert.equal(words,1);abort.abort();await pending;assert.equal(cancels,1);assert.equal(utterance.onboundary,null);assert.equal(utterance.onend,null);}
  finally {globalThis.speechSynthesis=oldSpeech;globalThis.SpeechSynthesisUtterance=oldUtterance;}
+});
+test('device voice releases its word cue after a short pulse and on cancellation',async()=>{
+ const previous={speech:globalThis.speechSynthesis,utterance:globalThis.SpeechSynthesisUtterance};let utterance;const levels=[];
+ globalThis.SpeechSynthesisUtterance=class {};
+ globalThis.speechSynthesis={speak:u=>{utterance=u;},cancel(){},getVoices:()=>[]};
+ try{const controller=new AbortController(),pending=browserSpeak('Read a hint',controller.signal,{onLevel:l=>levels.push(l)});utterance.onstart();assert.equal(levels.at(-1),0);utterance.onboundary();assert.equal(levels.at(-1),.65);await new Promise(r=>setTimeout(r,150));assert.equal(levels.at(-1),0);utterance.onboundary();controller.abort();await pending;assert.equal(levels.at(-1),0);}
+ finally{globalThis.speechSynthesis=previous.speech;globalThis.SpeechSynthesisUtterance=previous.utterance;}
 });
