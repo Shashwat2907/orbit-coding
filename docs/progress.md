@@ -344,3 +344,24 @@ Established components have unchanged baseline lint counts. Desktop/tablet/phone
 checks and exact draft restoration pass; physical devices and installed extension
 remain unverified. No coaching requests or learning/source-sheet changes in QA.
 See `docs/overflow-framing-checkpoint.md` for behavior, timing rules and proof.
+
+## 14 October — automatic problem context and separate activity measures
+
+Shared canonical context prevents solution headings from becoming question names
+and avoids stale statements during navigation. Matching metadata repairs observed
+LeetCode titles while preserving originals and imported labels. Extension v0.8.8
+adds automatic problem-work estimates separately from foreground editor activity
+and elapsed time. Hidden/idle/account boundaries, accepted-solve boundaries and
+five-second caps remain explicit. Replay-off timing no longer polls source code.
+The additive local storage column preserves unknown old coverage. Journals refresh
+without discarding drafts or blanking already loaded code; day-level Dashboard
+activity retains its existing editor-only meaning.
+
+208 tests, typecheck, production build, focused lint and extension packaging pass.
+One existing journal hook lint issue remains; whole-codebase lint is not claimed
+clean. Desktop/tablet/phone journal widths checked; real saved history keeps the
+new metric unknown rather than inventing past reading time. Installed v0.8.8 and
+a fresh real capture → learning confirmation journey still require acceptance.
+No skill files, roadmap approvals, source-sheet writes, coaching requests, remote
+migration or deployment were changed for this checkpoint. Runtime remains D1/R2.
+See `docs/automatic-problem-tracking-checkpoint.md` for behavior and boundaries.

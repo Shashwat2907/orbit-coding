@@ -40,3 +40,10 @@ test('observed problems register once, preserve personal notes and retain newest
 test('captured editing periods separate retry groups without assuming a revision',()=>{
  const periods=workPeriods([a('1','Wrong Answer','2026-10-09T08:00:00Z',{editorEpisodeId:'editor-1'}),a('2','Accepted','2026-10-09T08:03:00Z',{editorEpisodeId:'editor-2'})]);assert.equal(periods.length,2);assert.equal(periods[0].basis,'captured editor period');
 });
+
+test('matching platform metadata repairs observed titles and preserves imported labels and original capture',()=>{
+ const s={problems:[]} as unknown as Workspace;const input={...a('1','Wrong Answer','2026-10-14T08:00:00Z'),title:'APPROACH'};
+ const p=registerObservedProblem(s,input);p.notes='My invariant';registerObservedProblem(s,{...input,title:'Two Sum'});
+ assert.equal(p.title,'Two Sum');assert.equal(p.titleHistory?.[0].title,'APPROACH');assert.equal(p.notes,'My invariant');
+ p.source='Original sheet';p.title='My custom practice title';registerObservedProblem(s,{...input,title:'Two Sum'});assert.equal(p.title,'My custom practice title');
+});

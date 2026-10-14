@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Orbit companion",
-  "version": "0.8.7",
+  "version": "0.8.8",
   "description": "Your private coding workspace beside your own submissions.",
   "permissions": [
     "storage",
@@ -41,6 +41,7 @@
         "https://codeforces.com/*"
       ],
       "js": [
+        "problem-context.js",
         "capture.js",
         "telemetry.js",
         "guide-assets/guide.js",
@@ -74,7 +75,8 @@
     {
       "resources": [
         "shared/replay.mjs",
-        "math/fonts/*"
+        "math/fonts/*",
+        "shared/problem-clock.mjs"
       ],
       "matches": [
         "https://leetcode.com/*",

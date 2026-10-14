@@ -21,7 +21,7 @@ export async function GET(request:Request){return endpoint(async()=>{
   const associated=refs.results.filter(r=>problemIdentity(r.problemUrl)===identity);
   const conflicts=new Set(associated.filter(r=>attemptTarget(r,refs.results).associationWarning).map(r=>r.id));
   const ids=associated.filter(r=>!conflicts.has(r.id)).map(r=>r.id);
-  const offset=Number(q.get('offset')||0);if(!Number.isSafeInteger(offset)||offset<0)throw new HttpError(400,'Invalid history offset.');
+  const offset=Number(q.get('offset')||0),limit=Number(q.get('limit')||100);if(!Number.isSafeInteger(offset)||offset<0)throw new HttpError(400,'Invalid history offset.');if(!Number.isSafeInteger(limit)||limit<1||limit>500)throw new HttpError(400,'Choose a history page of at most 500 attempts.');
   const rows:Attempt[]=[];
   // D1 parameter limit is 100. A Postgres indexed problem_id query replaces this compatibility read on migration.
   for(let i=0;i<ids.length;i+=80){const batch=ids.slice(i,i+80);const result=await db.prepare(`SELECT data FROM attempts WHERE owner=? AND id IN (${batch.map(()=>'?').join(',')})`).bind(user,...batch).all<{data:string}>();rows.push(...result.results.map(r=>JSON.parse(r.data) as Attempt));}
@@ -29,7 +29,7 @@ export async function GET(request:Request){return endpoint(async()=>{
   const tasks=await db.prepare('SELECT data FROM tasks WHERE owner=?').bind(user).all<{data:string}>();
   for(const a of rows)a.practice=practiceKind(a,rows,tasks.results.map(t=>JSON.parse(t.data)));
   rows.sort((a,b)=>b.timestamp.localeCompare(a.timestamp)||b.id.localeCompare(a.id));
-  const timingRows=await db.prepare('SELECT episode_id AS episodeId,occurred_at AS occurredAt,active_ms AS activeMs FROM editor_events WHERE owner=? AND problem_identity=? AND expires_at>? ORDER BY occurred_at').bind(user,identity,new Date().toISOString()).all<{episodeId:string;occurredAt:string;activeMs:number}>();
+  const timingRows=await db.prepare('SELECT episode_id AS episodeId,occurred_at AS occurredAt,active_ms AS activeMs,engaged_ms AS engagedMs FROM editor_events WHERE owner=? AND problem_identity=? AND expires_at>? ORDER BY occurred_at').bind(user,identity,new Date().toISOString()).all<{episodeId:string;occurredAt:string;activeMs:number;engagedMs:number|null}>();
   for(const a of rows){if(Date.parse(a.timestamp)<Date.now()-89*86400_000)continue;const timing=solveTiming(a,rows,timingRows.results);if(timing)a.timing=timing;}
   const tags=companyTags(problem.url);if(tags.length)problem.companies=tags;
   const selected=q.get('attempt'),current=selected?rows.find(a=>a.id===selected):undefined;
@@ -43,5 +43,5 @@ export async function GET(request:Request){return endpoint(async()=>{
   const conversations=await db.prepare("SELECT data FROM coaching_messages WHERE owner=? AND json_extract(data,'$.conversationId')=? ORDER BY json_extract(data,'$.timestamp') DESC LIMIT 40").bind(user,'problem:'+identity).all<{data:string}>();const messages=learningMessages(conversations.results.map(r=>JSON.parse(r.data) as Message).reverse());
   const jobs=await db.prepare("SELECT data FROM sync_jobs WHERE owner=? AND json_extract(data,'$.kind')='analysis'").bind(user).all<{data:string}>();
   const analysis=jobs.results.map(r=>JSON.parse(r.data)).filter(j=>ids.includes(j.payload?.attemptId));
-  return json({associationConflicts:conflicts.size,analysis,problem,messages,editingPeriods:editor?.total||0,attempts:rows.slice(offset,offset+100),total:rows.length,next:offset+100<rows.length?offset+100:null,periods:workPeriods(rows).map(p=>({...p,attempts:p.attempts.map(a=>a.id)})),findings:problemFindings(rows),insights,comparison,replay:{status:editor?.total?'captured':'not_captured',retentionDays:90},coverage:{code:rows.filter(a=>a.codeKey).length,accepted:rows.filter(a=>/^(accepted|ok)$/i.test(a.verdict)).length}});
+  return json({associationConflicts:conflicts.size,analysis,problem,messages,editingPeriods:editor?.total||0,attempts:rows.slice(offset,offset+limit),total:rows.length,next:offset+limit<rows.length?offset+limit:null,periods:workPeriods(rows).map(p=>({...p,attempts:p.attempts.map(a=>a.id)})),findings:problemFindings(rows),insights,comparison,replay:{status:editor?.total?'captured':'not_captured',retentionDays:90},coverage:{code:rows.filter(a=>a.codeKey).length,accepted:rows.filter(a=>/^(accepted|ok)$/i.test(a.verdict)).length}});
 });}

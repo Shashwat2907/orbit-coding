@@ -10,6 +10,7 @@
   const submit=isOwn&&target.pathname.match(/^\/problems\/([^/]+)\/submit\/?$/),check=isOwn&&target.pathname.match(/^\/submissions\/detail\/(\d+)\/check\/?$/);
   let attempt=null;
   if(submit){try{const raw=init?.body??(input instanceof Request?await input.clone().text():''),body=JSON.parse(raw);if(typeof body.typed_code==='string'&&body.typed_code.length<=100000)attempt={provider:'leetcode',problemUrl:'https://leetcode.com/problems/'+submit[1]+'/',title:submit[1].replaceAll('-',' '),code:body.typed_code,language:String(body.lang||'Unknown'),timestamp:new Date().toISOString()};}catch{}}
+  if(attempt)emit('submitting',attempt);
   const response=await original.call(this,input,init);
   if(isOwn&&(submit||check||target.pathname==='/graphql'||target.pathname==='/graphql/')){
    response.clone().json().then(data=>{

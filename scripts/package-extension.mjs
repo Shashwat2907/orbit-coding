@@ -10,6 +10,7 @@ for(const [name,path] of [['KaTeX','node_modules/katex/LICENSE'],['Marked','node
 cpSync('node_modules/katex/dist/fonts','extension/math/fonts',{recursive:true});
 copyFileSync('shared/companion.mjs','extension/shared/companion.mjs');
 copyFileSync('shared/replay.mjs','extension/shared/replay.mjs');
+copyFileSync('shared/problem-clock.mjs','extension/shared/problem-clock.mjs');
 const scripts = validateExtensionScripts('extension');
 for (const script of scripts) execFileSync(process.execPath,['--check',script],{stdio:'inherit'});
 console.log(`Validated ${scripts.length} extension scripts for Chromium-compatible UTF-8 and JavaScript syntax.`);

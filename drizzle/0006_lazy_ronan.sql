@@ -1,0 +1,1 @@
+ALTER TABLE `editor_events` ADD `engaged_ms` integer;

@@ -13,6 +13,12 @@ export function problemIdentity(value:string):string {
   }catch{return value.trim().toLowerCase();}
 }
 export const accepted=(a:Attempt)=>/^(accepted|ok)$/i.test(a.verdict);
+export function matchingProblemTitle(url:string,title:string){
+ const identity=problemIdentity(url);
+ if(!identity.startsWith('leetcode:'))return false;
+ const normalize=(value:string)=>value.replace(/^\s*\d+[.)]\s*/,'').toLowerCase().replace(/[^a-z0-9]+/g,'');
+ return normalize(title)===normalize(identity.slice(9));
+}
 export type WorkPeriod={id:string;label:string;basis:'captured editor period'|'recorded session'|'recorded task'|'inferred gap';attempts:Attempt[]};
 export function workPeriods(attempts:Attempt[]):WorkPeriod[]{
   const sorted=attempts.slice().sort((a,b)=>a.timestamp.localeCompare(b.timestamp)||a.id.localeCompare(b.id));
@@ -51,6 +57,9 @@ export function taskForSubmission(tasks:import('./types.ts').Task[],sessions:imp
 export function registerObservedProblem(s:import('./types.ts').Workspace,input:Pick<Attempt,'title'|'problemUrl'|'provider'|'verdict'|'timestamp'>){
  let problem=s.problems.find(p=>problemIdentity(p.url)===problemIdentity(input.problemUrl));
  if(!problem){problem={id:crypto.randomUUID(),title:input.title,url:input.problemUrl,difficulty:'Unknown',topic:'',pattern:'',assistance:'Unknown',notes:'',lastSolved:'',submissionUrl:'',timeReported:'',source:`Observed ${input.provider} submission`,revision:'No',sourceRow:0};s.problems.push(problem);}
+ if(problem.source.startsWith('Observed ')&&!matchingProblemTitle(problem.url,problem.title)&&matchingProblemTitle(input.problemUrl,input.title)){
+  problem.titleHistory=[...(problem.titleHistory||[]),{title:problem.title,at:new Date().toISOString()}];problem.title=input.title;
+ }
  if(/^(accepted|ok)$/i.test(input.verdict)&&(!Number.isFinite(Date.parse(problem.lastSolved))||Date.parse(input.timestamp)>Date.parse(problem.lastSolved)))problem.lastSolved=input.timestamp;
  return problem;
 }

@@ -3,12 +3,12 @@ import {environment} from './store';
 import {HttpError} from './http';
 import {problemIdentity} from '../domain/problem-history';
 import {activeMilliseconds,mergeIntervals} from '../../shared/replay.mjs';
-const context={eventId:z.string().uuid(),deviceId:z.string().uuid(),episodeId:z.string().uuid(),sequence:z.number().int().min(0).max(10_000_000),provider:z.enum(['leetcode','codeforces']),problemUrl:z.string().url().max(1000),title:z.string().min(1).max(300),language:z.string().max(100),occurredAt:z.string().datetime(),activeMs:z.number().int().min(0).max(5000)};
+const context={eventId:z.string().uuid(),deviceId:z.string().uuid(),episodeId:z.string().uuid(),sequence:z.number().int().min(0).max(10_000_000),provider:z.enum(['leetcode','codeforces']),problemUrl:z.string().url().max(1000),title:z.string().min(1).max(300),language:z.string().max(100),occurredAt:z.string().datetime(),activeMs:z.number().int().min(0).max(5000),engagedMs:z.number().int().min(0).max(5000).optional()};
 export const editorEvent=z.discriminatedUnion('kind',[
  z.object({...context,kind:z.literal('checkpoint'),payload:z.object({code:z.string().max(100000)}).strict()}),
  z.object({...context,kind:z.literal('edit'),payload:z.object({prefix:z.number().int().min(0).max(100000),remove:z.number().int().min(0).max(100000),insert:z.string().max(100000),baseSequence:z.number().int().min(0)}).strict()}),
  z.object({...context,kind:z.enum(['focus','idle','submission_marker']),payload:z.object({providerId:z.string().max(200).optional()}).strict()})
-]);
+]).superRefine((event,ctx)=>{if(event.engagedMs!==undefined&&event.activeMs>event.engagedMs)ctx.addIssue({code:z.ZodIssueCode.custom,path:['engagedMs'],message:'Problem-work time must include its editor activity.'});});
 export type EditorEvent=z.infer<typeof editorEvent>;
 async function digest(value:unknown){const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(value)));return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');}
 export async function recordEditorEvents(user:string,events:EditorEvent[]){
@@ -25,7 +25,7 @@ export async function recordEditorEvents(user:string,events:EditorEvent[]){
   const key=`${user}/replay/${e.episodeId}/${e.eventId}-${hash}.json`;
   await bucket.put(key,JSON.stringify(e),{httpMetadata:{contentType:'application/json'}});
   try{
-   await db.prepare('INSERT INTO editor_events(owner,id,device_id,episode_id,sequence,problem_identity,problem_url,provider,occurred_at,active_ms,kind,object_key,content_hash,expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(owner,id) DO NOTHING').bind(user,e.eventId,e.deviceId,e.episodeId,e.sequence,problemIdentity(e.problemUrl),e.problemUrl,e.provider,e.occurredAt,e.activeMs,e.kind,key,hash,expires).run();
+   await db.prepare('INSERT INTO editor_events(owner,id,device_id,episode_id,sequence,problem_identity,problem_url,provider,occurred_at,active_ms,engaged_ms,kind,object_key,content_hash,expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(owner,id) DO NOTHING').bind(user,e.eventId,e.deviceId,e.episodeId,e.sequence,problemIdentity(e.problemUrl),e.problemUrl,e.provider,e.occurredAt,e.activeMs,e.engagedMs??null,e.kind,key,hash,expires).run();
    const written=await db.prepare('SELECT content_hash FROM editor_events WHERE owner=? AND id=?').bind(user,e.eventId).first<{content_hash:string}>();
    if(written?.content_hash!==hash)throw new HttpError(409,'An editor event ID conflicts with a saved event.');
   }catch(error){await bucket.delete(key);throw error;}
@@ -60,7 +60,7 @@ export async function expireReplay(user:string){
 // from session timers and are never inferred from gaps between submissions.
 export async function settleAttemptTiming(s:import('../domain/types').Workspace,user:string){
  const {solveTiming}=await import('../domain/solve-timing');
- const rows=await environment().DB!.prepare('SELECT problem_identity AS problemIdentity,episode_id AS episodeId,occurred_at AS occurredAt,active_ms AS activeMs FROM editor_events WHERE owner=? AND expires_at>? ORDER BY occurred_at').bind(user,new Date().toISOString()).all<{problemIdentity:string;episodeId:string;occurredAt:string;activeMs:number}>();
+ const rows=await environment().DB!.prepare('SELECT problem_identity AS problemIdentity,episode_id AS episodeId,occurred_at AS occurredAt,active_ms AS activeMs,engaged_ms AS engagedMs FROM editor_events WHERE owner=? AND expires_at>? ORDER BY occurred_at').bind(user,new Date().toISOString()).all<{problemIdentity:string;episodeId:string;occurredAt:string;activeMs:number;engagedMs:number|null}>();
  const grouped=new Map<string,typeof rows.results>();for(const e of rows.results)grouped.set(e.problemIdentity,[...(grouped.get(e.problemIdentity)||[]),e]);
  for(const a of s.attempts){if(!a.editorEpisodeId||Date.parse(a.timestamp)<Date.now()-89*86400_000)continue;const events=grouped.get(problemIdentity(a.problemUrl));if(!events?.length)continue;const timing=solveTiming(a,s.attempts.filter(b=>problemIdentity(b.problemUrl)===problemIdentity(a.problemUrl)),events);if(timing)a.timing=timing;}
 }
