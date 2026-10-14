@@ -1,5 +1,6 @@
 import {registerObservedProblem} from '../domain/problem-history';
 import {learningAttempt} from '../domain/learning-evidence';
+import {queueEditorialRepair} from '../domain/editorial-quality';
 import {environment,load,save,Conflict} from './store';
 import {expireReplay,settleAttemptTiming} from './editor-evidence';
 import {reconcile} from '../domain/reconcile';
@@ -19,7 +20,7 @@ export async function synchronize(owner:string){const token=await acquireSyncLea
  for(const a of s.attempts.filter(learningAttempt))registerObservedProblem(s,a);
  await settleAttemptTiming(s,owner);await expireReplay(owner);
  for(const a of s.attempts){if(a.review?.comparedTo&&s.attempts.some(b=>b.id===a.review!.comparedTo&&!learningAttempt(b)))delete a.review;}
- for(const a of s.attempts.filter(a=>learningAttempt(a)&&a.codeKey&&(!a.review||(a.review.schemaVersion||0)<2))){const outdated=s.jobs.find(j=>j.kind==='analysis'&&j.payload.attemptId===a.id&&j.status!=='done'&&j.payload.reviewVersion!==2);if(outdated){outdated.payload.reviewVersion=2;outdated.attempts=0;outdated.status='pending';outdated.error=undefined;outdated.nextAt=new Date().toISOString();}if(!s.jobs.some(j=>j.kind==='analysis'&&j.payload.attemptId===a.id&&j.status!=='done'))s.jobs.push({id:crypto.randomUUID(),kind:'analysis',payload:{attemptId:a.id,reviewVersion:2},status:'pending',attempts:0,nextAt:new Date().toISOString()});}
+ for(const a of s.attempts)queueEditorialRepair(s,a);
  await runJobs(s);await runAnalysis(s,owner);
  await processReminders(s);
  const changed=JSON.stringify(base)!==JSON.stringify(s);if(changed)await persistObservation(owner,base,s,'Automatic synchronization');return {running:false,changed,pending:s.jobs.filter(j=>j.status!=='done').length,connections:s.connections.map(c=>({id:c.id,status:c.status,lastSync:c.lastSync,nextSync:c.nextSync}))};

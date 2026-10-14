@@ -383,3 +383,26 @@ coaching, source-sheet or deployment writes occurred for QA. The extension packa
 remains v0.8.8; this website fix does not require a reload. Editorial placeholder
 code/grounding and voice auto-turn/speaking motion remain unfinished next checkpoints.
 See `docs/replay-checkpoint.md` for evidence, skill decisions and limitations.
+
+## 14 October — complete editorial references and bounded repairs
+
+Added completeness/source checks, queued repair of incomplete old drafts,
+one-attempt repair/refresh, correction feedback, stale-generation protection and
+separate preservation of personal editions. Retry counts and provider quota waits
+remain bounded. Live provider regeneration, explicitly approved by the user,
+exposed semantic errors despite complete C++ output. General AI references remain
+unverified; prompt changes alone are not reported as a correctness guarantee.
+
+The latest recognised Maximize Sum of Squares of Digits baseline now uses a
+reviewed local reference with complete C++ enumeration, a correct greedy variant,
+the unchanged captured code, concrete traces and score/tie-breaking proof.
+This deliberately narrow fallback works without an AI request. All three methods
+compile and match the independent small-input oracle; linear methods also pass
+large-output checks. It is not a universal offline editorials service.
+
+234 tests, typecheck, production build, new-source lint and unused audit pass.
+Desktop/tablet/phone editorial layouts checked; fixed the toolbar covering the
+journal header and removed the inert preview Save action. Existing lint findings
+remain. No skill files, practice completions, Sheets dates, remote migrations or
+deployment were changed. Voice auto-turn/speaking motion is the next checkpoint.
+See `docs/editorial-checkpoint.md` for scope, proof and provider limitations.
