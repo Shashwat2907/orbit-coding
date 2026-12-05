@@ -1,3 +1,6 @@
+import {changePracticeReview,practiceEditSchema,practiceReview,practiceReviewsSchema} from '../lib/domain/practice-schedule.ts';
+import {problemIdentity} from '../lib/domain/problem-history.ts';
+import {learningAttempt} from '../lib/domain/learning-evidence.ts';
 import {MissingCodeError} from '../lib/server/code-unavailable.ts';
 import {retireSheets} from '../lib/domain/retired-integrations.ts';
 import {developmentLinksSchema,developmentOutcome,linkDevelopment} from '../lib/domain/development.ts';
@@ -47,8 +50,8 @@ async function fixture() {
     editingActivityVersions:services.workspace.editingActivityVersions.bind(services.workspace)};
   const store=moduleAt<typeof import('../lib/server/store.ts')>('lib/server/store.ts',{'@/lib/server/runtime':{environment:()=>({})},'@/lib/server/storage-services':storage,
     '../domain/retired-integrations':{retireSheets},'./sync-fence':syncFence,'../domain/search':{indexWorkspace},'../domain/review':{deriveInsights},'@/lib/server/initial-workspace':{initialWorkspace},'../domain/company-tags':{enrichCompanies}});
-  const credentials=moduleAt<typeof import('../lib/server/credentials.ts')>('lib/server/credentials.ts',{'../domain/retired-integrations':{retireSheets},'../domain/review':{deriveInsights},'../domain/attempt-target':{associatedInsights},'./store':store,'@/lib/server/provider-defaults':{providerDefaults:()=>({})}});
-  const backup=moduleAt<typeof import('../lib/server/backup.ts')>('lib/server/backup.ts',{'@/lib/domain/development':{developmentLinksSchema,developmentOutcome},'@/lib/domain/resource-learning':{learningUnitSchema,savedResourceSchema,resourceUrl,taskResourceKind},'@/lib/domain/review-feedback':{reviewFeedbackSchema},'@/lib/domain/revision-lists':{revisionListsSchema},'zod':{z},'./store':store,'./editing-restore':restore,'@/lib/server/storage-services':storage,'./credentials':credentials,'./code-unavailable.ts':{MissingCodeError}});
+  const credentials=moduleAt<typeof import('../lib/server/credentials.ts')>('lib/server/credentials.ts',{'../domain/problem-history':{problemIdentity},'../domain/learning-evidence':{learningAttempt},'../domain/retired-integrations':{retireSheets},'../domain/review':{deriveInsights},'../domain/attempt-target':{associatedInsights},'./store':store,'@/lib/server/provider-defaults':{providerDefaults:()=>({})}});
+  const backup=moduleAt<typeof import('../lib/server/backup.ts')>('lib/server/backup.ts',{'@/lib/domain/development':{developmentLinksSchema,developmentOutcome},'@/lib/domain/resource-learning':{learningUnitSchema,savedResourceSchema,resourceUrl,taskResourceKind},'@/lib/domain/review-feedback':{reviewFeedbackSchema},'@/lib/domain/revision-lists':{revisionListsSchema},'@/lib/domain/practice-schedule':{practiceReviewsSchema},'zod':{z},'./store':store,'./editing-restore':restore,'@/lib/server/storage-services':storage,'./credentials':credentials,'./code-unavailable.ts':{MissingCodeError}});
   class HttpError extends Error {status:number;constructor(status:number,message:string){super(message);this.status=status;}}
   const history=moduleAt<typeof import('../app/api/history/route.ts')>('app/api/history/route.ts',{'zod':{z},'@/lib/server/storage-services':storage,
     '@/lib/server/http':{owner:async()=>owner,json:(v:unknown)=>Response.json(v),HttpError,endpoint:async(fn:()=>Promise<Response>)=>{
@@ -134,6 +137,7 @@ test('native backup and restore preserve code, allow empty setup, and retain cur
     current._credentials={GEMINI_API_KEY:'sealed-current'};
     current._extensionDevices=[{id:'current-device',extensionId:'extension',expiresAt:456}];
     const bookmarked=addTrackedProblem(current,{url:'https://leetcode.com/problems/two-sum/',title:'Two Sum'},null).problem;
+    changePracticeReview(current,practiceEditSchema.parse({action:'enroll',problemId:bookmarked.id,operationId:crypto.randomUUID(),expectedVersion:0,revision:current.revision}),new Date('2026-10-19T08:00:00.000Z'));
     const collection=changeRevisionList(current,{action:'create',name:'Keep for recall',problemId:bookmarked.id}).list;
     changeRevisionList(current,{action:'note',id:collection.id,expectedVersion:collection.version,itemId:collection.items[0].id,note:'Preserve my reminder'});
     current.insights=deriveInsights(current);const finding=current.insights[0];updateReviewFeedback(current,{id:finding.id,sourceVersion:finding.sourceVersion,expectedFeedbackVersion:0,correction:'Preserve my review correction',rating:'not_useful'});
@@ -150,6 +154,8 @@ test('native backup and restore preserve code, allow empty setup, and retain cur
     assert.equal(restored.development![0].learningLinks![0].reflection,'Preserve the keyboard focus explanation');
     await assert.rejects(f.backup.restoreBackup(owner,current,{...archive,workspace:{...archive.workspace,development:[{...archive.workspace.development![0],learningLinks:[{taskId:'missing',reflection:'Lost reference',updatedAt:'2026-10-19T08:00:00.000Z'}]}]}}),/unresolved development/);
     assert.equal(restored.revisionLists?.[0].items[0].note,'Preserve my reminder');
+    assert.equal(practiceReview(restored,bookmarked)?.due,'2026-10-22');
+    await assert.rejects(f.backup.restoreBackup(owner,current,{...archive,workspace:{...archive.workspace,practiceReviews:{[problemIdentity(bookmarked.url)]:{...practiceReview(restored,bookmarked),due:'2026-02-30'}}}}),/date/i);
     assert.equal(Object.values(restored.reviewFeedback||{})[0].correction,'Preserve my review correction');
     assert.equal(restored._credentials?.GEMINI_API_KEY,'sealed-current');assert.equal(restored._extensionDevices?.[0].id,'current-device');
     await f.store.save(owner,restored,3,'Restore archive');

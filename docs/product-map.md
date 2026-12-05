@@ -124,6 +124,8 @@ Each phase ends with evidence of the stated outcome. Release working slices to t
 - [ ] Resume a problem, save a correction, optionally add it to revision and choose a due item. Compute review dates automatically and retain preview/accept for calendar bookings. Reuse existing review feedback and revision lists, with one shared rule for dates and assistance across all screens.
 - [ ] Add an optional problem-pool import with preview, stable identity and an undo. Respect manual revision dates, deleted list membership, insufficient evidence and local time boundaries.
 - [ ] Offer at most one evidence-backed practice choice at a time. Keep “Why this one?” secondary. Test the ranking and scheduler with cold-start, late review, assisted recall, manual override and duplicate-sync fixtures. A learner who declines can return straight to their original problem.
+- [x] Implement explicit revision enrollment, a calendar-day next date, manual date, snooze and three self-reported recall outcomes. Existing calendar recalls take priority. The private schedule travels with workspace state and backups.
+- [x] Implement Tracker’s optional “Pick for me” with one suggestion and a collapsed explanation. Start with saved problems, due recalls and supported Codeforces contest evidence. Rank in the browser without an AI call or a new scheduled process.
 - [ ] Exit when a learner can complete attempt → later recall → fresh variation, see the evidence change and correct the record. Verify the entire path without an LLM, cloud speech or planner. **This is the first release worth putting in another learner's hands.**
 
 ### 3 · Add contest guidance, gradual SWOT and one Orby home

@@ -1,10 +1,9 @@
 import {addDays,blocks,capacity,complete,planningFingerprint,ready,remaining,today,weekday} from './planning.ts';
 import {minute} from './academic.ts';
 import {problemIdentity} from './problem-history.ts';
-import {savedProblem,RevisionListError} from './revision-lists.ts';
+import {savedProblem,RevisionListError,revisionTask} from './revision-lists.ts';
 import type {Workspace,Proposal,Task,StudyBlock,RevisionPlanEntry} from './types.ts';
 export type RevisionPlanInput={listId:string;expectedVersion:number;itemIds:string[];start:string;days:number;minutes:number;reschedule?:boolean};
-const recall=(t:Task)=>t.track==='dsa'&&/revision|recall|re-solve/i.test(t.type+' '+t.instructions);
 const week=(day:string)=>addDays(day,-((weekday(day)+6)%7));
 export function revisionPlanningFingerprint(s:Workspace,entries:RevisionPlanEntry[]){
  const identities=new Set(entries.map(e=>e.identity)),ids=new Set(entries.map(e=>e.taskId));
@@ -33,7 +32,7 @@ export function createRevisionProposal(s:Workspace,input:RevisionPlanInput,day=t
  for(const item of items){
   const p=savedProblem(s,item),base={itemId:item.id,problemId:p?.id||item.problemId,identity:item.identity,title:p?.title||item.title,taskId:''};
   if(!p){entries.push({...base,kind:'unplaced',reason:'Problem record unavailable. Restore it before planning.'});continue;}
-  const open=s.tasks.filter(t=>recall(t)&&!complete(t)&&problemIdentity(t.resource)===item.identity).sort((a,b)=>a.date.localeCompare(b.date));
+  const open=s.tasks.filter(t=>t.track==='dsa'&&revisionTask(t)&&!complete(t)&&problemIdentity(t.resource)===item.identity).sort((a,b)=>a.date.localeCompare(b.date));
   // Work already begun and multiple open recalls must be reviewed, never silently rearranged.
   const current=open.find(t=>t.status!=='not_started'||t.logged>0||s.sessions.some(x=>x.taskId===t.id)||s.attempts.some(a=>a.taskId===t.id))||open[0];
   const occupied=current&&allocations.some(b=>b.taskId===current.id);

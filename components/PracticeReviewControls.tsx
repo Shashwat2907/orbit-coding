@@ -1,0 +1,59 @@
+'use client';
+import {useRef,useState} from 'react';
+import {CalendarDays} from 'lucide-react';
+import {addDays,today} from '@/lib/domain/planning';
+import {formatCalendarDay} from '@/lib/domain/date-format';
+import {recallLabels,recallOutcomes,type PracticeEdit,type PracticeReview} from '@/lib/domain/practice-schedule';
+import type {RevisionState} from '@/lib/domain/revision-lists';
+import type {Workspace} from '@/lib/domain/types';
+
+export const reviewDate=(day:string)=>formatCalendarDay(day,{day:'numeric',month:'short',year:'numeric'});
+type Edit=PracticeEdit extends infer Action?Action extends PracticeEdit?Omit<Action,'revision'|'problemId'|'operationId'|'expectedVersion'>:never:never;
+
+export default function PracticeReviewControls({problemId,review,calendar,busy,mutate,openTask}:{
+ problemId:string;review?:PracticeReview;calendar?:RevisionState;busy:boolean;
+ mutate:(path:string,payload:Record<string,unknown>)=>Promise<Workspace|null|undefined>;
+ openTask:(id:string)=>void;
+}){
+ const [pinned,setPinned]=useState<string|null>(null),[saving,setSaving]=useState(false),[message,setMessage]=useState('');
+ const pending=useRef<{fingerprint:string;operationId:string;expectedVersion:number}|null>(null);
+ const day=today(),reviewedToday=review?.lastRecall&&today(new Date(review.lastRecall.at))===day;
+ const due=review?.pinnedDay??review?.due;
+ async function apply(action:Edit){
+  if(saving||busy)return;
+  const fingerprint=JSON.stringify(action);
+  if(pending.current?.fingerprint!==fingerprint||pending.current.expectedVersion!==(review?.version??0)){
+   pending.current={fingerprint,operationId:crypto.randomUUID(),expectedVersion:review?.version??0};
+  }
+  const {operationId,expectedVersion}=pending.current;
+  setSaving(true);setMessage('');
+  try{
+   if(await mutate('practice-review',{...action,problemId,operationId,expectedVersion})){
+    setPinned(null);setMessage('Revision schedule saved.');pending.current=null;
+   }else setMessage('Check the saved schedule before trying again.');
+  }finally{setSaving(false);}
+ }
+ return <details className="practice-review">
+  <summary><CalendarDays size={16}/>Revision {calendar?.taskId&&calendar.date?<small>{reviewDate(calendar.date)} · Calendar</small>:due&&review&&!review.paused?<small>{reviewDate(due)}{review.snoozedUntil&&review.snoozedUntil>day?' · Snoozed':''}</small>:null}</summary>
+  <div className="practice-review-body">
+   {calendar?.taskId&&<><p className="quiet-note">This recall is on your calendar.</p><button type="button" className="button secondary" onClick={()=>openTask(calendar.taskId!)}>Open calendar recall</button></>}
+   {!review||review.paused?<button type="button" className="button secondary" disabled={busy||saving} onClick={()=>void apply({action:'enroll'})}>{review?.paused?'Resume revision schedule':'Add to revision schedule'}</button>:<>
+    {!calendar?.taskId&&<><p className="quiet-note">{reviewedToday?'You recorded today’s recall.':'Try reconstructing the approach from memory, then record how it went.'}</p>
+    <div className="practice-actions">{recallOutcomes.map(outcome=><button type="button" className="button secondary" key={outcome} disabled={busy||saving||Boolean(reviewedToday)} onClick={()=>void apply({action:'recall',outcome})}>{recallLabels[outcome]}</button>)}</div>
+    <div className="practice-actions">
+     <button type="button" className="text-button" disabled={busy||saving} onClick={()=>setPinned(pinned===null?due||day:null)}>{review.pinnedDay?'Change pinned date':'Choose a date'}</button>
+     {review.pinnedDay&&<button type="button" className="text-button" disabled={busy||saving} onClick={()=>void apply({action:'pin',day:null})}>Use suggested date</button>}
+     <button type="button" className="text-button" disabled={busy||saving} onClick={()=>void apply({action:'snooze',until:review.snoozedUntil&&review.snoozedUntil>day?null:addDays(day,1)})}>{review.snoozedUntil&&review.snoozedUntil>day?'End snooze':'Snooze until tomorrow'}</button>
+    </div>
+    {pinned!==null&&<form className="practice-actions" onSubmit={event=>{event.preventDefault();void apply({action:'pin',day:pinned});}}>
+     <label>Revision date<input type="date" required value={pinned} onChange={event=>setPinned(event.target.value)}/></label>
+     <button type="submit" className="button secondary" disabled={busy||saving}>Save date</button>
+     <button type="button" className="text-button" onClick={()=>setPinned(null)}>Cancel</button>
+    </form>}</>}
+    <button type="button" className="text-button" disabled={busy||saving} onClick={()=>void apply({action:'pause'})}>Pause revision schedule</button>
+   </>}
+   {review?.lastRecall&&<p className="quiet-note">Last recall · {reviewDate(today(new Date(review.lastRecall.at)))} · {recallLabels[review.lastRecall.outcome]}</p>}
+   {message&&<p className="quiet-note" role="status">{message}</p>}
+  </div>
+ </details>;
+}

@@ -1,6 +1,7 @@
 import {resourceProgress,taskResourceKind} from './resource-learning.ts';
 import type {Task,Workspace} from './types.ts';
 import {problemIdentity,accepted} from './problem-history.ts';
+import {applyCalendarRecall} from './practice-schedule.ts';
 import {learningAttempt} from './learning-evidence.ts';
 export const taskEditRecord=(t:Task)=>({notes:t.notes,evidence:t.evidence,status:t.status,completedSteps:[...(t.completedSteps||[])]});
 export function completionEvidence(s:Workspace,t:Task){
@@ -26,5 +27,6 @@ export function confirmTaskCompletion(s:Workspace,t:Task,input:{confirmCriteria?
  if(input.completionMode!=='self_reported'&&!evidence.ids.length)throw new Error('No current evidence is linked. Confirm uncaptured work explicitly, or wait for synchronization.');
  t.status=t.track==='web'?'done':input.assistance==='Assisted'?'assisted':'independent';
  t.completion={...(t.learningUnit?{resourceVersion:t.learningUnit.version}:{}),at,evidenceIds:t.learningUnit?[]:evidence.ids,source:input.completionMode==='self_reported'?'self_reported':'captured_and_confirmed',assistance:input.assistance||'Unknown'};
+ applyCalendarRecall(s,t,new Date(at));
  return t;
 }

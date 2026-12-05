@@ -535,3 +535,32 @@ button{transition:background-color 120ms,color 120ms,border-color 120ms;filter:n
 
 /* Task editing stays legible without focus zoom on small touch screens. */
 .task-workspace textarea{font-size:16px}.task-workspace .step-list label,.task-workspace .completion-check .toggle{min-height:44px}.task-workspace .note-conflict-saved{overflow-wrap:anywhere}
+
+.practice-picker,.practice-review-body,.practice-choice { display:grid; gap:12px; min-width:0; }
+.practice-choice h3,.practice-choice p,.practice-review-body p { margin:0; }
+.practice-choice h3 { overflow-wrap:anywhere; }
+.practice-picker > .text-button,.practice-review-body > button,.practice-choice > button { justify-self:start; max-width:100%; text-align:start; }
+.practice-actions { display:flex; align-items:center; gap:8px 12px; flex-wrap:wrap; }
+.practice-actions > label { min-width:0; }
+.practice-actions .text-button,.practice-picker > .text-button,.practice-review-body > .text-button { min-height:36px; }
+.practice-reason > summary,.practice-options > summary { cursor:pointer; padding-block:10px; }
+.practice-reason ul { padding-inline-start:20px; margin-block:4px 0; }
+.practice-reason li button { text-align:start; }
+.practice-options { border-top:1px solid var(--line); }
+.practice-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; padding-block:4px 8px; }
+.practice-fields label,.practice-actions label { display:grid; gap:5px; font-size:13px; }
+.practice-fields .orbit-select-trigger { width:100%; min-width:0; }
+.journal-tools > .practice-review { border-bottom:1px solid var(--line); }
+.practice-review > summary small { font-weight:400; color:var(--muted); }
+.practice-review-body { padding:4px 0 14px; }
+@media(max-width:440px){
+ .practice-fields { grid-template-columns:minmax(0,1fr); }
+ .practice-review > summary { flex-wrap:wrap; }
+}
+.practice-scheduled { border-block:1px solid var(--line); margin-block:0 18px; }
+.practice-scheduled summary { padding-block:12px; cursor:pointer; }
+.practice-scheduled summary small,.practice-scheduled li small { color:var(--muted); }
+.practice-scheduled summary small { margin-inline-start:8px; }
+.practice-scheduled ul { list-style:none; padding:0; margin:0 0 12px; }
+.practice-scheduled li { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:2px 12px; border-top:1px solid var(--line); padding-block:5px; }
+.practice-scheduled li .text-button { text-align:start; min-height:36px; }

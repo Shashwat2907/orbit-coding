@@ -1,7 +1,7 @@
 import {z} from 'zod';
 import {problemIdentity} from './problem-history.ts';
 import {complete,today} from './planning.ts';
-import type {Workspace,Problem,RevisionList} from './types.ts';
+import type {Workspace,Problem,RevisionList,Task} from './types.ts';
 export const revisionListSchema=z.object({id:z.string().guid(),name:z.string().trim().min(1).max(80),description:z.string().max(1000),version:z.number().int().positive(),createdAt:z.string().datetime(),updatedAt:z.string().datetime(),archivedAt:z.string().datetime().optional(),items:z.array(z.object({id:z.string().guid(),problemId:z.string().min(1).max(240),identity:z.string().min(1).max(1200),title:z.string().max(500),addedAt:z.string().datetime(),note:z.string().max(1000)}).strict()).max(200)}).strict();
 export const revisionListsSchema=z.array(revisionListSchema).max(50).superRefine((lists,ctx)=>{
  if(new Set(lists.map(l=>l.id)).size!==lists.length||new Set(lists.map(l=>l.name.toLowerCase())).size!==lists.length)ctx.addIssue({code:'custom',message:'Duplicate revision lists.'});
@@ -47,14 +47,16 @@ export function changeRevisionList(s:Workspace,input:ListAction,at=new Date().to
  }
  if(changed){list.version++;list.updatedAt=at;}return {list,changed};
 }
-function recallState(tasks:Workspace['tasks'],day:string){
+export const revisionTask=(task:Task)=>/revision|recall|re-solve/i.test(task.type+' '+task.instructions);
+export type RevisionState={state:string;label:string;taskId?:string;date?:string};
+function recallState(tasks:Workspace['tasks'],day:string):RevisionState{
  const open=tasks.filter(t=>!complete(t)).sort((a,b)=>a.date.localeCompare(b.date));const task=open[0];
  if(task)return {state:task.status==='solved'?'learning_check':task.date<=day?'due':'upcoming',label:task.status==='solved'?'Confirm learning':task.date<=day?'Recall due':'Recall scheduled',taskId:task.id,date:task.date};
  const last=tasks.filter(complete).sort((a,b)=>b.date.localeCompare(a.date))[0];
  return last?{state:'completed',label:'Last recall completed · '+last.status,taskId:last.id,date:last.date}:{state:'unscheduled',label:'Not scheduled',taskId:undefined,date:undefined};
 }
 export function revisionStates(s:Pick<Workspace,'tasks'>,day=today()){
- const grouped=new Map<string,Workspace['tasks']>();for(const task of s.tasks)if(/revision|recall|re-solve/i.test(task.type+' '+task.instructions)){const key=problemIdentity(task.resource),group=grouped.get(key)||[];group.push(task);grouped.set(key,group);}
+ const grouped=new Map<string,Workspace['tasks']>();for(const task of s.tasks)if(revisionTask(task)){const key=problemIdentity(task.resource),group=grouped.get(key)||[];group.push(task);grouped.set(key,group);}
  return new Map([...grouped].map(([key,tasks])=>[key,recallState(tasks,day)]));
 }
 export function revisionEntryState(s:Pick<Workspace,'tasks'>,identity:string,day=today()){return revisionStates(s,day).get(identity)||recallState([],day);}
