@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import {revisionMethods,type RevisionMethod} from './revision-exercise.ts';
 import {accepted,problemIdentity} from './problem-history.ts';
 import {addDays,today} from './planning.ts';
 import {revisionStates,RevisionListError,revisionTask} from './revision-lists.ts';
@@ -18,7 +19,7 @@ const scheduleEntry=z.object({
  enrolledAt:z.iso.datetime(),
  intervalDays,
  due:z.iso.date(),
- lastRecall:z.object({at:z.iso.datetime(),outcome:z.enum(recallOutcomes),previousInterval:intervalDays.optional(),taskId:z.string().max(240).optional()}).strict().optional(),
+ lastRecall:z.object({at:z.iso.datetime(),outcome:z.enum(recallOutcomes),method:z.enum(revisionMethods).optional(),previousInterval:intervalDays.optional(),taskId:z.string().max(240).optional()}).strict().optional(),
  pinnedDay:date.optional(),
  snoozedUntil:date.optional(),
  paused:z.boolean().optional(),
@@ -32,7 +33,7 @@ export const practiceReviewsSchema=z.record(z.string().min(1).max(1200),schedule
 const edit={problemId:z.string().min(1).max(240),expectedVersion:z.number().int().nonnegative(),operationId:z.string().uuid(),revision:z.number().int().nonnegative()};
 export const practiceEditSchema=z.discriminatedUnion('action',[
  z.object({...edit,action:z.literal('enroll')}).strict(),
- z.object({...edit,action:z.literal('recall'),outcome:z.enum(recallOutcomes)}).strict(),
+ z.object({...edit,action:z.literal('recall'),outcome:z.enum(recallOutcomes),method:z.enum(revisionMethods).optional()}).strict(),
  z.object({...edit,action:z.literal('correct'),recallAt:z.iso.datetime(),outcome:z.enum(recallOutcomes)}).strict(),
  z.object({...edit,action:z.literal('pin'),day:date.nullable()}).strict(),
  z.object({...edit,action:z.literal('snooze'),until:date.nullable()}).strict(),
@@ -49,10 +50,10 @@ function recallInterval(previous:number,outcome:RecallOutcome){
  return outcome==='assisted'?1:outcome==='difficult'?Math.max(2,previous):Math.min(60,Math.max(4,previous*2));
 }
 
-function nextRecall(current:PracticeReview,outcome:RecallOutcome,at:Date,taskId?:string):PracticeReview{
+function nextRecall(current:PracticeReview,outcome:RecallOutcome,at:Date,taskId?:string,method?:RevisionMethod):PracticeReview{
  const interval=recallInterval(current.intervalDays,outcome);
  const next={...current,version:current.version+1,intervalDays:interval,due:addDays(today(at),interval),
-  lastRecall:{at:at.toISOString(),outcome,previousInterval:current.intervalDays,...(taskId?{taskId}:{})}};
+  lastRecall:{at:at.toISOString(),outcome,previousInterval:current.intervalDays,...(taskId?{taskId}:{}),...(method?{method}:{})}};
  delete next.pinnedDay;
  delete next.snoozedUntil;
  return next;
@@ -92,7 +93,7 @@ export function changePracticeReview(s:Workspace,edit:PracticeEdit,at:Date){
    const planned=revisionStates(s,day).get(key);
    if(planned?.taskId&&planned.state!=='completed')throw new RevisionListError('Record the outcome in your calendar recall for this problem.',409);
    if(current.lastRecall&&today(new Date(current.lastRecall.at))===day)throw new RevisionListError('You already recorded recall for this problem today.',409);
-   next=nextRecall(current,edit.outcome,at);
+   next=nextRecall(current,edit.outcome,at,undefined,edit.method);
   }else{
    next={...current,version:current.version+1};
    if(edit.action==='pin'){
@@ -118,8 +119,9 @@ export function applyCalendarRecall(s:Workspace,task:Task,at:Date){
  if(!current||current.paused||current.lastRecall?.taskId===task.id)return;
  // Calendar completion distinguishes independent from assisted, without
  // claiming a confident recall when the learner did not grade confidence.
- const outcome=task.completion.assistance==='Independent'?'difficult':'assisted';
- s.practiceReviews={...s.practiceReviews,[key]:nextRecall(current,outcome,at,task.id)};
+ const exercise=task.completion.revisionExercise;
+ const outcome=exercise?.outcome||(task.completion.assistance==='Independent'?'difficult':'assisted');
+ s.practiceReviews={...s.practiceReviews,[key]:nextRecall(current,outcome,at,task.id,exercise?.method)};
 }
 
 export function recallScheduleStates(s:Pick<Workspace,'tasks'|'practiceReviews'>,day=today()){

@@ -1,3 +1,5 @@
+import {revisionMethods} from '../lib/domain/revision-exercise.ts';
+import {recallOutcomes} from '../lib/domain/practice-schedule.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {z} from 'zod';
@@ -18,7 +20,7 @@ async function fixture(paused=false){
   '@/lib/server/http':{HttpError,version:z.number().int().positive(),body:(r:Request)=>r.json(),owner:async(r:Request)=>r.headers.get('x-owner')||alice,json:(v:unknown)=>Response.json(v),endpoint:async(run:()=>Promise<Response>)=>{try{return await run();}catch(e){return Response.json({error:e instanceof Error?e.message:'Failed',...(e instanceof Conflict?{code:'workspace_conflict'}:{})},{status:e instanceof Conflict?409:e instanceof HttpError?e.status:422});}}},
   '@/lib/server/store':{load:f.repository.load.bind(f.repository),save:async(owner:string,s:Workspace,revision:number)=>{s.revision=revision+1;if(!await f.repository.commit(owner,s,revision))throw new Conflict('Progress changed.');writes++;return s;}},
   '@/lib/server/credentials':{publicState:(s:Workspace)=>{const p=structuredClone(s);delete p._credentials;delete p._extensionDevices;return p;}},
-  '@/lib/domain/task-completion':completion,'@/lib/domain/session-finish':finishing,zod:{z},
+  '@/lib/domain/revision-exercise':{revisionMethods},'@/lib/domain/practice-schedule':{recallOutcomes},'@/lib/domain/task-completion':completion,'@/lib/domain/session-finish':finishing,zod:{z},
  };
  const route=moduleAt<typeof import('../app/api/tasks/route.ts')>('app/api/tasks/route.ts',dependencies);
  const before=(s:Workspace)=>({notes:s.tasks[0].notes,evidence:s.tasks[0].evidence,status:s.tasks[0].status,completedSteps:s.tasks[0].completedSteps||[]});
@@ -129,5 +131,27 @@ test('an optimistic conflict rolls back the entire standalone finish draft and r
   assert.equal((await send('pause',1)).status,422);let s=(await f.repository.load(alice))!;s.identity!.name='Unrelated edit';s.revision++;assert(await f.repository.commit(alice,s,s.revision-1));
   assert.equal((await send('finish',1)).status,409);s=(await f.repository.load(alice))!;assert.equal(s.tasks[0].notes,'My invariant');assert.equal(s.tasks[0].logged,5);assert.equal(s.sessions[0].endedAt,null);assert.equal(f.writes(),0);
   assert.equal((await send('finish',s.revision)).status,200);s=(await f.repository.load(alice))!;assert.equal(s.tasks[0].notes,'Draft kept\nSaved together.');assert.equal(s.tasks[0].logged,8);assert.equal(f.writes(),1);
+ }finally{await f.close();}
+});
+
+test('a calendar revision exercise records explicit self-report without a new submission or a running timer',async()=>{
+ const f=await fixture();
+ try{
+  const state=(await f.repository.load(alice))!;
+  state.sessions=[];
+  state.practiceReviews={'leetcode:two-sum':{version:1,intervalDays:3,due:'2026-11-04',enrolledAt:'2026-11-01T00:00:00.000Z'}};
+  state.revision++;
+  assert(await f.repository.commit(alice,state,state.revision-1));
+  const payload={revision:state.revision,expectedSessionId:null,closingReflection:'',revisionExercise:{method:'trace',outcome:'confident'}};
+  assert.equal((await f.send({...payload,assistance:'Assisted'})).status,422);
+  assert.equal((await f.send({...payload,status:'in_progress'})).status,422);
+  assert.equal((await f.send(payload)).status,200);
+  const saved=(await f.repository.load(alice))!;
+  assert.equal(saved.attempts.length,0);
+  assert.deepEqual(saved.tasks[0].completion?.revisionExercise,payload.revisionExercise);
+  assert.equal(saved.tasks[0].completion?.source,'self_reported');
+  assert.deepEqual(saved.tasks[0].completion?.evidenceIds,[]);
+  assert.equal(saved.practiceReviews?.['leetcode:two-sum'].intervalDays,6);
+  assert.equal(saved.practiceReviews?.['leetcode:two-sum'].lastRecall?.method,'trace');
  }finally{await f.close();}
 });

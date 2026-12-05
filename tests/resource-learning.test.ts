@@ -1,3 +1,5 @@
+import {revisionMethods} from '../lib/domain/revision-exercise.ts';
+import {recallOutcomes} from '../lib/domain/practice-schedule.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {updateLearningUnit,resourceProgress,taskResourceKind,isResourceLearningTask,learningUnitSchema,resourceUrl,type UnitDefinition} from '../lib/domain/resource-learning.ts';
@@ -66,7 +68,7 @@ test('owned resource route handles stale units, unrelated progress, foreign IDs 
 test('task completion must confirm the current unit version and saves no fabricated platform evidence',async()=>{
  const {t,s}=setup();for(const l of t.learningUnit!.lessons)change(t,{action:'lesson',lessonId:l.id,studied:true});change(t,{action:'answers',answers:{q1:'My recalled explanation'}});
  class HttpError extends Error{status:number;constructor(status:number,message:string){super(message);this.status=status;}}
- const route=moduleAt<typeof import('../app/api/tasks/route.ts')>('app/api/tasks/route.ts',{'zod':{z},'@/lib/domain/task-completion':completion,'@/lib/domain/session-finish':{finishTaskSession:()=>{throw Error('No focus session expected.');}},
+ const route=moduleAt<typeof import('../app/api/tasks/route.ts')>('app/api/tasks/route.ts',{'zod':{z},'@/lib/domain/revision-exercise':{revisionMethods},'@/lib/domain/practice-schedule':{recallOutcomes},'@/lib/domain/task-completion':completion,'@/lib/domain/session-finish':{finishTaskSession:()=>{throw Error('No focus session expected.');}},
  '@/lib/server/http':{HttpError,version:z.number().int().positive(),owner:async()=>alice,body:(r:Request)=>r.json(),json:(v:unknown)=>Response.json(v),endpoint:async(fn:()=>Promise<Response>)=>{try{return await fn();}catch(e){return Response.json({error:String(e)},{status:e instanceof HttpError?e.status:400});}}},
  '@/lib/server/store':{load:async()=>structuredClone(s),save:async(_owner:string,next:Workspace)=>next},'@/lib/server/credentials':{publicState:(v:Workspace)=>v}});
  const input={revision:s.revision,id:t.id,status:'independent',confirmOutcome:true,confirmCriteria:true,completionMode:'self_reported',assistance:'Independent',expectedLearningVersion:t.learningUnit!.version};

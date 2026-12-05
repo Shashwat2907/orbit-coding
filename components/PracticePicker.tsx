@@ -14,8 +14,8 @@ import {reviewDate} from './PracticeReviewControls';
 const modes:Record<PracticeMode,string>={mixed:'Any practice',revision:'Due revision',fresh:'New practice',upsolve:'Contest upsolve'};
 type Options=Omit<PracticeFilter,'day'|'offered'|'excluded'|'reviewedThisSession'>;
 export type PracticeSession={day:string;startedAt:string;offered:Map<string,number>;dismissed:string[];options:Options};
-export default function PracticePicker({s,day,session,updateSession,close,open,busy,mutate}:{
- s:Workspace;day:string;session:PracticeSession;updateSession:(update:(previous:PracticeSession)=>PracticeSession)=>void;close:(restore:boolean)=>void;open:(kind:string,id:string)=>void;busy:boolean;
+export default function PracticePicker({s,day,session,updateSession,close,open,revise,busy,mutate}:{
+ s:Workspace;day:string;session:PracticeSession;updateSession:(update:(previous:PracticeSession)=>PracticeSession)=>void;close:(restore:boolean)=>void;open:(kind:string,id:string)=>void;revise:(id:string,calendarTaskId?:string)=>void;busy:boolean;
  mutate:(path:string,payload:Record<string,unknown>)=>Promise<Workspace|null|undefined>;
 }){
  const selectedListAvailable=!session.options.listId||s.revisionLists?.some(list=>list.id===session.options.listId&&!list.archivedAt);
@@ -38,7 +38,9 @@ export default function PracticePicker({s,day,session,updateSession,close,open,b
  function start(current:PracticePick){
   const timestamp=Date.now();
   updateSession(previous=>({...previous,offered:new Map(previous.offered).set(current.identity,timestamp)}));
-  close(false);open(current.taskId?'task':'problem',current.taskId??current.problem.id);
+  close(false);
+  if(current.mode==='revision')revise(current.problem.id,current.taskId);
+  else open('problem',current.problem.id);
  }
  async function snooze(current:PracticePick){
   const review=s.practiceReviews?.[current.identity];
@@ -54,7 +56,7 @@ export default function PracticePicker({s,day,session,updateSession,close,open,b
    <h3>{pick.problem.title}</h3>
    <p className="quiet-note">{[practicePlatform(pick.identity)==='leetcode'?'LeetCode':practicePlatform(pick.identity)==='codeforces'?'Codeforces':'Saved problem',
     pick.date?reviewDate(pick.date):null,practiceDifficulty(pick.problem)!=='unknown'?practiceDifficulty(pick.problem).replace(/^./,c=>c.toUpperCase()):null,pick.estimatedMinutes?Math.ceil(pick.estimatedMinutes)+' min estimated':null].filter(Boolean).join(' · ')}</p>
-   <div className="practice-actions"><button type="button" className="button primary" onClick={()=>start(pick)}>Open problem <ArrowRight size={16}/></button><button type="button" className="button secondary" onClick={()=>next(pick)}><Shuffle size={15}/>Another problem</button></div>
+   <div className="practice-actions"><button type="button" className="button primary" onClick={()=>start(pick)}>{pick.mode==='revision'?'Revise':'Open problem'} <ArrowRight size={16}/></button><button type="button" className="button secondary" onClick={()=>next(pick)}><Shuffle size={15}/>Another problem</button></div>
    <details className="practice-reason"><summary>Why this one?</summary><p className="quiet-note">{pick.reason}</p>
     {pick.recallEvidence&&<p className="quiet-note"><button type="button" className="text-button" onClick={()=>{close(false);open('problem',pick.recallEvidence!.problemId);}}>{pick.recallEvidence.title} · {reviewDate(today(new Date(pick.recallEvidence.at)))} · {recallLabels[pick.recallEvidence.outcome]}</button></p>}
     {pick.evidence.length>0&&<ul>{pick.evidence.map(a=><li key={a.id}><button type="button" className="text-button" onClick={()=>{close(false);open('attempt-view',a.id);}}>{a.title} · {reviewDate(today(new Date(a.timestamp)))}</button></li>)}</ul>}

@@ -576,3 +576,18 @@ button{transition:background-color 120ms,color 120ms,border-color 120ms;filter:n
 .practice-import-rows li { padding-block:5px; overflow-wrap:anywhere; }
 .practice-import-rows li small { display:block; color:var(--muted); }
 .practice-import-undo .text-button { min-height:36px; display:inline-flex; align-items:center; gap:7px; }
+
+.revision-exercise { display:grid; gap:16px; min-width:0; }
+.revision-exercise p { margin:0; line-height:1.6; }
+.revision-exercise > label { display:grid; gap:5px; font-size:13px; }
+.revision-exercise > label small { color:var(--muted); }
+.revision-exercise textarea { width:100%; resize:vertical; min-height:96px; }
+.revision-exercise-method { border:0; margin:0; padding:0; min-width:0; }
+.revision-exercise-method legend { font-weight:600; margin-bottom:8px; padding:0; }
+.revision-exercise-method label { display:flex; align-items:center; gap:9px; min-height:38px; width:fit-content; font-size:14px; cursor:pointer; }
+.revision-exercise-method label input { width:18px; height:18px; min-height:0; padding:0; margin:0; flex:0 0 18px; accent-color:var(--accent); }
+.revision-exercise-method > .quiet-note { margin-top:8px; }
+.revision-exercise > button,.revision-reference { justify-self:start; }
+.revision-reference { display:inline-flex; align-items:center; gap:6px; }
+.revision-due-prompt { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px 14px; padding:10px 0; margin-bottom:12px; border-bottom:1px solid var(--line); }
+.practice-scheduled .scheduled-revision-actions { display:flex; align-items:center; flex-wrap:wrap; gap:4px 12px; }

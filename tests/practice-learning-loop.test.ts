@@ -159,3 +159,17 @@ test('a later independent recall opens a fresh variation and a correction can wi
  assert.equal(pickPractice(s,{...options,mode:'fresh'}),undefined);
  assert.equal(s.attempts[0].assistance,'Unknown');
 });
+
+test('revision starts with an optional exercise method and only an explicit outcome saves the recall',()=>{
+ const s=initialWorkspace(),a=problem(s,'prompted-recall');
+ change(s,a,{action:'enroll'});
+ assert.equal(practiceReview(s,a)?.lastRecall,undefined);
+ assert.throws(()=>change(s,a,{action:'recall',method:'automatic',outcome:'confident'},instant('2026-12-13')));
+ change(s,a,{action:'recall',method:'trace',outcome:'difficult'},instant('2026-12-13'));
+ const recall=practiceReview(s,a)!.lastRecall!;
+ assert.equal(recall.method,'trace');
+ assert.equal(s.attempts.length,0);
+ change(s,a,{action:'correct',recallAt:recall.at,outcome:'assisted'},instant('2026-12-13'));
+ assert.equal(practiceReview(s,a)?.lastRecall?.method,'trace');
+ assert.equal(practiceReview(s,a)?.due,'2026-12-14');
+});

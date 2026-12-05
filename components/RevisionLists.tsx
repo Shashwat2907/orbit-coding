@@ -13,8 +13,8 @@ import PracticeImportDialog from './PracticeImportDialog';
 import {reviewDate} from './PracticeReviewControls';
 import {RevisionPlanCreate} from './RevisionPlanDialog';
 type Mutate=(path:string,payload:Record<string,unknown>,method?:string)=>Promise<Workspace|null|undefined>;
-type Props={s:Workspace;busy:boolean;mutate:Mutate;open:(kind:string,id:string)=>void;selectedId?:string;select:(id:string)=>void;onDirty?:(dirty:boolean)=>void;reviewPlan?:(p:Proposal)=>void};
-export default function RevisionLists({s,busy,mutate,open,selectedId,select,onDirty,reviewPlan}:Props){
+type Props={s:Workspace;busy:boolean;mutate:Mutate;open:(kind:string,id:string)=>void;revise:(id:string,taskId?:string)=>void;selectedId?:string;select:(id:string)=>void;onDirty?:(dirty:boolean)=>void;reviewPlan?:(p:Proposal)=>void};
+export default function RevisionLists({s,busy,mutate,open,revise,selectedId,select,onDirty,reviewPlan}:Props){
  const [query,setQuery]=useState(''),[itemQuery,setItemQuery]=useState(''),[archived,setArchived]=useState(false),[platform,setPlatform]=useState('all'),[status,setStatus]=useState('all'),[error,setError]=useState(''),[editor,setEditor]=useState<{list?:RevisionList}|null>(null),[remove,setRemove]=useState<{listId:string;item:RevisionList['items'][number];position:number}|null>(null);
  const [importOpen,setImportOpen]=useState(false),[importStatus,setImportStatus]=useState('');
  const [selected,setSelected]=useState<{listId:string;ids:string[]}>({listId:'',ids:[]}),[planning,setPlanning]=useState(false);
@@ -29,7 +29,7 @@ export default function RevisionLists({s,busy,mutate,open,selectedId,select,onDi
  const scheduled=[...new Map(s.problems.map(problem=>[problemIdentity(problem.url),problem])).entries()]
   .flatMap(([identity,problem])=>{
    const review=s.practiceReviews?.[identity],state=recalls.get(identity);
-   return review&&!review.paused&&state?.date?[{problem,state}]:[];
+   return state?.date&&(review&&!review.paused||state.taskId&&state.state!=='completed')?[{problem,state}]:[];
   }).sort((a,b)=>a.state.date!.localeCompare(b.state.date!)||a.problem.title.localeCompare(b.problem.title));
  const due=scheduled.filter(({state})=>state.state==='due'||state.state==='learning_check').length;
  return <section className="revision-lists" aria-label="Personal revision lists">
@@ -39,8 +39,9 @@ export default function RevisionLists({s,busy,mutate,open,selectedId,select,onDi
   <details className="practice-scheduled">
    <summary>Scheduled revisions {scheduled.length>0&&<small>{due} due · {scheduled.length} scheduled</small>}</summary>
    {scheduled.length===0?<p className="quiet-note">Open a problem’s journal and add it under Revision to get a suggested date.</p>:<ul>{scheduled.map(({problem,state})=><li key={problem.id}>
-    <button className="text-button" onClick={()=>leaveDraft(()=>open(state.taskId?'task':'problem',state.taskId??problem.id))}>{problem.title}</button>
-    <small>{state.label} · {reviewDate(state.date!)}</small>
+    <button className="text-button" onClick={()=>leaveDraft(()=>open('problem',problem.id))}>{problem.title}</button>
+    <div className="scheduled-revision-actions"><small>{state.label} · {reviewDate(state.date!)}</small>
+     {(state.state==='due'||state.state==='learning_check')&&<button type="button" className="button secondary" disabled={busy} aria-label={'Revise '+problem.title} onClick={()=>leaveDraft(()=>revise(problem.id,state.taskId))}>Revise</button>}</div>
    </li>)}</ul>}
   </details>
   <div className="revision-lists-layout"><aside className="revision-list-sidebar" aria-label="Choose a revision list"><label className="inline-search"><Search size={16}/><input aria-label="Search revision lists" value={query} onChange={e=>leaveDraft(()=>setQuery(e.target.value))} placeholder="Find a list…"/></label><label className="toggle"><input type="checkbox" checked={archived} onChange={e=>leaveDraft(()=>setArchived(e.target.checked))}/>Archived lists</label><div className="revision-list-choices">{visible.map(l=><button key={l.id} aria-pressed={list?.id===l.id} className={list?.id===l.id?'selected':''} onClick={()=>leaveDraft(()=>select(l.id))}><Bookmark size={16}/><span><strong>{l.name}</strong><small>{l.items.length} saved problems</small></span></button>)}</div>{!visible.length&&<p className="quiet-note">{query?'No lists match this search.':archived?'No archived lists.':'Your lists will appear here.'}</p>}</aside>
