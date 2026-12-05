@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 import ts from 'typescript';
+import {coalescedRefresh} from '../lib/client/coalesced-refresh.ts';
 
 test('the installed relay turns a capture notification into a same-origin refresh hint without sending record data',async()=>{
  let listener;const posts=[],window={postMessage:(...args)=>posts.push(args)};
@@ -15,11 +16,12 @@ test('the installed relay turns a capture notification into a same-origin refres
 test('the actual workspace handler refreshes on a capture hint and rejects other origins/windows',async()=>{
  const source=await readFile(new URL('../components/WorkspaceApp.tsx',import.meta.url),'utf8');
  const handler=source.match(/const handler=async\(e:MessageEvent\)=>\{(.*?)\};window.addEventListener\('message',handler\)/s)?.[1];assert.ok(handler);
- let reads=0;const window={},context=vm.createContext({window,location:{origin:'http://localhost:5173'},reload:async()=>{reads++;}});
+ let reads=0;const window={},context=vm.createContext({window,location:{origin:'http://localhost:5173'},document:{hidden:false},captureRefreshPending:{current:false},reload:async()=>{reads++;}});
  vm.runInContext(ts.transpileModule('const handler=async(e:MessageEvent)=>{'+handler+'};',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,context);
  const receive=vm.runInContext('handler',context),data={channel:'orbit-extension',type:'capture-committed'};
  await receive({source:window,origin:'http://localhost:5173',data});assert.equal(reads,1);
  await receive({source:{},origin:'http://localhost:5173',data});await receive({source:window,origin:'https://other.invalid',data});assert.equal(reads,1);
+ context.document.hidden=true;await receive({source:window,origin:'http://localhost:5173',data});assert.equal(reads,1);assert.equal(context.captureRefreshPending.current,true);
 });
 
 test('returning to an Orbit tab refreshes immediately without waiting for the polling interval',async()=>{
@@ -34,4 +36,42 @@ test('returning to an Orbit tab refreshes immediately without waiting for the po
  document.hidden=false;document.emit('visibilitychange');assert.equal(reads,1,'A newly visible tab must not wait 30 seconds.');
  window.emit('focus');assert.equal(reads,2);document.hidden=true;window.emit('focus');assert.equal(reads,2);
  vm.runInContext('cleanup()',context);assert.equal(timers.size,0);document.hidden=false;document.emit('visibilitychange');window.emit('focus');assert.equal(reads,2);
+});
+
+
+test('a saved capture arriving during an edit refreshes when the edit finishes',async()=>{
+ const source=await readFile(new URL('../components/WorkspaceApp.tsx',import.meta.url),'utf8');
+ const file=ts.createSourceFile('WorkspaceApp.tsx',source,ts.ScriptTarget.ES2022,true,ts.ScriptKind.TSX);
+ const declarations=[],effects=[];
+ function visit(node){
+  if(ts.isFunctionDeclaration(node)&&node.name?.text==='reload')declarations.push(node.getText(file));
+  if(ts.isCallExpression(node)&&node.expression.getText(file)==='useEffect'&&node.arguments[1]?.getText(file)==='[busy]')effects.push(node.arguments[0].getText(file));
+  ts.forEachChild(node,visit);
+ }
+ visit(file);
+ assert.equal(declarations.length,1);
+ const requests=[],shown=[];
+ let busy=true;
+ const context=vm.createContext({
+  coalescedRefresh,refreshWorkspace:{current:null},readTag:{current:null},sRef:{current:{revision:4}},
+  captureRefreshPending:{current:false},busyRef:{get current(){return busy;}},
+  document:{hidden:false},get busy(){return busy;},AbortController,setTimeout,clearTimeout,
+  fetch:async(url)=>{requests.push(url);return {ok:true,json:async()=>({revision:5}),headers:new Headers()};},
+  setS:value=>shown.push(value.revision)
+ });
+ vm.runInContext(ts.transpileModule(declarations[0],{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,context);
+ const handler=source.match(/const handler=async\(e:MessageEvent\)=>\{(.*?)\};window.addEventListener\('message',handler\)/s)?.[1];
+ assert.ok(handler);
+ const window={};
+ Object.assign(context,{window,location:{origin:'http://localhost:5173'}});
+ vm.runInContext(ts.transpileModule('const receive=async(e:MessageEvent)=>{'+handler+'};',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,context);
+ const receive=vm.runInContext('receive',context);
+ await receive({source:window,origin:context.location.origin,data:{channel:'orbit-extension',type:'capture-committed'}});
+ await receive({source:window,origin:context.location.origin,data:{channel:'orbit-extension',type:'capture-committed'}});
+ assert.deepEqual(requests,[],'Background refresh waits for the active mutation');
+ busy=false;
+ for(const effect of effects)await vm.runInContext('('+effect+')()',context);
+ for(let i=0;i<8;i++)await Promise.resolve();
+ assert.deepEqual(requests,['/api/workspace'],'The saved capture is read when the edit settles');
+ assert.deepEqual(shown,[5]);
 });

@@ -21,12 +21,12 @@ function fixture(options:{denied?:boolean;duplicate?:boolean}={}){
 }
 test('device capture validates once and commits without serializing unrelated chat history',async t=>{
  const f=fixture(),response=await f.device.POST(f.request(),{params:Promise.resolve({operation:'capture'})});
- assert.equal(response.status,200);assert.deepEqual(await response.json(),{ok:true});assert.deepEqual(f.counts(),{authorizations:1,loads:1,projections:0,serializations:11,writes:1});
+ assert.equal(response.status,200);assert.match(response.headers.get('Server-Timing')||'',/^capture;dur=\d+\.\d, load;dur=\d+\.\d, prepare;dur=\d+\.\d, commit;dur=\d+\.\d$/);assert.deepEqual(await response.json(),{ok:true});assert.deepEqual(f.counts(),{authorizations:1,loads:1,projections:0,serializations:11,writes:1});
  t.diagnostic('Synthetic large-history device request: one authorization, no public projection, 11 serialized JSON bytes. This is not a measured live-device latency.');
 });
 test('website capture retains its full workspace response and duplicate device delivery stays acknowledged',async()=>{
  const full=fixture(),response=await full.website.POST(full.request());assert.equal(response.status,200);const state=await response.json() as Workspace;assert.equal(state.messages.length,500);assert.equal(state.attempts[0].id,'new-attempt');assert.equal(full.counts().projections,1);assert(full.counts().serializations>4_000_000);
- const duplicate=fixture({duplicate:true}),ack=await duplicate.device.POST(duplicate.request(),{params:Promise.resolve({operation:'capture'})});assert.deepEqual(await ack.json(),{ok:true,duplicate:true});assert.equal(duplicate.counts().writes,0);assert.equal(duplicate.counts().projections,0);
+ const duplicate=fixture({duplicate:true}),ack=await duplicate.device.POST(duplicate.request(),{params:Promise.resolve({operation:'capture'})});assert.match(ack.headers.get('Server-Timing')||'',/commit;dur=0\.0$/);assert.deepEqual(await ack.json(),{ok:true,duplicate:true});assert.equal(duplicate.counts().writes,0);assert.equal(duplicate.counts().projections,0);
 });
 test('compact device capture still rejects missing authorization, wrong owner and invalid platform data before storage',async()=>{
  const denied=fixture({denied:true}),response=await denied.device.POST(denied.request(),{params:Promise.resolve({operation:'capture'})});assert.equal(response.status,401);assert.equal(denied.counts().loads,0);

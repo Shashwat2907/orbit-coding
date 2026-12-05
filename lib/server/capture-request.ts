@@ -12,13 +12,27 @@ export async function captureRequest(r:Request,id:string,compact=false){
  if(expected&&expected!==id)throw new HttpError(409,'The extension is paired with a different workspace.');
  const raw=await body(r);
  const input=schema.parse(Object.fromEntries(Object.entries(raw).filter(([key])=>key!=='revision')));
+ const started=performance.now();
+ let loadMs=0,captureMs=0,saveMs=0;
+ const timed=(response:Response)=>{
+  if(compact)response.headers.set('Server-Timing',`capture;dur=${(performance.now()-started).toFixed(1)}, load;dur=${loadMs.toFixed(1)}, prepare;dur=${captureMs.toFixed(1)}, commit;dur=${saveMs.toFixed(1)}`);
+  return response;
+ };
  for(let retry=0;retry<3;retry++){
-  const s=await load(id),revision=s.revision;
-  if(!await capture(s,id,input))return json(compact?{ok:true,duplicate:true}:{duplicate:true});
+  const loading=performance.now(),s=await load(id),revision=s.revision;
+  loadMs+=performance.now()-loading;
+  const preparing=performance.now(),changed=await capture(s,id,input);
+  captureMs+=performance.now()-preparing;
+  if(!changed)return timed(json(compact?{ok:true,duplicate:true}:{duplicate:true}));
+  const saving=performance.now();
   try{
    const saved=await save(id,s,revision,'Import '+input.provider+' attempt');
-   return json(compact?{ok:true}:publicState(saved));
-  }catch(error){if(!(error instanceof Conflict)||retry===2)throw error;}
+   saveMs+=performance.now()-saving;
+   return timed(json(compact?{ok:true}:publicState(saved)));
+  }catch(error){
+   saveMs+=performance.now()-saving;
+   if(!(error instanceof Conflict)||retry===2)throw error;
+  }
  }
  throw new Conflict('Capture is still queued. Progress changed during delivery; it will retry.');
 }
