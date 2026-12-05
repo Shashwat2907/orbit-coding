@@ -564,3 +564,15 @@ button{transition:background-color 120ms,color 120ms,border-color 120ms;filter:n
 .practice-scheduled ul { list-style:none; padding:0; margin:0 0 12px; }
 .practice-scheduled li { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:2px 12px; border-top:1px solid var(--line); padding-block:5px; }
 .practice-scheduled li .text-button { text-align:start; min-height:36px; }
+
+.practice-import-form,.practice-import-preview { display:grid; gap:14px; min-width:0; }
+.practice-import-form > label { display:grid; gap:6px; font-size:13px; }
+.practice-import-form p,.practice-import-preview h3 { margin:0; }
+.practice-import-form textarea { resize:vertical; min-height:112px; }
+.practice-import-form > .button,.practice-import-preview > .button { justify-self:start; }
+.practice-import-preview { border-top:1px solid var(--line); padding-top:14px; }
+.practice-import-preview summary { cursor:pointer; padding-block:8px; }
+.practice-import-rows { max-height:240px; overflow:auto; padding-inline-start:24px; margin:0; }
+.practice-import-rows li { padding-block:5px; overflow-wrap:anywhere; }
+.practice-import-rows li small { display:block; color:var(--muted); }
+.practice-import-undo .text-button { min-height:36px; display:inline-flex; align-items:center; gap:7px; }

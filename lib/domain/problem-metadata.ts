@@ -20,7 +20,7 @@ export function updatePersonalTopics(problem:Problem,topics:string[],expected:st
  if(JSON.stringify(problem.personalTopics||[])!==JSON.stringify(expected))throw new Error('Your topics changed on another device. Your draft is preserved.');
  problem.personalTopics=topicLabels(topics);
 }
-export function addTrackedProblem(s:Workspace,input:{url:string;title?:string;notes?:string;personalTopics?:string[]},metadata:PlatformMetadata|null,at=new Date().toISOString()){
+export function addTrackedProblem(s:Pick<Workspace,'problems'>,input:{url:string;title?:string;notes?:string;personalTopics?:string[]},metadata:PlatformMetadata|null,at=new Date().toISOString()){
  const link=platformProblem(input.url),existing=s.problems.find(p=>problemIdentity(p.url)===problemIdentity(link.url));
  if(existing)return {problem:existing,created:false};
  const fallback=link.provider==='leetcode'?link.key.replaceAll('-',' '):link.key.replace(':',' ');

@@ -2,11 +2,14 @@ import {z} from 'zod';
 import {problemIdentity} from './problem-history.ts';
 import {complete,today} from './planning.ts';
 import type {Workspace,Problem,RevisionList,Task} from './types.ts';
-export const revisionListSchema=z.object({id:z.string().guid(),name:z.string().trim().min(1).max(80),description:z.string().max(1000),version:z.number().int().positive(),createdAt:z.string().datetime(),updatedAt:z.string().datetime(),archivedAt:z.string().datetime().optional(),items:z.array(z.object({id:z.string().guid(),problemId:z.string().min(1).max(240),identity:z.string().min(1).max(1200),title:z.string().max(500),addedAt:z.string().datetime(),note:z.string().max(1000)}).strict()).max(200)}).strict();
+export const revisionListSchema=z.object({practiceImport:z.object({createdProblemIds:z.array(z.uuid()).max(200)}).strict().optional(),id:z.string().guid(),name:z.string().trim().min(1).max(80),description:z.string().max(1000),version:z.number().int().positive(),createdAt:z.string().datetime(),updatedAt:z.string().datetime(),archivedAt:z.string().datetime().optional(),items:z.array(z.object({id:z.string().guid(),problemId:z.string().min(1).max(240),identity:z.string().min(1).max(1200),title:z.string().max(500),addedAt:z.string().datetime(),note:z.string().max(1000)}).strict()).max(200)}).strict();
 export const revisionListsSchema=z.array(revisionListSchema).max(50).superRefine((lists,ctx)=>{
  if(new Set(lists.map(l=>l.id)).size!==lists.length||new Set(lists.map(l=>l.name.toLowerCase())).size!==lists.length)ctx.addIssue({code:'custom',message:'Duplicate revision lists.'});
  if(lists.reduce((n,l)=>n+l.items.length,0)>2000)ctx.addIssue({code:'custom',message:'Keep at most 2,000 saved list entries.'});
- for(const l of lists)if(new Set(l.items.map(i=>i.id)).size!==l.items.length||new Set(l.items.map(i=>i.identity)).size!==l.items.length)ctx.addIssue({code:'custom',message:'Duplicate entries in a revision list.'});
+ for(const l of lists){
+  if(new Set(l.items.map(i=>i.id)).size!==l.items.length||new Set(l.items.map(i=>i.identity)).size!==l.items.length)ctx.addIssue({code:'custom',message:'Duplicate entries in a revision list.'});
+  if(l.practiceImport&&new Set(l.practiceImport.createdProblemIds).size!==l.practiceImport.createdProblemIds.length)ctx.addIssue({code:'custom',message:'Duplicate imported problem identifiers.'});
+ }
 });
 export class RevisionListError extends Error {status:number;constructor(message:string,status=422){super(message);this.status=status;}}
 export function savedProblem(s:Pick<Workspace,'problems'>,item:RevisionList['items'][number]):Problem|undefined {
