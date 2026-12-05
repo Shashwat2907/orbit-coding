@@ -2,7 +2,7 @@ import {learningAttempt} from './learning-evidence.ts';
 import {accepted,problemIdentity} from './problem-history.ts';
 import {problemTopics} from './problem-metadata.ts';
 import {today} from './planning.ts';
-import {recallScheduleStates} from './practice-schedule.ts';
+import {recallScheduleStates,type RecallOutcome} from './practice-schedule.ts';
 import type {Attempt,Problem,Workspace} from './types.ts';
 
 export type PracticeMode='mixed'|'revision'|'fresh'|'upsolve';
@@ -12,9 +12,10 @@ export type PracticeFilter={
  listId?:string; difficulty?:string; contest?:string; excluded?:readonly string[];
  offered?:ReadonlyMap<string,number>; reviewedThisSession?:boolean;
 };
+export type RecallEvidence={problemId:string;title:string;at:string;outcome:RecallOutcome};
 export type PracticePick={
  problem:Problem; identity:string; mode:Exclude<PracticeMode,'mixed'>;
- rulesVersion:1; reason:string; evidence:Attempt[]; date?:string; taskId?:string; estimatedMinutes?:number;
+ rulesVersion:1; reason:string; evidence:Attempt[]; recallEvidence?:RecallEvidence; date?:string; taskId?:string; estimatedMinutes?:number;
 };
 type PracticeWorkspace=Pick<Workspace,'problems'|'attempts'|'tasks'|'practiceReviews'|'practicePreviouslyAttempted'|'revisionLists'>;
 
@@ -83,6 +84,22 @@ export function pickPractice(s:PracticeWorkspace,filter:PracticeFilter):Practice
    }
   }
  }
+ const transferByTopic=new Map<string,{tag:string;recall:RecallEvidence;attempt:Attempt}>();
+ for(const [identity,problem] of allProblems){
+  const recall=s.practiceReviews?.[identity]?.lastRecall;
+  if(!recall||recall.outcome==='assisted')continue;
+  const recalledDay=today(new Date(recall.at));
+  if(recalledDay>filter.day)continue;
+  const prior=(attemptsByProblem.get(identity)||[]).filter(attempt=>accepted(attempt)&&today(new Date(attempt.timestamp))<recalledDay)
+   .sort((left,right)=>right.timestamp.localeCompare(left.timestamp))[0];
+  if(!prior)continue;
+  for(const tag of topics(problem)){
+   const key=practicePlatform(identity)+':'+tag,stored=transferByTopic.get(key);
+   if(!stored||stored.recall.at<recall.at||stored.recall.at===recall.at&&problem.id<stored.recall.problemId){
+    transferByTopic.set(key,{tag,recall:{problemId:problem.id,title:problem.title,at:recall.at,outcome:recall.outcome},attempt:prior});
+   }
+  }
+ }
  const recalls=recallScheduleStates(s,filter.day),excluded=new Set(filter.excluded);
  const taskMinutesById=new Map(s.tasks.map(task=>[task.id,task.minutes]));
  const plannedMinutes=new Map<string,number>();
@@ -134,10 +151,12 @@ export function pickPractice(s:PracticeWorkspace,filter:PracticeFilter):Practice
   const evidence=tags.map(tag=>({tag,attempts:corroboratedTopics.get(platform+':'+tag)||[]}))
    .filter(match=>match.attempts.length)
    .sort((a,b)=>b.attempts.length-a.attempts.length||a.tag.localeCompare(b.tag))[0];
-  if(!evidence&&!pool&&!(filter.platform!=='any'&&filter.difficulty))continue;
+  const transfer=tags.flatMap(tag=>{const match=transferByTopic.get(platform+':'+tag);return match?[match]:[];})
+   .sort((a,b)=>b.recall.at.localeCompare(a.recall.at)||a.tag.localeCompare(b.tag))[0];
+  if(!transfer&&!evidence&&!pool&&!(filter.platform!=='any'&&filter.difficulty))continue;
   evidencePerPick.set(identity,evidence?.attempts.length||0);
-  fresh.push({...result,mode:'fresh',evidence:evidence?.attempts.slice(0,3)||[],
-   reason:evidence?'This uses '+evidence.tag+', a topic you solved independently on separate days.':pool?'This is in the list you chose and has no recorded attempt.':'This matches the platform and difficulty you chose.'});
+  fresh.push({...result,mode:'fresh',recallEvidence:transfer?.recall,evidence:transfer?[transfer.attempt]:(evidence?.attempts.slice(0,3)||[]),
+   reason:transfer?'Try applying '+transfer.tag+' to a new problem after recalling the approach on '+transfer.recall.title+'.':evidence?'This uses '+evidence.tag+', a topic you solved independently on separate days.':pool?'This is in the list you chose and has no recorded attempt.':'This matches the platform and difficulty you chose.'});
  }
  const tie=(a:PracticePick,b:PracticePick)=>(filter.offered?.get(a.identity)??0)-(filter.offered?.get(b.identity)??0)||a.identity.localeCompare(b.identity);
  reviews.sort((a,b)=>{
@@ -145,7 +164,7 @@ export function pickPractice(s:PracticeWorkspace,filter:PracticeFilter):Practice
   return Number(right.pinned)-Number(left.pinned)||right.overdue-left.overdue||tie(a,b);
  });
  upsolves.sort((a,b)=>Number(Boolean(b.evidence.length))-Number(Boolean(a.evidence.length))||distance.get(a.identity)!-distance.get(b.identity)!||tie(a,b));
- fresh.sort((a,b)=>evidencePerPick.get(b.identity)!-evidencePerPick.get(a.identity)!||distance.get(a.identity)!-distance.get(b.identity)!||tie(a,b));
+ fresh.sort((a,b)=>Number(Boolean(b.recallEvidence))-Number(Boolean(a.recallEvidence))||evidencePerPick.get(b.identity)!-evidencePerPick.get(a.identity)!||distance.get(a.identity)!-distance.get(b.identity)!||tie(a,b));
  if(filter.mode==='revision')return reviews[0];
  if(filter.mode==='upsolve')return upsolves[0];
  if(filter.mode==='fresh')return fresh[0];

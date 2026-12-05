@@ -111,3 +111,51 @@ test('cold start uses explicit choices and contest practice stays within the sel
  assert.equal(pickPractice(s,{...options,mode:'upsolve',contest:'42',excluded:[problemIdentity(a.url),problemIdentity(b.url)]}),undefined);
  assert.equal(pickPractice(s,{...options,mode:'upsolve',contest:'43'})?.problem.id,foreign.id);
 });
+
+test('a completed calendar recall leaves its task intact and the next dates belong to the scheduler',()=>{
+ const s=initialWorkspace(),a=problem(s,'calendar-follow-through'),key=problemIdentity(a.url);
+ change(s,a,{action:'enroll'});
+ const task=revision(a,'2026-12-10');
+ s.tasks.push(task);
+ task.completion={source:'self_reported',at:instant('2026-12-10').toISOString(),assistance:'Independent',evidenceIds:[]};task.status='independent';
+ applyCalendarRecall(s,task,instant('2026-12-10'));
+ assert.equal(recallScheduleStates(s,'2026-12-12').get(key)?.state,'upcoming');
+ assert.equal(recallScheduleStates(s,'2026-12-13').get(key)?.state,'due');
+ assert.equal(pickPractice(s,options)?.problem.id,a.id);
+ assert.equal(pickPractice(s,options)?.taskId,undefined);
+ assert.throws(()=>change(s,a,{action:'correct',recallAt:task.completion!.at,outcome:'confident'},instant('2026-12-13')),/cannot be corrected/);
+ change(s,a,{action:'recall',outcome:'confident'},instant('2026-12-13'));
+ assert.equal(practiceReview(s,a)?.due,'2026-12-19');
+ assert.equal(task.status,'independent');assert.equal(task.date,'2026-12-10');
+});
+
+test('the latest recall can be corrected from its original date and interval without claiming a delayed new review',()=>{
+ const s=initialWorkspace(),a=problem(s,'correction');
+ change(s,a,{action:'enroll'});
+ change(s,a,{action:'recall',outcome:'assisted'},instant('2026-12-10'));
+ const recallAt=practiceReview(s,a)!.lastRecall!.at;
+ change(s,a,{action:'pin',day:'2026-12-24'},instant('2026-12-11'));
+ change(s,a,{action:'snooze',until:'2026-12-16'},instant('2026-12-11'));
+ change(s,a,{action:'correct',outcome:'confident',recallAt},instant('2026-12-12'));
+ let review=practiceReview(s,a)!;
+ assert.equal(review.due,'2026-12-16');assert.equal(review.intervalDays,6);
+ assert.equal(review.pinnedDay,'2026-12-24');assert.equal(review.snoozedUntil,'2026-12-16');assert.equal(review.lastRecall?.at,recallAt);
+ assert.equal(change(s,a,{action:'correct',outcome:'confident',recallAt},instant('2026-12-13')),false);
+ change(s,a,{action:'correct',outcome:'difficult',recallAt},instant('2026-12-13'));
+ review=practiceReview(s,a)!;assert.equal(review.due,'2026-12-13');
+ assert.throws(()=>change(s,a,{action:'correct',outcome:'assisted',recallAt:instant('2026-12-13').toISOString()}),/cannot be corrected/);
+});
+
+test('a later independent recall opens a fresh variation and a correction can withdraw that evidence',()=>{
+ const s=initialWorkspace(),a=problem(s,'original'),b=problem(s,'variant'),aided=problem(s,'unrelated');
+ aided.platformTags=['Trees'];
+ s.attempts=[attempt(a,'accepted','2026-12-06','Unknown')];
+ change(s,a,{action:'enroll'});assert.equal(pickPractice(s,{...options,mode:'fresh'}),undefined);
+ change(s,a,{action:'recall',outcome:'difficult'},instant('2026-12-13'));
+ const pick=pickPractice(s,{...options,mode:'fresh'})!;
+ assert.equal(pick.problem.id,b.id);assert.equal(pick.recallEvidence?.problemId,a.id);assert.equal(pick.evidence[0].id,'accepted');
+ const recallAt=practiceReview(s,a)!.lastRecall!.at;
+ change(s,a,{action:'correct',outcome:'assisted',recallAt},instant('2026-12-13'));
+ assert.equal(pickPractice(s,{...options,mode:'fresh'}),undefined);
+ assert.equal(s.attempts[0].assistance,'Unknown');
+});

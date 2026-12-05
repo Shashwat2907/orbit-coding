@@ -4,6 +4,7 @@ import {addDays,today} from '@/lib/domain/planning';
 import {ArrowRight,Shuffle} from 'lucide-react';
 import {pickPractice,practiceContests,practiceDifficulty,practicePlatform,type PracticeFilter,type PracticeMode,type PracticePick,type PracticePlatform} from '@/lib/domain/practice-picker';
 import {revisionTask} from '@/lib/domain/revision-lists';
+import {recallLabels} from '@/lib/domain/practice-schedule';
 import type {Workspace} from '@/lib/domain/types';
 import Dialog from './Dialog';
 import OrbitSelect from './OrbitSelect';
@@ -14,10 +15,11 @@ const modes:Record<PracticeMode,string>={mixed:'Any practice',revision:'Due revi
 type Options=Omit<PracticeFilter,'day'|'offered'|'excluded'|'reviewedThisSession'>;
 export type PracticeSession={day:string;startedAt:string;offered:Map<string,number>;dismissed:string[];options:Options};
 export default function PracticePicker({s,day,session,updateSession,close,open,busy,mutate}:{
- s:Workspace;day:string;session:PracticeSession;updateSession:(update:(previous:PracticeSession)=>PracticeSession)=>void;close:()=>void;open:(kind:string,id:string)=>void;busy:boolean;
+ s:Workspace;day:string;session:PracticeSession;updateSession:(update:(previous:PracticeSession)=>PracticeSession)=>void;close:(restore:boolean)=>void;open:(kind:string,id:string)=>void;busy:boolean;
  mutate:(path:string,payload:Record<string,unknown>)=>Promise<Workspace|null|undefined>;
 }){
- const options=session.options;
+ const selectedListAvailable=!session.options.listId||s.revisionLists?.some(list=>list.id===session.options.listId&&!list.archivedAt);
+ const options=selectedListAvailable?session.options:{...session.options,listId:undefined};
  const [skips,setSkips]=useState<string[]>([]),[message,setMessage]=useState('');
  const contests=practiceContests(s.attempts),lists=s.revisionLists?.filter(list=>!list.archivedAt)||[];
  const activeDay=session.day===day;
@@ -36,7 +38,7 @@ export default function PracticePicker({s,day,session,updateSession,close,open,b
  function start(current:PracticePick){
   const timestamp=Date.now();
   updateSession(previous=>({...previous,offered:new Map(previous.offered).set(current.identity,timestamp)}));
-  close();open(current.taskId?'task':'problem',current.taskId??current.problem.id);
+  close(false);open(current.taskId?'task':'problem',current.taskId??current.problem.id);
  }
  async function snooze(current:PracticePick){
   const review=s.practiceReviews?.[current.identity];
@@ -46,7 +48,7 @@ export default function PracticePicker({s,day,session,updateSession,close,open,b
   }else setMessage('The snooze could not be saved. Check the revision date and try again.');
  }
  const activeSession=s.sessions.find(session=>!session.endedAt),activeTask=s.tasks.find(task=>task.id===activeSession?.taskId);
- return <Dialog title="Pick for me" onClose={close}><div className="practice-picker">
+ return <Dialog title="Pick for me" onClose={()=>close(true)}><div className="practice-picker">
   {pick?<div className="practice-choice" aria-live="polite">
    <span className="problem-platform"><PlatformIcon provider={practicePlatform(pick.identity)}/>{pick.mode==='revision'?'Revision':pick.mode==='upsolve'?'Contest upsolve':'New practice'}</span>
    <h3>{pick.problem.title}</h3>
@@ -54,7 +56,8 @@ export default function PracticePicker({s,day,session,updateSession,close,open,b
     pick.date?reviewDate(pick.date):null,practiceDifficulty(pick.problem)!=='unknown'?practiceDifficulty(pick.problem).replace(/^./,c=>c.toUpperCase()):null,pick.estimatedMinutes?Math.ceil(pick.estimatedMinutes)+' min estimated':null].filter(Boolean).join(' · ')}</p>
    <div className="practice-actions"><button type="button" className="button primary" onClick={()=>start(pick)}>Open problem <ArrowRight size={16}/></button><button type="button" className="button secondary" onClick={()=>next(pick)}><Shuffle size={15}/>Another problem</button></div>
    <details className="practice-reason"><summary>Why this one?</summary><p className="quiet-note">{pick.reason}</p>
-    {pick.evidence.length>0&&<ul>{pick.evidence.map(a=><li key={a.id}><button type="button" className="text-button" onClick={()=>{close();open('attempt-view',a.id);}}>{a.title} · {reviewDate(today(new Date(a.timestamp)))}</button></li>)}</ul>}
+    {pick.recallEvidence&&<p className="quiet-note"><button type="button" className="text-button" onClick={()=>{close(false);open('problem',pick.recallEvidence!.problemId);}}>{pick.recallEvidence.title} · {reviewDate(today(new Date(pick.recallEvidence.at)))} · {recallLabels[pick.recallEvidence.outcome]}</button></p>}
+    {pick.evidence.length>0&&<ul>{pick.evidence.map(a=><li key={a.id}><button type="button" className="text-button" onClick={()=>{close(false);open('attempt-view',a.id);}}>{a.title} · {reviewDate(today(new Date(a.timestamp)))}</button></li>)}</ul>}
    </details>
    <div className="practice-actions"><button type="button" className="text-button" onClick={()=>next(pick,true)}>Hide for this session</button>
     {pick.mode==='revision'&&!pick.taskId&&s.practiceReviews?.[pick.identity]&&<button type="button" className="text-button" disabled={busy} onClick={()=>void snooze(pick)}>Snooze until tomorrow</button>}
@@ -74,6 +77,6 @@ export default function PracticePicker({s,day,session,updateSession,close,open,b
     {(options.mode==='mixed'||options.mode==='upsolve')&&contests.length>0&&<label>Codeforces contest<OrbitSelect aria-label="Codeforces contest" value={options.contest||''} onChange={e=>find({...options,contest:e.target.value||undefined})}><option value="">None selected</option>{contests.map(id=><option key={id} value={id}>{'Contest #'+id}</option>)}</OrbitSelect></label>}
    </div>
   </details>
-  {activeTask&&<button type="button" className="text-button" onClick={()=>{close();open('task',activeTask.id);}}>Resume {activeTask.title}</button>}
+  {activeTask&&<button type="button" className="text-button" onClick={()=>{close(false);open('task',activeTask.id);}}>Resume {activeTask.title}</button>}
  </div></Dialog>;
 }

@@ -10,15 +10,18 @@ import type {Workspace} from '@/lib/domain/types';
 export const reviewDate=(day:string)=>formatCalendarDay(day,{day:'numeric',month:'short',year:'numeric'});
 type Edit=PracticeEdit extends infer Action?Action extends PracticeEdit?Omit<Action,'revision'|'problemId'|'operationId'|'expectedVersion'>:never:never;
 
-export default function PracticeReviewControls({problemId,review,calendar,busy,mutate,openTask}:{
+export default function PracticeReviewControls({problemId,review,calendar,busy,mutate,openTask,pickNext}:{
  problemId:string;review?:PracticeReview;calendar?:RevisionState;busy:boolean;
  mutate:(path:string,payload:Record<string,unknown>)=>Promise<Workspace|null|undefined>;
- openTask:(id:string)=>void;
+ openTask:(id:string)=>void;pickNext?:()=>void;
 }){
+ const [correctingRecall,setCorrectingRecall]=useState<string|null>(null);
  const [pinned,setPinned]=useState<string|null>(null),[saving,setSaving]=useState(false),[message,setMessage]=useState('');
  const pending=useRef<{fingerprint:string;operationId:string;expectedVersion:number}|null>(null);
  const day=today(),reviewedToday=review?.lastRecall&&today(new Date(review.lastRecall.at))===day;
  const due=review?.pinnedDay??review?.due;
+ const upcomingCalendar=calendar?.state!=='completed'?calendar:undefined;
+ const last=review?.lastRecall,correctable=last?.previousInterval&&!last.taskId;
  async function apply(action:Edit){
   if(saving||busy)return;
   const fingerprint=JSON.stringify(action);
@@ -29,16 +32,16 @@ export default function PracticeReviewControls({problemId,review,calendar,busy,m
   setSaving(true);setMessage('');
   try{
    if(await mutate('practice-review',{...action,problemId,operationId,expectedVersion})){
-    setPinned(null);setMessage('Revision schedule saved.');pending.current=null;
+    setPinned(null);setCorrectingRecall(null);setMessage(action.action==='correct'?'Recall corrected.':'Revision schedule saved.');pending.current=null;
    }else setMessage('Check the saved schedule before trying again.');
   }finally{setSaving(false);}
  }
  return <details className="practice-review">
-  <summary><CalendarDays size={16}/>Revision {calendar?.taskId&&calendar.date?<small>{reviewDate(calendar.date)} · Calendar</small>:due&&review&&!review.paused?<small>{reviewDate(due)}{review.snoozedUntil&&review.snoozedUntil>day?' · Snoozed':''}</small>:null}</summary>
+  <summary><CalendarDays size={16}/>Revision {upcomingCalendar?.taskId&&upcomingCalendar.date?<small>{reviewDate(upcomingCalendar.date)} · Calendar</small>:due&&review&&!review.paused?<small>{reviewDate(due)}{review.snoozedUntil&&review.snoozedUntil>day?' · Snoozed':''}</small>:null}</summary>
   <div className="practice-review-body">
-   {calendar?.taskId&&<><p className="quiet-note">This recall is on your calendar.</p><button type="button" className="button secondary" onClick={()=>openTask(calendar.taskId!)}>Open calendar recall</button></>}
+   {upcomingCalendar?.taskId&&<><p className="quiet-note">This recall is on your calendar.</p><button type="button" className="button secondary" onClick={()=>openTask(upcomingCalendar.taskId!)}>Open calendar recall</button></>}
    {!review||review.paused?<button type="button" className="button secondary" disabled={busy||saving} onClick={()=>void apply({action:'enroll'})}>{review?.paused?'Resume revision schedule':'Add to revision schedule'}</button>:<>
-    {!calendar?.taskId&&<><p className="quiet-note">{reviewedToday?'You recorded today’s recall.':'Try reconstructing the approach from memory, then record how it went.'}</p>
+    {!upcomingCalendar?.taskId&&<><p className="quiet-note">{reviewedToday?'You recorded today’s recall.':'Try reconstructing the approach from memory, then record how it went.'}</p>
     <div className="practice-actions">{recallOutcomes.map(outcome=><button type="button" className="button secondary" key={outcome} disabled={busy||saving||Boolean(reviewedToday)} onClick={()=>void apply({action:'recall',outcome})}>{recallLabels[outcome]}</button>)}</div>
     <div className="practice-actions">
      <button type="button" className="text-button" disabled={busy||saving} onClick={()=>setPinned(pinned===null?due||day:null)}>{review.pinnedDay?'Change pinned date':'Choose a date'}</button>
@@ -52,8 +55,15 @@ export default function PracticeReviewControls({problemId,review,calendar,busy,m
     </form>}</>}
     <button type="button" className="text-button" disabled={busy||saving} onClick={()=>void apply({action:'pause'})}>Pause revision schedule</button>
    </>}
-   {review?.lastRecall&&<p className="quiet-note">Last recall · {reviewDate(today(new Date(review.lastRecall.at)))} · {recallLabels[review.lastRecall.outcome]}</p>}
+   {last&&<p className="quiet-note">Last recall · {reviewDate(today(new Date(last.at)))} · {recallLabels[last.outcome]}</p>}
+   {last&&correctable&&(correctingRecall===last.at
+    ?<div className="practice-actions" role="group" aria-label="Correct recall outcome">
+      {recallOutcomes.filter(outcome=>outcome!==last.outcome).map(outcome=><button type="button" className="button secondary" key={outcome} disabled={busy||saving} onClick={()=>void apply({action:'correct',recallAt:last.at,outcome})}>{recallLabels[outcome]}</button>)}
+      <button type="button" className="text-button" onClick={()=>setCorrectingRecall(null)} disabled={saving}>Cancel</button>
+     </div>
+    :<button type="button" className="text-button" disabled={busy||saving} onClick={()=>setCorrectingRecall(last.at)}>Correct last recall</button>)}
    {message&&<p className="quiet-note" role="status">{message}</p>}
+   {reviewedToday&&pickNext&&<button type="button" className="button secondary" disabled={busy||saving} onClick={pickNext}>Pick another problem</button>}
   </div>
  </details>;
 }

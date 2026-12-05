@@ -12,12 +12,13 @@ export const recallLabels:Record<RecallOutcome,string>={
 };
 
 const date=z.iso.date();
+const intervalDays=z.number().int().min(1).max(60);
 const scheduleEntry=z.object({
  version:z.number().int().positive(),
  enrolledAt:z.iso.datetime(),
- intervalDays:z.number().int().min(1).max(60),
+ intervalDays,
  due:z.iso.date(),
- lastRecall:z.object({at:z.iso.datetime(),outcome:z.enum(recallOutcomes),taskId:z.string().max(240).optional()}).strict().optional(),
+ lastRecall:z.object({at:z.iso.datetime(),outcome:z.enum(recallOutcomes),previousInterval:intervalDays.optional(),taskId:z.string().max(240).optional()}).strict().optional(),
  pinnedDay:date.optional(),
  snoozedUntil:date.optional(),
  paused:z.boolean().optional(),
@@ -32,6 +33,7 @@ const edit={problemId:z.string().min(1).max(240),expectedVersion:z.number().int(
 export const practiceEditSchema=z.discriminatedUnion('action',[
  z.object({...edit,action:z.literal('enroll')}).strict(),
  z.object({...edit,action:z.literal('recall'),outcome:z.enum(recallOutcomes)}).strict(),
+ z.object({...edit,action:z.literal('correct'),recallAt:z.iso.datetime(),outcome:z.enum(recallOutcomes)}).strict(),
  z.object({...edit,action:z.literal('pin'),day:date.nullable()}).strict(),
  z.object({...edit,action:z.literal('snooze'),until:date.nullable()}).strict(),
  z.object({...edit,action:z.literal('pause')}).strict(),
@@ -43,9 +45,14 @@ export function practiceReview(s:Pick<Workspace,'practiceReviews'>,problem:Probl
  return s.practiceReviews&&Object.hasOwn(s.practiceReviews,key)?s.practiceReviews[key]:undefined;
 }
 
+function recallInterval(previous:number,outcome:RecallOutcome){
+ return outcome==='assisted'?1:outcome==='difficult'?Math.max(2,previous):Math.min(60,Math.max(4,previous*2));
+}
+
 function nextRecall(current:PracticeReview,outcome:RecallOutcome,at:Date,taskId?:string):PracticeReview{
- const interval=outcome==='assisted'?1:outcome==='difficult'?Math.max(2,current.intervalDays):Math.min(60,Math.max(4,current.intervalDays*2));
- const next={...current,version:current.version+1,intervalDays:interval,due:addDays(today(at),interval),lastRecall:{at:at.toISOString(),outcome,...(taskId?{taskId}:{})}};
+ const interval=recallInterval(current.intervalDays,outcome);
+ const next={...current,version:current.version+1,intervalDays:interval,due:addDays(today(at),interval),
+  lastRecall:{at:at.toISOString(),outcome,previousInterval:current.intervalDays,...(taskId?{taskId}:{})}};
  delete next.pinnedDay;
  delete next.snoozedUntil;
  return next;
@@ -65,7 +72,13 @@ export function changePracticeReview(s:Workspace,edit:PracticeEdit,at:Date){
  if(edit.action==='enroll'&&current&&!current.paused)return false;
  if((current?.version??0)!==edit.expectedVersion)throw new RevisionListError('Your revision schedule changed. Review the saved date before trying again.',409);
  let next:PracticeReview;
- if(edit.action==='enroll'){
+ if(edit.action==='correct'){
+  const recall=current?.lastRecall;
+  if(!current||!recall?.previousInterval||recall.taskId||recall.at!==edit.recallAt)throw new RevisionListError('This recall cannot be corrected here. Reopen the problem to see its current record.',409);
+  if(recall.outcome===edit.outcome)return false;
+  const interval=recallInterval(recall.previousInterval,edit.outcome);
+  next={...current,version:current.version+1,intervalDays:interval,due:addDays(today(new Date(recall.at)),interval),lastRecall:{...recall,outcome:edit.outcome}};
+ }else if(edit.action==='enroll'){
   if(current){
    next={...current,paused:false,version:current.version+1};
   }else{
@@ -77,7 +90,7 @@ export function changePracticeReview(s:Workspace,edit:PracticeEdit,at:Date){
   if(!current||current.paused)throw new RevisionListError('Add this problem to your schedule first.');
   if(edit.action==='recall'){
    const planned=revisionStates(s,day).get(key);
-   if(planned?.taskId)throw new RevisionListError('Record the outcome in your calendar recall for this problem.',409);
+   if(planned?.taskId&&planned.state!=='completed')throw new RevisionListError('Record the outcome in your calendar recall for this problem.',409);
    if(current.lastRecall&&today(new Date(current.lastRecall.at))===day)throw new RevisionListError('You already recorded recall for this problem today.',409);
    next=nextRecall(current,edit.outcome,at);
   }else{
@@ -113,7 +126,7 @@ export function recallScheduleStates(s:Pick<Workspace,'tasks'|'practiceReviews'>
  const states=revisionStates(s,day);
  for(const [key,review] of Object.entries(s.practiceReviews||{})){
   const calendar=states.get(key);
-  if(review.paused||calendar?.taskId)continue;
+  if(review.paused||(calendar?.taskId&&calendar.state!=='completed'))continue;
   const date=review.pinnedDay??review.due;
   const snoozed=Boolean(review.snoozedUntil&&review.snoozedUntil>day);
   states.set(key,{state:!snoozed&&date<=day?'due':'upcoming',label:snoozed?'Snoozed':date<=day?'Recall due':'Recall scheduled',taskId:undefined,date:snoozed?review.snoozedUntil:date});
