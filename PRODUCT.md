@@ -25,6 +25,7 @@ Orbit is the workspace and Orby is the companion. The approved references are Br
 ## Product Principles
 
 - Practice works without answering a questionnaire or enabling AI.
-- Show a brief observation only when evidence supports it. Let the learner inspect, correct, dismiss or forget it.
+- Put the suggested problem and review day first. Keep supporting evidence available on request. Let the learner inspect, correct, dismiss or forget it.
+- Keep visual Orby scoped to enabled coding pages. Learners can invite help or enable a quiet offer after repeated difficulty.
 - Distinguish platform acceptance, help used, later recall and success on a new problem.
 - Keep personal learning memory private and give shared sessions their own context.
