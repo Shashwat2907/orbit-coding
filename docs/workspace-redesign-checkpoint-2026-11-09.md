@@ -1,3 +1,5 @@
+> Archived design exploration. On 5 December the owner chose the deployed Dashboard. The current decision and checklist are in the [project review](orbit-review-2026-12-05.md).
+
 # Light-first Dashboard redesign — 9 November 2026
 
 Local review checkpoint, not published. Supersedes the rejected 8 November local

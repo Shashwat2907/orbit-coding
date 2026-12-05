@@ -58,8 +58,6 @@ such. Do not invent user statistics, testimonials or provider verification.
 
 The owner chose: resume the current task first, then show today’s plan.
 
-## Current visual checkpoint
+## Current visual baseline
 
-The owner rejected the first local redesign as too plain and structurally unchanged.
-Rebuild light mode first with visible contrast, purposeful texture and page-specific
-hierarchy. Dashboard resumes work first; dark-mode refinement follows later.
+The owner chose the Dashboard and navigation in the 8 November hosted release. The later visual studies are historical references. See the [5 December review](docs/orbit-review-2026-12-05.md) before starting further work.

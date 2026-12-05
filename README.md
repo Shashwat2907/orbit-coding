@@ -3,7 +3,7 @@
 Orbit is a private coding and learning workspace: capture attempts, inspect code
 and replay, track observed problem activity, save notes and chats, and plan revision.
 The current priority is dependable daily use by one owner on the existing private
-web release at [orbit-coding.vercel.app](https://orbit-coding.vercel.app). See the [ordered product map](docs/product-map.md).
+web release at [orbit-coding.vercel.app](https://orbit-coding.vercel.app). The [project review and next checklist](docs/orbit-review-2026-12-05.md) records the current production baseline and priorities.
 
 ## Current system
 

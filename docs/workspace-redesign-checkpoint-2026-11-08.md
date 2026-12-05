@@ -1,3 +1,5 @@
+> Archived design exploration. On 5 December the owner chose the deployed Dashboard. The current decision and checklist are in the [project review](orbit-review-2026-12-05.md).
+
 > Superseded: the owner rejected this local visual direction. See the 9 November light-first checkpoint.
 
 # Shared workspace and Dashboard redesign — 8 November 2026

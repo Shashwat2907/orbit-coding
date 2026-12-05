@@ -1,3 +1,5 @@
+> Archived design exploration. On 5 December the owner chose the deployed Dashboard. The current decision and checklist are in the [project review](orbit-review-2026-12-05.md).
+
 # Orbit page roles and redesign sequence
 
 The previous local Dashboard preview is rejected. Its slogan and colors changed,

@@ -1,5 +1,0 @@
-import {createServer} from 'node:http';
-import {readFile} from 'node:fs/promises';
-const root=new URL('./',import.meta.url);
-const files=new Map([['/',['index.html','text/html']],['/proposal.css',['proposal.css','text/css']],['/proposal.js',['proposal.js','text/javascript']],['/motion',['motion.html','text/html']],['/fonts/Gloock-Regular.ttf',['fonts/Gloock-Regular.ttf','font/ttf']]]);
-createServer(async(req,res)=>{const url=new URL(req.url,'http://127.0.0.1');try{if(url.pathname==='/fonts/Manrope-Variable.ttf'){res.setHeader('Content-Type','font/ttf');res.end(await readFile(new URL('../../public/fonts/Manrope-Variable.ttf',root)));return;}const entry=files.get(url.pathname);if(!entry){res.writeHead(404).end('Not found');return;}res.setHeader('Content-Type',entry[1]);res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.end(await readFile(new URL(entry[0],root)));}catch{res.writeHead(404).end('Not found');}}).listen(5216,'127.0.0.1',()=>console.log('Design proposal: http://127.0.0.1:5216'));

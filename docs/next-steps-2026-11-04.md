@@ -1,6 +1,6 @@
 # Orbit delivery order — owner update, 4 November 2026
 
-This is the current work order and supersedes older “next” recommendations. The
+The [5 December project review](orbit-review-2026-12-05.md) gives the current order. This November checkpoint records the earlier plan. The
 owner wants a working personal app, prompt syncing/replies and a full website UI
 redesign. Use the read-only project skills; do not change the skills directory.
 Complete and report one checkpoint at a time without rebuilding working auth,
@@ -182,19 +182,3 @@ Missing source is explicit. Replay retries retain the chosen frame and loaded ev
 isolated fixtures. See `tracker-journal-reliability-checkpoint-2026-11-08.md`.
 Next is revision scheduling and recall as a complete guarded journey. Keep automatic
 editorials on; defer editorial polish, voice latency and Zen/Safari updates.
-
-## 8 November 2026 — design work resumed
-
-Owner explicitly resumed UI redesign. Shared workspace/Dashboard first, with the
-current task before today's plan. Built local review on port 5215, using confirmed
-Brilliant/Linear direction. Live product unchanged until visual feedback; later
-inner-screen and landing work remain separate checkpoints. See
-`workspace-redesign-checkpoint-2026-11-08.md` for source and verification boundaries.
-
-## 9 November light-mode redesign revision
-
-The owner rejected the initial local Dashboard composition as too plain and too
-close to the old hierarchy. The replacement focuses on one full-width task workbench,
-saved notes, compact agenda and explicit recovery/revision. Page purposes and the
-remaining sequence are in [the page map](workspace-page-purpose-2026-11-09.md).
-This remains local and has not changed the hosted app.
