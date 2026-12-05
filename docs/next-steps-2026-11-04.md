@@ -1,6 +1,6 @@
 # Orbit delivery order — owner update, 4 November 2026
 
-The [5 December project review](orbit-review-2026-12-05.md) gives the current order. This November checkpoint records the earlier plan. The
+The [DSA companion specification](product-map.md) gives the current order. This November checkpoint records the earlier plan. The
 owner wants a working personal app, prompt syncing/replies and a full website UI
 redesign. Use the read-only project skills; do not change the skills directory.
 Complete and report one checkpoint at a time without rebuilding working auth,
@@ -128,11 +128,11 @@ their own checkpoints. Editorial polishing stays deferred; generation stays on.
 
 ## Website text delivery — 7 November
 
-Resources is deferred at the owner’s request. [Orby website streaming](orby-streaming-checkpoint-2026-11-07.md) now exposes incoming text before final answer completion, with guarded final saving, thread-scoped previews and preserved retries/drafts. Existing extension JSON and voice playback remain compatible; first-audio delivery and measured installed-device latency are next. Editorial generation continues; polishing remains deferred.
+[Website text streaming and verification](orby-streaming-checkpoint-2026-11-07.md).
 
 ## Website voice delivery — 7 November
 
-[Audio delivery checkpoint](orby-audio-streaming-checkpoint-2026-11-07.md): supported selected models can deliver audio chunks to the website player before the complete recording arrives, with one reservation/request, interruption and turn-order protections. Old models/installed extensions retain their existing path. Real-device audible timing and the extension streaming adapter remain separate work; no voice-quality or installed-device latency acceptance is claimed.
+[Website audio delivery and verification](orby-audio-streaming-checkpoint-2026-11-07.md).
 
 ## Chrome voice checkpoint — 7 November
 
@@ -140,7 +140,7 @@ Resources is deferred at the owner’s request. [Orby website streaming](orby-st
 
 ## Chats recovery — 7 November
 
-[Saved conversation recovery](chat-history-checkpoint-2026-11-07.md) makes failed opens/refreshes explicit and retryable, preserves drafts and existing messages, guards duplicate/stale history loads, and restores the reading anchor after prepending. This closes a daily-use reliability checkpoint; the full Chats/website redesign, real-device latency and remaining Profile/account surfaces remain separate work.
+[Saved conversation recovery and verification](chat-history-checkpoint-2026-11-07.md).
 
 ## Connection settings recovery — 7 November
 
@@ -175,10 +175,4 @@ later using real Orbit concepts; core workflows remain first.
 
 ## 8 November 2026 — Tracker/journal reliability
 
-Completed the second core checkpoint: delayed comparison responses, stale history
-errors and concurrent pagination cannot replace the current selection/snapshot.
-Missing source is explicit. Replay retries retain the chosen frame and loaded events.
-830 tests pass; actual components checked at desktop, tablet and phone sizes using
-isolated fixtures. See `tracker-journal-reliability-checkpoint-2026-11-08.md`.
-Next is revision scheduling and recall as a complete guarded journey. Keep automatic
-editorials on; defer editorial polish, voice latency and Zen/Safari updates.
+[Tracker and journal verification](tracker-journal-reliability-checkpoint-2026-11-08.md).

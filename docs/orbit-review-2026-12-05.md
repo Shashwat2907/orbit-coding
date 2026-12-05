@@ -1,5 +1,7 @@
 # Orbit project review · 5 December 2026
 
+The [DSA companion specification](product-map.md) supersedes the work order below. This review records findings about the deployed release.
+
 **Decision.** Keep the private, hosted Orbit that the owner already uses. The first proposed change is to make a Chrome solve show up promptly and predictably in Tracker while measuring what that costs in database transfer. The release and checklist below are the baseline for review before feature work resumes.
 
 ## What was restored
