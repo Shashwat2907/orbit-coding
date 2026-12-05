@@ -93,7 +93,8 @@ test('visible Orbit checks for provider sync without an extension and leaves idl
   fetch:async(_url,{signal})=>{assert.equal(signal.aborted,false);requests++;return {ok:true,json:async()=>({changed})};},
   reload:async()=>{refreshes++;},
  });
- const cleanup=vm.runInContext('('+effect+')()',context);
+ const script=ts.transpileModule('('+effect+')()', {compilerOptions:{target:ts.ScriptTarget.ES2022}});
+ const cleanup=vm.runInContext(script.outputText,context);
  assert.equal(requests,0);
  document.hidden=false;await visibility();assert.equal(requests,1);assert.equal(refreshes,0);
  now=899_999;await visibility();assert.equal(requests,1);
