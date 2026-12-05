@@ -11,6 +11,7 @@ import {reconcile} from '../domain/reconcile';
 import {refreshProvider} from './providers';
 import {refreshCalendar} from './calendar';
 import {runAnalysis} from './analysis-jobs';
+import {providerRefreshDue,providerRefreshInterval} from './postgres-sync-preflight';
 import {sendNotifications} from './notifications';
 import {today,weekday,complete,remaining,createProposal,planningFingerprint} from '../domain/planning';
 import type {Workspace} from '../domain/types';
@@ -28,13 +29,14 @@ export async function persistObservation(owner:string,base:Workspace,observed:Wo
 export type SyncResult={revision?:number;activityVersion?:string;running:false;changed:boolean;pending:number;connections:{id:string;status:string;lastSync?:string;nextSync?:string}[]};
 export type SyncFailure={stage:string;code:string};
 export function syncFailureCode(error:unknown){const code=(error as {code?:unknown})?.code;return error instanceof SyncPassTimeout?'timeout':typeof code==='string'&&/^[0-9A-Z]{5}$/.test(code)?code:error instanceof Conflict?'conflict':error instanceof DeferredAiError?'deferred':'unavailable';}
-export type SyncOptions={skipIdle?:boolean;signal?:AbortSignal;timeoutMs?:number;beforeStart?:(guard:SyncGuard)=>Promise<boolean>;onDeferred?:(guard:SyncGuard,usage:DatabaseUsage)=>Promise<void>;onComplete?:(result:SyncResult,guard:SyncGuard)=>Promise<void>;onFailure?:(guard:SyncGuard,failure?:SyncFailure)=>Promise<void>};
+export type SyncOptions={skipIdle?:boolean;source?:'browser'|'device';analysisBatch?:number;signal?:AbortSignal;timeoutMs?:number;beforeStart?:(guard:SyncGuard)=>Promise<boolean>;onDeferred?:(guard:SyncGuard,usage:DatabaseUsage)=>Promise<void>;onComplete?:(result:SyncResult,guard:SyncGuard)=>Promise<void>;onFailure?:(guard:SyncGuard,failure?:SyncFailure)=>Promise<void>};
 const leases={acquire:acquireSyncLease,renew:renewLease,release:releaseSyncLease};
 export async function synchronize(owner:string,options:SyncOptions={}) {
  return usingSyncLease(leases,owner,async lease=>{
   let stage='load';
   try {
    const result=await withSyncDeadline(lease,async guard=>{
+   const started=performance.now(),timeoutMs=options.timeoutMs??180000;
    if(options.beforeStart&&!await options.beforeStart(guard))return {running:true as const};
    stage='database budget';const usage=await databaseTransferStatus(owner);guard.check();
    if(usage.optionalWorkPaused){
@@ -54,9 +56,8 @@ export async function synchronize(owner:string,options:SyncOptions={}) {
    };
    for(const provider of ['leetcode','codeforces','github'] as const) {
     guard.check();const c=s.connections.find(c=>c.id===provider)!,now=Date.now();
-    if(c.nextSync&&Date.parse(c.nextSync)>now)continue;
-    const interval=provider==='github'?30*60000:15*60000;
-    if(c.lastSync&&now-Date.parse(c.lastSync)<interval)continue;
+    if(!s.identity?.handles[provider]||!providerRefreshDue(c,provider,now))continue;
+    const interval=providerRefreshInterval(provider);
     stage='refresh '+provider;await refreshProvider(s,owner,provider,guard.signal);guard.check();
     c.syncFailures=c.status==='error'?(c.syncFailures||0)+1:0;
     c.nextSync=new Date(Date.now()+(c.status==='error'?Math.min(6*3600000,interval*2**Math.min(c.syncFailures,5)):interval)).toISOString();
@@ -79,28 +80,35 @@ export async function synchronize(owner:string,options:SyncOptions={}) {
    for(const a of s.attempts){if(a.review?.comparedTo&&s.attempts.some(b=>b.id===a.review!.comparedTo&&!learningAttempt(b)))delete a.review;}
    for(const a of s.attempts)queueEditorialRepair(s,a);
    await checkpoint('Queue automatic learning work');
-   stage='analysis';await runAnalysis(s,owner,undefined,{signal:guard.signal,checkpoint:async(kind,job)=>{
-    guard.check();
-    await persistObservation(owner,base,s,'Reserve background '+kind,guard.token,current=>{
+   const analysisBatch=Math.min(3,options.analysisBatch??1);
+   for(let index=0;index<analysisBatch;index++){
+    // A follow-up job needs room for source, the model request and commit.
+    if(index>0&&timeoutMs-(performance.now()-started)<60_000)break;
+    if(index>0&&(await databaseTransferStatus(owner)).optionalWorkPaused)break;
+    stage='analysis';const more=await runAnalysis(s,owner,undefined,{signal:guard.signal,checkpoint:async(kind,job)=>{
      guard.check();
-     if(current.activeCoachRequest&&Date.parse(current.activeCoachRequest.expiresAt)>Date.now())throw new DeferredAiError('Interactive coaching is active. Background work will retry.','quota');
-     if(!aiAvailable(current.aiUsage,kind,today()))throw new DeferredAiError('Daily '+kind+' allowance is used. Background work will resume tomorrow.','budget');
-     if(!current.settings.aiConsent||JSON.stringify(current._credentials)!==JSON.stringify(base._credentials))throw new DeferredAiError('Coaching settings changed. Reconnect or enable coaching before retrying.','setup');
-     const original=base.jobs.find(j=>j.id===job.id),latest=current.jobs.find(j=>j.id===job.id);
-     if(!latest||!sameAiJob(original,latest))throw new DeferredAiError('This request changed while preparing it. Background work will retry.','quota');
-    });
-    // Keep in-flight object references intact. The final three-way merge keeps
-    // concurrent user edits and charges this already-persisted reservation once.
-    base=structuredClone(s);changed=true;guard.check();
-   }});
-   await checkpoint('Save automatic coaching or editorial result');
+     await persistObservation(owner,base,s,'Reserve background '+kind,guard.token,current=>{
+      guard.check();
+      if(current.activeCoachRequest&&Date.parse(current.activeCoachRequest.expiresAt)>Date.now())throw new DeferredAiError('Interactive coaching is active. Background work will retry.','quota');
+      if(!aiAvailable(current.aiUsage,kind,today()))throw new DeferredAiError('Daily '+kind+' allowance is used. Background work will resume tomorrow.','budget');
+      if(!current.settings.aiConsent||JSON.stringify(current._credentials)!==JSON.stringify(base._credentials))throw new DeferredAiError('Coaching settings changed. Reconnect or enable coaching before retrying.','setup');
+      const original=base.jobs.find(j=>j.id===job.id),latest=current.jobs.find(j=>j.id===job.id);
+      if(!latest||!sameAiJob(original,latest))throw new DeferredAiError('This request changed while preparing it. Background work will retry.','quota');
+     });
+     // Keep in-flight object references intact. The final three-way merge keeps
+     // concurrent user edits and charges this already-persisted reservation once.
+     base=structuredClone(s);changed=true;guard.check();
+    }});
+    await checkpoint('Save automatic coaching or editorial result');
+    if(!more)break;
+   }
    guard.check();await processReminders(s,guard.signal);await checkpoint('Automatic reminders');
    const result:SyncResult={revision:s.revision,...(preflight?{activityVersion:preflight.activityVersion}:{}),running:false,changed,pending:s.jobs.filter(j=>j.status!=='done').length,connections:s.connections.map(c=>({id:c.id,status:c.status,lastSync:c.lastSync,nextSync:c.nextSync}))};
    return result;
    },options.timeoutMs);
    // Receipt bookkeeping runs only after the bounded work wins the race. A late
    // discarded continuation cannot publish a successful receipt over its retry.
-   if(!result.running){stage='worker receipt';lease.check();await options.onComplete?.(result,lease);if(options.skipIdle&&result.activityVersion!==undefined&&!options.onComplete&&typeof recordSyncCheckpoint==='function')await recordSyncCheckpoint(owner,{mode:'sync',source:'device',lastRun:new Date().toISOString(),observedRevision:result.revision,activityVersion:result.activityVersion},lease.token);lease.check();}
+   if(!result.running){stage='worker receipt';lease.check();await options.onComplete?.(result,lease);if(options.skipIdle&&result.activityVersion!==undefined&&!options.onComplete&&typeof recordSyncCheckpoint==='function')await recordSyncCheckpoint(owner,{mode:'sync',source:options.source??'device',lastRun:new Date().toISOString(),observedRevision:result.revision,activityVersion:result.activityVersion},lease.token);lease.check();}
    return result;
   }catch(error){if(!lease.signal.aborted)await options.onFailure?.(lease,{stage,code:syncFailureCode(error)});throw error;}
  },{signal:options.signal});

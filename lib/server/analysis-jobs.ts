@@ -7,13 +7,13 @@ export type AnalysisLifecycle={signal?:AbortSignal;checkpoint?:(kind:'analysis'|
 function releaseClaim(s:Workspace,id:string) {if(s.activeCoachRequest?.id===id)delete s.activeCoachRequest;}
 export async function runAnalysis(s:Workspace,owner:string,attemptId?:string,lifecycle:AnalysisLifecycle={}) {
   lifecycle.signal?.throwIfAborted();
-  if(s.activeCoachRequest&&Date.parse(s.activeCoachRequest.expiresAt)>Date.now())return;
+  if(s.activeCoachRequest&&Date.parse(s.activeCoachRequest.expiresAt)>Date.now())return false;
   delete s.activeCoachRequest;
   for(const job of s.jobs)if(job.status==='running'&&Date.parse(job.nextAt)<=Date.now()&&job.attempts>=5){job.status='failed';job.error='Background request was interrupted repeatedly. Review it before retrying.';}
   const due=(j:Job)=>['failed','pending','running','needs_setup'].includes(j.status)&&j.attempts<5&&Date.parse(j.nextAt)<=Date.now();
   const coaching=attemptId?undefined:s.jobs.find(j=>j.kind==='coaching'&&due(j));
   const job=coaching||s.jobs.find(j=>j.kind==='analysis'&&(!attemptId||j.payload.attemptId===attemptId)&&due(j));
-  if(!job)return;
+  if(!job)return false;
   const kind=coaching?'coaching':'analysis';
   const beforeRequest=lifecycle.checkpoint?async()=>{
     lifecycle.signal?.throwIfAborted();job.status='running';
@@ -24,7 +24,7 @@ export async function runAnalysis(s:Workspace,owner:string,attemptId?:string,lif
   }:undefined;
   try {
     const record=s.attempts.find(a=>a.id===job.payload.attemptId);
-    if(!coaching&&record&&!learningAttempt(record)){job.status='done';return;}
+    if(!coaching&&record&&!learningAttempt(record)){job.status='done';return true;}
     job.attempts++;
     if(coaching) {
       await reply(s,owner,job.payload as {text:string;intent:string;taskId?:string;fullSolution:boolean;userMessageId?:string},{signal:lifecycle.signal,beforeRequest});
@@ -33,9 +33,10 @@ export async function runAnalysis(s:Workspace,owner:string,attemptId?:string,lif
     job.status='done';job.error=undefined;
   }catch(error) {
     lifecycle.signal?.throwIfAborted();
-    if(!deferAiJob(job,error)) {
-      job.status='failed';job.error=error instanceof Error?error.message:'Background request failed.';
-      job.nextAt=new Date(Date.now()+Math.min(86400000,2**job.attempts*3600000)).toISOString();
-    }
+    if(deferAiJob(job,error))return false;
+    job.status='failed';job.error=error instanceof Error?error.message:'Background request failed.';
+    job.nextAt=new Date(Date.now()+Math.min(86400000,2**job.attempts*3600000)).toISOString();
+    return false;
   }finally {releaseClaim(s,job.id);}
+  return true;
 }

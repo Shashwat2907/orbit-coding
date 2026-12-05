@@ -75,3 +75,29 @@ test('a saved capture arriving during an edit refreshes when the edit finishes',
  assert.deepEqual(requests,['/api/workspace'],'The saved capture is read when the edit settles');
  assert.deepEqual(shown,[5]);
 });
+
+test('visible Orbit checks for provider sync without an extension and leaves idle Tracker rows alone',async()=>{
+ const source=await readFile(new URL('../components/WorkspaceApp.tsx',import.meta.url),'utf8');
+ const file=ts.createSourceFile('WorkspaceApp.tsx',source,ts.ScriptTarget.ES2022,true,ts.ScriptKind.TSX);
+ let effect;
+ function visit(node){
+  if(ts.isCallExpression(node)&&node.expression.getText(file)==='useEffect'&&node.arguments[0]?.getText(file).includes("fetch('/api/sync'"))effect=node.arguments[0].getText(file);
+  ts.forEachChild(node,visit);
+ }
+ visit(file);
+ assert.ok(effect);
+ let now=0,requests=0,refreshes=0,timer,visibility,changed=false;
+ const document={hidden:true,addEventListener:(_type,callback)=>{visibility=callback;},removeEventListener:()=>{visibility=undefined;}};
+ const context=vm.createContext({document,busyRef:{current:false},performance:{now:()=>now},AbortController,
+  setInterval:(callback,ms)=>{assert.equal(ms,900_000);timer=callback;return 1;},clearInterval:()=>{timer=undefined;},
+  fetch:async(_url,{signal})=>{assert.equal(signal.aborted,false);requests++;return {ok:true,json:async()=>({changed})};},
+  reload:async()=>{refreshes++;},
+ });
+ const cleanup=vm.runInContext('('+effect+')()',context);
+ assert.equal(requests,0);
+ document.hidden=false;await visibility();assert.equal(requests,1);assert.equal(refreshes,0);
+ now=899_999;await visibility();assert.equal(requests,1);
+ now++;changed=true;await timer();assert.equal(requests,2);assert.equal(refreshes,1);
+ document.hidden=true;now+=900_000;await timer();assert.equal(requests,2);
+ cleanup();assert.equal(timer,undefined);assert.equal(visibility,undefined);
+});

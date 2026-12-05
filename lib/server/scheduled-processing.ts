@@ -41,7 +41,7 @@ export async function scheduledProcessing(request:Request,env:Record<string,stri
     }
     await deps.write(owner,key,value,token);
    },
-   synchronize:(owner,options)=>deps.synchronize(owner,{...options,timeoutMs:150000}),
+   synchronize:(owner,options)=>deps.synchronize(owner,{...options,timeoutMs:150000,analysisBatch:3}),
   },signal);
   const failed=signal.aborted||result.failed>0;
   return Response.json({...result,...(signal.aborted?{interrupted:true}:{})},{status:failed?503:200,headers});

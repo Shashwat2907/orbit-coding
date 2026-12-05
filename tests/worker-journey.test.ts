@@ -113,3 +113,18 @@ test('queued typed coaching cannot inherit voice mode from an earlier call',asyn
   const saved=(await f.repository.load(alice))!;assert.equal(saved.messages.at(-1)?.inputSource,'typed');assert.equal(saved.messages.at(-1)?.interactionMode,'text');assert.equal(saved.messages[0].inputSource,'typed');
  }finally{await f.close();}
 });
+
+
+test('a bounded scheduled batch saves multiple jobs, yielding after the first job when time is short',async()=>{
+ for(const [timeoutMs,expected] of [[150_000,['coaching','analysis']],[59_000,['coaching']]] as const){
+  const f=await workerStorage();
+  try{
+   const result=await f.sync.synchronize(alice,{analysisBatch:3,timeoutMs});
+   assert.equal(result.running,false);
+   assert.deepEqual(f.requests,expected);
+   const state=(await f.repository.load(alice))!;
+   assert.equal(state.jobs.find(job=>job.kind==='coaching')?.status,'done');
+   assert.equal(state.jobs.find(job=>job.kind==='analysis')?.status,expected.length===2?'done':'pending');
+  }finally{await f.close();}
+ }
+});
