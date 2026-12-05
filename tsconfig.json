@@ -39,10 +39,15 @@
     "**/*.tsx",
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts",
-    "**/*.mts"
+    "**/*.mts",
+    ".next-standalone/types/**/*.ts",
+    ".next-standalone/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",
-    "examples"
+    "examples",
+    "work",
+    "outputs",
+    "local-data"
   ]
 }

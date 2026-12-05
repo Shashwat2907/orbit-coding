@@ -6,12 +6,26 @@
   }
   function read() {
     const lc = location.pathname.match(/^\/problems\/([^/]+)/);
+    let gym = location.pathname.startsWith('/gym/');
     let cf = location.pathname.match(/^\/(?:contest|gym)\/(\d+)\/(?:problem\/([A-Z0-9]+)|submit)/i) || location.pathname.match(/^\/problemset\/problem\/(\d+)\/([A-Z0-9]+)/i);
+    if (location.hostname === 'codeforces.com' && /^\/problemset\/submit\/?$/.test(location.pathname)) {
+      // This shared form has no problem identity in its URL. Read only its
+      // explicit problem fields, never a previous page, heading or source code.
+      const field = document.querySelector('input[name="submittedProblemCode"],select[name="submittedProblemCode"]');
+      const selected = document.querySelector('select[name="submittedProblemIndex"]');
+      const code = String(field?.value ?? selected?.value ?? '').trim().match(/^([1-9]\d{0,8})\s*([A-Z][A-Z0-9]{0,7})$/i);
+      const contest = String(document.querySelector('input[name="contestId"]')?.value || '').trim();
+      const index = String(selected?.value || '').trim();
+      if (code) cf = code;
+      else if (!field && /^[1-9]\d{0,8}$/.test(contest) && /^[A-Z0-9]{1,8}$/i.test(index)) cf = ['', contest, index];
+      else return null;
+      gym = Number(cf[1]) >= 100000;
+    }
     if (location.hostname === 'codeforces.com' && !cf) {
       const submission = location.pathname.match(/\/(?:submission|submissions)\/(\d+)/);
       if (submission) {
         const link = document.querySelector(`tr[data-submission-id="${submission[1]}"] a[href*="/problem/"]`);
-        try {const target = new URL(link?.href, location.href); if (target.hostname === 'codeforces.com') cf = target.pathname.match(/^\/(?:contest|gym)\/(\d+)\/problem\/([A-Z0-9]+)/i) || target.pathname.match(/^\/problemset\/problem\/(\d+)\/([A-Z0-9]+)/i);} catch { /* No verified problem link in this submission row. */ }
+        try {const target = new URL(link?.href, location.href); if (target.hostname === 'codeforces.com') {cf = target.pathname.match(/^\/(?:contest|gym)\/(\d+)\/problem\/([A-Z0-9]+)/i) || target.pathname.match(/^\/problemset\/problem\/(\d+)\/([A-Z0-9]+)/i);gym = target.pathname.startsWith('/gym/');}} catch { /* No verified problem link in this submission row. */ }
       }
     }
     if (location.hostname === 'leetcode.com' && lc) {
@@ -28,10 +42,10 @@
     }
     if (location.hostname === 'codeforces.com' && cf) {
       const index = cf[2] || document.querySelector('select[name="submittedProblemIndex"]')?.value;
-      if (!index) return null;
+      if (!/^[A-Z0-9]{1,8}$/i.test(index || '')) return null;
       const title = document.querySelector('.problem-statement .title')?.textContent?.trim().replace(/^[A-Z0-9]+\.\s*/i, '');
       const statement = document.querySelector('.problem-statement')?.innerText?.trim().slice(0, 6000);
-      return {provider: 'codeforces', problemUrl: location.pathname.startsWith('/gym/') ? `https://codeforces.com/gym/${cf[1]}/problem/${index}` : `https://codeforces.com/problemset/problem/${cf[1]}/${index}`, title: title || `${cf[1]}${index}`, statement};
+      return {provider: 'codeforces', problemUrl: gym ? `https://codeforces.com/gym/${cf[1]}/problem/${index.toUpperCase()}` : `https://codeforces.com/problemset/problem/${cf[1]}/${index.toUpperCase()}`, title: title || `${cf[1]}${index.toUpperCase()}`, statement};
     }
     return null;
   }

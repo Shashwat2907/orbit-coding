@@ -1,6 +1,17 @@
 import {endpoint,owner,json,body,HttpError} from '@/lib/server/http';
 import {load,save} from '@/lib/server/store';
-import {leetcodeContests,submissionCalendar,providerProfile} from '@/lib/domain/profile';
+import {applyLeetcodeProfile,leetcodeSolves,leetcodeRanking,leetcodeHistory} from '@/lib/domain/leetcode-profile';
+import {providerProfile} from '@/lib/domain/profile';
 import {z} from 'zod';
-const schema=z.object({handle:z.string().max(100),solves:z.array(z.object({difficulty:z.enum(['All','Easy','Medium','Hard']),count:z.number().int().min(0).max(100000)})).max(4),ranking:z.object({rating:z.number(),globalRanking:z.number().nullable().optional(),attendedContestsCount:z.number().int()}).nullable(),history:z.array(z.object({attended:z.boolean(),rating:z.number(),ranking:z.number(),problemsSolved:z.number().int(),totalProblems:z.number().int(),finishTimeInSeconds:z.number(),contest:z.object({title:z.string().max(150),titleSlug:z.string().max(150).optional(),startTime:z.number()})})).max(2000),calendar:z.string().max(100000)});
-export async function POST(r:Request){return endpoint(async()=>{const id=await owner(r,true);if(r.headers.get('X-Orbit-Owner')!==id)throw new HttpError(409,'Pair this extension with your signed-in workspace.');const input=schema.parse(await body(r)),s=await load(id);if(input.handle.toLowerCase()!==s.identity?.handles.leetcode?.toLowerCase())throw new HttpError(409,'The LeetCode account differs from this workspace.');const c=s.connections.find(c=>c.id==='leetcode')!,previous=providerProfile(c),revision=s.revision;c.data={...previous,contests:leetcodeContests(input.history),calendar:submissionCalendar(input.calendar),calendarCoverage:'Signed-in LeetCode calendar (provider dates).',contestCoverage:'LeetCode history refreshed in your signed-in browser.',contestError:undefined,calendarError:undefined,browserObservedAt:new Date().toISOString()};c.stats={...Object.fromEntries(input.solves.map(x=>[x.difficulty,x.count])),contests:input.history.filter(x=>x.attended).length,...(input.ranking?{contestRating:Math.round(input.ranking.rating),globalRanking:input.ranking.globalRanking||0}:{})};c.lastSync=new Date().toISOString();c.status='partial';c.message='Signed-in profile imported. Attempt/code coverage is shown separately; replay starts when enabled.';await save(id,s,revision,'Import signed-in LeetCode profile');return json({ok:true});});}
+const schema=z.object({handle:z.string().max(100),solves:leetcodeSolves,ranking:leetcodeRanking,history:leetcodeHistory,calendar:z.string().max(100000)});
+export async function POST(r:Request){return endpoint(async()=>{
+ const id=await owner(r,true);
+ if(r.headers.get('X-Orbit-Owner')!==id)throw new HttpError(409,'Pair this extension with your signed-in workspace.');
+ const input=schema.parse(await body(r)),s=await load(id);
+ if(input.handle.toLowerCase()!==s.identity?.handles.leetcode?.toLowerCase())throw new HttpError(409,'The LeetCode account differs from this workspace.');
+ const c=s.connections.find(c=>c.id==='leetcode')!,revision=s.revision,at=new Date().toISOString();
+ applyLeetcodeProfile(c,input,{source:'browser',at});
+ c.data={...providerProfile(c),browserObservedAt:at};c.lastSync=at;c.status='partial';
+ c.message='Signed-in profile imported. Unranked entries remain distinct; attempt/code coverage is shown separately and replay starts when enabled.';
+ await save(id,s,revision,'Import signed-in LeetCode profile');return json({ok:true});
+});}

@@ -1,0 +1,78 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as workspaceDrafts from '../lib/client/workspace-drafts.ts';
+import {moduleAt} from './fixtures/module-at.ts';
+import type {Problem,Workspace} from '../lib/domain/types.ts';
+type Props=Record<string,unknown>&{children?:unknown;onClick?:()=>unknown;onChange?:(e:{target:{value:string}})=>void};
+type Element={type:unknown;props:Props};
+function deferred<T>(){let resolve!:(value:T)=>void,reject!:(reason:Error)=>void;const promise=new Promise<T>((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject};}
+function harness(draftStore?:workspaceDrafts.WorkspaceDraftStore,initialAttemptId?:string){
+ const slots:unknown[]=[],effects:{deps:unknown[];cleanup?:()=>void}[]=[],pending:(()=>void)[]=[],unload=new Set<(e:{preventDefault:()=>void;returnValue:string})=>void>(),mutations:{payload:Record<string,unknown>;reply:ReturnType<typeof deferred<Workspace|null>>}[]=[];
+ const reads:{url:URL;signal?:AbortSignal;reply:ReturnType<typeof deferred<{ok:boolean;json:()=>Promise<unknown>}>>}[]=[];let refresh=()=>{};let cursor=0,dirty=false,tree:Element;
+ const react={useState:(initial:unknown)=>{const i=cursor++;if(!(i in slots))slots[i]=typeof initial==='function'?initial():initial;return [slots[i],(value:unknown)=>{const next=typeof value==='function'?value(slots[i]):value;if(!Object.is(next,slots[i])){slots[i]=next;dirty=true;}}];},useRef:(initial:unknown)=>{const i=cursor++;if(!(i in slots))slots[i]={current:initial};return slots[i];},useEffect:(effect:()=>void|(()=>void),deps:unknown[])=>{const i=cursor++,old=effects[i];if(!old||deps.some((v,j)=>!Object.is(v,old.deps[j]))){old?.cleanup?.();effects[i]={deps};pending.push(()=>{effects[i].cleanup=effect()||undefined;});}}};
+ const element=(type:unknown,props:Props)=>({type,props});
+ const dependencies:Record<string,unknown>={'@/lib/client/workspace-drafts':workspaceDrafts,react,'react/jsx-runtime':{jsx:element,jsxs:element},'@/lib/domain/problem-metadata':{problemTopics:()=>[]},'@/lib/domain/personal-difficulty':{personalDifficulty:()=> 'Unrated'},'@/lib/domain/diff':{diffLines:()=>[]},'lucide-react':Object.fromEntries(['ArrowUpRight','Check','Code2','FileText','History','RefreshCw','Sparkles'].map(k=>[k,k]))};
+ for(const name of ['ProblemTopics','ProblemBookmarks','ReviewFeedback','OrbitSelect','PersonalEditorial','SelectionIndicator','Dialog','ProblemReplay','LearningResponse','PlatformIcon'])dependencies['./'+name]={default:name};
+ const component=moduleAt<{default:(p:Record<string,unknown>)=>Element}>('components/ProblemWorkspace.tsx',dependencies,{AbortController,encodeURIComponent,fetch:(input:string,options?:{signal?:AbortSignal})=>{const reply=deferred<{ok:boolean;json:()=>Promise<unknown>}>();reads.push({url:new URL(input,'https://orbit.test'),signal:options?.signal,reply});return reply.promise;},setInterval:(fn:()=>void)=>{refresh=fn;return 1;},clearInterval:()=>{},window:{addEventListener:(name:string,fn:(e:{preventDefault:()=>void;returnValue:string})=>void)=>{if(name==='beforeunload')unload.add(fn);},removeEventListener:(name:string,fn:(e:{preventDefault:()=>void;returnValue:string})=>void)=>{if(name==='beforeunload')unload.delete(fn);}},document:{addEventListener:()=>{},removeEventListener:()=>{}}}).default;
+ const problem={id:'p',title:'Two Sum',notes:'Saved baseline',url:'https://leetcode.com/problems/two-sum/'} as Problem;
+ const props={problem,draftStore,initialAttemptId,busy:false,close:()=>{},mutate:async(_path:string,payload:Record<string,unknown>)=>{const reply=deferred<Workspace|null>();mutations.push({payload,reply});return reply.promise;}};
+ const render=()=>{let cycles=0;do{dirty=false;cursor=0;tree=component(props);if(++cycles>15)throw Error('Render did not settle');while(pending.length)pending.shift()!();}while(dirty);return tree;};
+ const nodes=(v:unknown=tree):Element[]=>Array.isArray(v)?v.flatMap(x=>nodes(x??null)):v&&typeof v==='object'&&'props' in v?[v as Element,...nodes((v as Element).props.children??null)]:[];
+ const text=(v:unknown=tree):string=>Array.isArray(v)?v.map(x=>text(x??null)).join(' '):v&&typeof v==='object'&&'props' in v?text((v as Element).props.children??null):typeof v==='string'||typeof v==='number'?String(v):'';
+ const find=(f:(e:Element)=>boolean)=>{const e=nodes().find(f);assert.ok(e,'Expected control');return e;};
+ const button=(label:string)=>find(e=>e.type==='button'&&text(e).trim()===label);
+ const edit=(value:string)=>{find(e=>e.type==='textarea').props.onChange!({target:{value}});render();};
+ const incoming=(notes:string)=>{props.problem={...props.problem,notes};render();};
+ const click=(name:string)=>{const result=button(name).props.onClick!();render();return result;};
+ const settle=async()=>{for(let i=0;i<8;i++)await Promise.resolve();render();};
+ const saved=async(index=0)=>{const notes=mutations[index].payload.notes as string;props.problem={...props.problem,notes};mutations[index].reply.resolve({problems:[props.problem]} as Workspace);await settle();};
+ const answer=async(index:number,value:unknown,ok=true)=>{reads[index].reply.resolve({ok,json:async()=>value});await settle();};render();return {renderBeforeEffects:()=>{cursor=0;tree=component(props);},answer,reads,refresh:()=>{refresh();render();},props,render,nodes,text,find,button,edit,incoming,click,settle,saved,mutations,unload,draft:()=>find(e=>e.type==='textarea').props.value,closeAllowed:()=>tree.props.beforeClose as ()=>boolean,dispose:()=>effects.forEach(e=>e?.cleanup?.())};
+}
+
+function attempt(id:string){return {id,verdict:'Accepted',timestamp:'2026-11-07T10:00:00Z',language:'cpp',provider:'leetcode',codeKey:id};}
+function page(ids=['a','b'],extra:Record<string,unknown>={}){return {problem:{id:'p',companies:[],revision:'No'},attempts:ids.map(attempt),total:ids.length,next:null,messages:[],findings:[],insights:[],periods:[],editingPeriods:0,coverage:{code:ids.length,accepted:ids.length},comparison:null,...extra};}
+function paginated(){return labelled(['a',...Array.from({length:99},(_,i)=>'filler'+i)],{total:103,next:100});}
+function comparison(id:string){return {...page(),comparison:{attempt:attempt(id),code:'source_'+id,previous:null,previousCode:null}};}
+function code(h:ReturnType<typeof harness>){return h.nodes().filter(e=>e.type==='pre').map(e=>h.text(e)).join(' ');}
+function choose(h:ReturnType<typeof harness>,id:string){h.find(e=>e.type==='button'&&e.props['aria-pressed']!==undefined&&h.text(e).includes('7 Nov')&&h.text(e).includes(id)).props.onClick!();h.render();}
+// Fixtures label verdicts with IDs so the test selects the same visible timeline controls as a user.
+function labelled(ids=['a','b'],extra:Record<string,unknown>={}){const result=page(ids,extra);result.attempts=result.attempts.map(a=>({...a,verdict:'Accepted '+a.id}));return result;}
+test('a delayed previous comparison cannot replace the currently selected source',async()=>{
+ const h=harness();await h.answer(0,labelled());assert.equal(h.reads[1].url.searchParams.get('attempt'),'a');
+ const json=deferred<unknown>();h.reads[1].reply.resolve({ok:true,json:()=>json.promise});await h.settle();choose(h,'b');
+ await h.answer(2,comparison('b'));assert.match(code(h),/source_b/);json.resolve(comparison('a'));await h.settle();assert.match(code(h),/source_b/);assert.doesNotMatch(code(h),/source_a/);h.dispose();
+});
+test('an aborted comparison error cannot overwrite the current successful selection',async()=>{
+ const h=harness();await h.answer(0,labelled());choose(h,'b');await h.answer(2,comparison('b'));h.reads[1].reply.reject(Error('Obsolete error'));await h.settle();assert.doesNotMatch(h.text(),/Obsolete error/);assert.match(code(h),/source_b/);h.dispose();
+});
+test('a mismatched comparison response never supplies code or timing for the selection',async()=>{
+ const h=harness();await h.answer(0,labelled());await h.answer(1,comparison('other'));assert.doesNotMatch(code(h),/source_other/);assert.match(h.text(),/selected submission/);h.dispose();
+});
+test('earlier history ignores repeated clicks and appends each attempt once',async()=>{
+ const h=harness();await h.answer(0,paginated());const button=h.button('Earlier attempts');button.props.onClick!();button.props.onClick!();h.render();assert.equal(h.reads.length,3);await h.answer(2,labelled(['b','c'],{total:3}));assert.equal(h.nodes().filter(e=>e.type==='button'&&h.text(e).includes('Accepted b')).length,1);h.dispose();
+});
+test('a refreshed history wins over an older pending earlier-page response',async()=>{
+ const h=harness();await h.answer(0,paginated());h.click('Earlier attempts');h.refresh();await h.answer(3,labelled(['new','a']));await h.answer(2,labelled(['obsolete'],{total:3}));assert.match(h.text(),/Accepted new/);assert.doesNotMatch(h.text(),/Accepted obsolete/);assert.equal(h.nodes().some(e=>e.type==='button'&&h.text(e).trim()==='Refreshing…'),false);h.dispose();
+});
+test('a canceled initial-history error cannot cover a refreshed history',async()=>{
+ const h=harness();h.refresh();await h.answer(1,labelled());h.reads[0].reply.reject(Error('Stale history failure'));await h.settle();assert.doesNotMatch(h.text(),/Stale history failure/);h.dispose();
+});
+test('an old deep-linked attempt loads independently of the first history page',async()=>{
+ const h=harness(undefined,'old');assert.equal(h.reads[1].url.searchParams.get('attempt'),'old');await h.answer(0,labelled(['a']));await h.answer(1,comparison('old'));assert.match(code(h),/source_old/);h.dispose();
+});
+test('failed pagination keeps loaded attempts and can retry the same offset',async()=>{
+ const h=harness();await h.answer(0,paginated());h.click('Earlier attempts');h.reads[2].reply.reject(Error('Offline'));await h.settle();assert.match(h.text(),/Accepted a/);h.click('Earlier attempts');assert.equal(h.reads[3].url.searchParams.get('offset'),'100');await h.answer(3,labelled(['b'],{total:103,next:101}));assert.match(h.text(),/Accepted b/);h.dispose();
+});
+
+test('unavailable saved source is explained instead of rendered as an empty program',async()=>{
+ const h=harness();await h.answer(0,labelled());const result=comparison('a');Object.assign(result.comparison,{code:'',codeUnavailable:true});await h.answer(1,result);assert.match(h.text(),/saved source is currently unavailable/);assert.equal(h.nodes().filter(e=>e.type==='pre').length,0);h.dispose();
+});
+
+test('background refresh prevents mixing an earlier page from the prior snapshot',async()=>{
+ const h=harness();await h.answer(0,paginated());h.refresh();assert.equal(h.button('Refreshing…').props.disabled,true);h.button('Refreshing…').props.onClick!();assert.equal(h.reads.filter(r=>r.url.searchParams.get('offset')==='100').length,0);h.dispose();
+});
+
+test('switching selection hides prior code before the next effect runs',async()=>{
+ const h=harness();await h.answer(0,labelled());await h.answer(1,comparison('a'));
+ h.find(e=>e.type==='button'&&h.text(e).includes('Accepted b')).props.onClick!();h.renderBeforeEffects();assert.doesNotMatch(code(h),/source_a/);h.render();h.dispose();
+});

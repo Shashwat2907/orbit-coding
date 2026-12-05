@@ -4,7 +4,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFile, readdir} from 'node:fs/promises';
 import vm from 'node:vm';
 import ts from 'typescript';
-import {z} from 'zod';
+import {editorEvent} from '../lib/domain/editor-event.ts';
 import {problemIdentity} from '../lib/domain/problem-history.ts';
 import {solveTiming} from '../lib/domain/solve-timing.ts';
 import {activeMilliseconds, mergeIntervals} from '../shared/replay.mjs';
@@ -22,8 +22,8 @@ async function fixture() {
   const bucket = {async put(key, value) {objects.set(key, value);}, async get(key) {return objects.has(key) ? {text: async () => objects.get(key)} : null;}, async delete(key) {for (const item of Array.isArray(key) ? key : [key]) objects.delete(item);}};
   const source = await readFile(new URL('../lib/server/editor-evidence.ts', import.meta.url), 'utf8');
   const script = ts.transpileModule(source, {compilerOptions: {target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext}}).outputText
-    .replace(/^import .*;$/gm, '').replace(/\bexport /g, '').replace(/const \{ solveTiming \} = await import\([^;]+;/, '');
-  const context = vm.createContext({z, crypto, TextEncoder, Date, Intl, activeMilliseconds, mergeIntervals, problemIdentity, solveTiming,
+    .replace(/^import .*;$/gm, '').replace(/^export \{.*\};?$/gm, '').replace(/\bexport /g, '').replace(/const \{ solveTiming \} = await import\([^;]+;/, '');
+  const context = vm.createContext({editorEvent, crypto, TextEncoder, Date, Intl, activeMilliseconds, mergeIntervals, problemIdentity, solveTiming,
     environment: () => ({DB: db, BUCKET: bucket}), HttpError: class extends Error {constructor(status, text) {super(text); this.status = status;}}});
   vm.runInContext(script, context);
   return {sqlite, objects, schema: vm.runInContext('editorEvent', context), record: vm.runInContext('recordEditorEvents', context), settle: vm.runInContext('settleAttemptTiming', context), replay: vm.runInContext('editorReplay', context)};

@@ -21,3 +21,7 @@ test('rolling activity metrics exclude out-of-range days and reset streaks on ga
 test('missing LeetCode rank cannot turn a preserved source rating into verified performance',async()=>{
  const {rankedRating}=await import('../lib/domain/profile.ts');const [c]=leetcodeContests([{attended:true,rating:1500,ranking:0,problemsSolved:0,totalProblems:4,contest:{startTime:2,title:'Reported attendance'}}]);assert.equal(c.rating,1500);assert.equal(rankedRating(c),null);assert.equal(rankedRating({...c,rank:200}),1500);
 });
+
+test('Codeforces zero and negative rating values survive without implying a contest start date',()=>{
+ const records=codeforcesContests([{contestId:1,contestName:'Zero',ratingUpdateTimeSeconds:100,oldRating:-10,newRating:0,rank:2}]);assert.equal(records[0].rating,0);assert.equal(records[0].previousRating,-10);assert.equal(records[0].timestamp,new Date(100000).toISOString());
+});

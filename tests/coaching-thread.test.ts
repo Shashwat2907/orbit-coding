@@ -8,3 +8,13 @@ test('automatic help distinguishes hints, bugs, correctness checks and full solu
 test('code follow-ups distinguish unchanged source from numbered edits and label truncation',()=>{assert.equal(coachingChanges('x','x').changed,false);assert.deepEqual(coachingChanges('int n = 0;\nreturn n;','long long n = 0;\nreturn n;').edits,[{kind:'added',line:1,text:'long long n = 0;'},{kind:'removed',line:1,text:'int n = 0;'}]);assert.equal(coachingChanges('a\n'.repeat(610),'b\n'.repeat(610)).truncated,true);});
 
 test('negative solution language keeps automatic help at hint level',()=>{assert.equal(inferHelpIntent('Do not give me a full solution. Just a hint.'),'hint');assert.equal(inferHelpIntent('Give a hint, not a full solution.'),'hint');});
+
+test('explicit typed and dictated input override stale voice UI state while older clients remain compatible',async()=>{
+ const {coachingInteraction}=await import('../lib/domain/coaching-thread.ts');
+ assert.deepEqual(coachingInteraction({inputSource:'typed',interactionMode:'voice'}),{inputSource:'typed',interactionMode:'text'});
+ assert.deepEqual(coachingInteraction({inputSource:'dictation',interactionMode:'voice'}),{inputSource:'dictation',interactionMode:'text'});
+ assert.deepEqual(coachingInteraction({interactionMode:'voice'}),{inputSource:'voice',interactionMode:'voice'});
+ assert.deepEqual(coachingInteraction({}),{inputSource:'typed',interactionMode:'text'});
+ const history=modelHistory([{...m('voice','Can you hear me?','problem:one'),inputSource:'voice' as const,interactionMode:'voice' as const},m('old','Old origin is unknown','problem:one')],'problem:one');
+ assert.match(history[0].parts[0].text,/input source: voice; response mode: voice/);assert.equal(history[1].parts[0].text,'Old origin is unknown');
+});

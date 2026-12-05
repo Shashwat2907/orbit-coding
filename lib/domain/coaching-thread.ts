@@ -1,6 +1,11 @@
 import type {Message} from './types.ts';
 import {problemIdentity} from './problem-history.ts';
 export type CoachContext={problemUrl?:string;title?:string;statement?:string;code?:string|null;visibleCode?:string;line?:number;column?:number;language?:string};
+export type CoachInputSource='typed'|'dictation'|'voice';
+export function coachingInteraction(input:{inputSource?:CoachInputSource;interactionMode?:'text'|'voice'}){
+ const inputSource=input.inputSource||(input.interactionMode==='voice'?'voice':'typed');
+ return {inputSource,interactionMode:inputSource==='voice'&&input.interactionMode==='voice'?'voice' as const:'text' as const};
+}
 export type HelpIntent='discuss'|'debug'|'reasoning'|'complexity'|'hint'|'solution'|'review';
 export function inferHelpIntent(text:string):HelpIntent{
  const q=text.toLowerCase();
@@ -28,5 +33,5 @@ export function modelHistory(messages:Message[],key:string,exclude?:string,budge
   if(selected.length>=12)break;
   const text=m.text.slice(0,4000);if(used+text.length>budget)break;used+=text.length;selected.unshift({...m,text});
  }
- return selected.map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.text}]}));
+ return selected.map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.inputSource?'Earlier '+(m.role==='user'?'user input':'assistant response')+' [input source: '+m.inputSource+'; response mode: '+(m.interactionMode||'text')+']\n'+m.text:m.text}]}));
 }

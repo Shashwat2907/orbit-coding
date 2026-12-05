@@ -1,0 +1,6 @@
+import Link from 'next/link';
+import localFont from 'next/font/local';
+const publicFont=localFont({src:'../../public/fonts/Manrope-Variable.ttf',weight:'200 800',display:'swap',variable:'--font-orbit-public'});
+import {ArrowUpRight} from 'lucide-react';
+export function PublicBrand(){return <Link href="/welcome" className="public-brand" aria-label="Orbit home"><span className="public-orbit-symbol" aria-hidden="true"/>orbit<span className="public-beta">BETA</span></Link>;}
+export default function PublicShell({children,cinematic=false}:{children:React.ReactNode;cinematic?:boolean}){return <div className={'orbit-public '+publicFont.variable+(cinematic?' orbit-cinematic':'')}><a className="public-skip" href="#public-main">Skip to content</a><header className="public-header"><PublicBrand/><nav aria-label="Public navigation"><Link href="/welcome#how-it-works">How it works</Link><Link href="/privacy">Your privacy</Link><Link href="/signin" className="public-signin">Sign in<ArrowUpRight size={15}/></Link></nav></header>{children}<footer className="public-footer"><PublicBrand/><span>Your work. Your understanding.</span><nav aria-label="Footer"><Link href="/privacy">Privacy</Link><Link href="/start">Setup guide</Link><Link href="/signin">Open workspace ↗</Link></nav></footer></div>;}

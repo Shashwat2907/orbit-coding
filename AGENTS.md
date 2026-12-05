@@ -21,6 +21,15 @@ Preserve usable tracking, accessibility, draft protection and source provenance
 while refining the design. Do not claim installed-device synchronization, voice,
 deployment or Supabase cutover from simulated data or a successful build.
 
+## Delivery priority — 15 October 2026
+
+The user now prioritizes completing the functioning product over prolonged visual
+polish. Complete backend, automatic workflows and deployment readiness first.
+Limit visual work to usability/accessibility defects that block those journeys;
+do not require cosmetic feedback before moving through functional checkpoints.
+Keep tests and honest verification boundaries. Orby's interviewer mode belongs
+in the late-stage backlog, after the core release; do not implement it now.
+
 ## Feature checkpoints
 
 The user requires one feature at a time. The 11 October Chats reconstruction is
@@ -45,3 +54,13 @@ The presentation source is restored to `a0e9784`. The phased presentation-pass
 authorization above is historical and does not authorize reapplying rejected
 changes. The approved theme-save concurrency fix remains. Keep the restored UI
 unless the user requests a new design change.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+# This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->

@@ -1,0 +1,57 @@
+# Configuration only: no resource is created by saving this file.
+# Personal release: existing own-auth + PostgreSQL. No resources are provisioned here.
+# This web-only blueprint does not provide an always-on free worker.
+services:
+  - type: web
+    name: orbit
+    runtime: node
+    plan: free
+    autoDeployTrigger: 'off'
+    buildCommand: npm ci --include=dev --no-audit --no-fund && npm run package:extension && npm run build
+    startCommand: npm start -- --hostname 0.0.0.0 --port $PORT
+    healthCheckPath: /signin
+    envVars:
+      - key: NODE_VERSION
+        value: '22'
+      - key: NODE_ENV
+        value: production
+      - key: NEXT_TELEMETRY_DISABLED
+        value: '1'
+      - key: ORBIT_WORKER_ENABLED
+        value: '0'
+      - key: ORBIT_DATABASE_POOL_SIZE
+        value: '2'
+      - key: ORBIT_AUTH_PROVIDER
+        value: self-hosted
+      - key: ORBIT_OBJECT_STORAGE
+        value: postgres
+      - key: ORBIT_TRANSFER_METER_ENABLED
+        value: '1'
+      - key: ORBIT_TRANSFER_MONTHLY_BUDGET_BYTES
+        value: '1000000000'
+      - key: ORBIT_APP_ORIGIN
+        sync: false
+      - key: ORBIT_GITHUB_LOGIN_ENABLED
+        value: '0'
+      - key: ORBIT_EMAIL_SIGNUP_ENABLED
+        value: '0'
+      - key: ORBIT_PUBLIC_SIGNUP_ENABLED
+        value: '0'
+      - key: ORBIT_AUTH_MAIL_WORKER_ENABLED
+        value: '0'
+      - key: ORBIT_ALLOWED_USER_IDS
+        sync: false
+      - key: ORBIT_DATABASE_URL
+        sync: false
+      - key: ORBIT_DATABASE_CA
+        sync: false
+      - key: ORBIT_AUTH_DATABASE_URL
+        sync: false
+      - key: ORBIT_AUTH_DATABASE_CA
+        sync: false
+      - key: ORBIT_AUTH_SECRET
+        sync: false
+      - key: ORBIT_MANAGED_DATABASE_HOST
+        sync: false
+      - key: CREDENTIAL_KEY
+        sync: false

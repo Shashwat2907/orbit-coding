@@ -4,3 +4,13 @@ test('observed attempts settle while newer user learning judgments and notes rem
 test('a completed provider response does not discard new queued work or double count AI usage',()=>{const base=fixture(),observed=structuredClone(base),current=structuredClone(base);base.jobs=[{id:'old',status:'pending'} as any];observed.jobs=[{id:'old',status:'done'} as any];current.jobs=[{id:'old',status:'pending'} as any,{id:'new',status:'pending'} as any];observed.aiUsage.count=2;current.aiUsage.count=3;observed.sheetBaselines.cell='written';const result=reconcile(base,observed,current);assert.equal(result.jobs.length,2);assert.equal(result.jobs[0].status,'done');assert.equal(result.jobs[1].status,'pending');assert.equal(result.aiUsage.count,4);assert.equal(result.sheetBaselines.cell,'written');});
 
 test('concurrent imports of the same platform submission preserve one identity and its source',()=>{const base=fixture(),observed=structuredClone(base),current=structuredClone(base);observed.attempts=[{id:'import-id',provider:'leetcode',providerId:'1',codeKey:'owner/code'} as any];current.attempts=[{id:'extension-id',provider:'leetcode',providerId:'1',verdict:'Accepted'} as any];const result=reconcile(base,observed,current);assert.equal(result.attempts.length,1);assert.equal(result.attempts[0].id,'extension-id');assert.equal(result.attempts[0].codeKey,'owner/code');});
+
+test('returned token receipts settle across JSONB key reordering while real concurrent receipt changes win',()=>{
+ const base=fixture();base.attempts=[{id:'a',provider:'leetcode',providerId:'1',editorialGenerations:[{id:'receipt',source:'gemini',outcome:'requesting',startedAt:'2026-10-20T00:00:00Z',model:'gemini-test'}]} as Workspace['attempts'][number]];
+ const observed=structuredClone(base),current=structuredClone(base);
+ const reverse=(value:unknown):unknown=>Array.isArray(value)?value.map(reverse):value&&typeof value==='object'?Object.fromEntries(Object.entries(value).reverse().map(([k,v])=>[k,reverse(v)])):value;
+ current.attempts=reverse(current.attempts) as Workspace['attempts'];
+ Object.assign(observed.attempts[0].editorialGenerations![0],{outcome:'published',responseId:'provider-response',usage:{totalTokens:500}});
+ const result=reconcile(base,observed,current);assert.equal(result.attempts[0].editorialGenerations![0].responseId,'provider-response');
+ current.attempts[0].editorialGenerations![0].outcome='interrupted';assert.equal(reconcile(base,observed,current).attempts[0].editorialGenerations![0].outcome,'interrupted');
+});

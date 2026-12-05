@@ -1,6 +1,8 @@
 'use client';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {ArrowUpRight,ArrowUp,Check,Mic,AudioLines,Search,X} from 'lucide-react';
+import {createWorkspaceDraftStore,type WorkspaceDraftStore} from '@/lib/client/workspace-drafts';
+import type {CoachingProgress} from '@/lib/client/coaching-stream';
 import type {Task,Workspace} from '@/lib/domain/types';
 import {voiceCall} from '@/shared/voice-call.mjs';
 import {naturalVoice,requestSpeech} from '@/shared/natural-voice.mjs';
@@ -14,13 +16,19 @@ import Dialog from './Dialog';
 import Orby from './Orby';
 import LearningResponse from './LearningResponse';
 
-type Props={instant?:boolean;s:Workspace;context?:Task;problemContext?:CoachContext;savedConversationId?:string;initialMode:CommandMode;initialText?:string;onDraftChange:(text:string)=>void;close:()=>void;open:(kind:string,id:string)=>void;mutate:(path:string,payload:Record<string,unknown>,method?:string)=>Promise<Workspace|null>;chats:()=>void;configure:(draft:string)=>void;propose:()=>void};
-export default function CommandWorkspace({instant=false,s,context,problemContext,savedConversationId,initialMode,initialText='',onDraftChange,close,open,mutate,configure,propose,chats}:Props){
+type Props={draftStore?:WorkspaceDraftStore;instant?:boolean;s:Workspace;context?:Task;problemContext?:CoachContext;savedConversationId?:string;initialMode:CommandMode;initialText?:string;onDraftChange:(text:string)=>void;close:()=>void;open:(kind:string,id:string)=>void;mutate:(path:string,payload:Record<string,unknown>,method?:string,progress?:CoachingProgress)=>Promise<Workspace|null>;chats:()=>void;configure:(draft:string)=>void;propose:()=>void};
+export default function CommandWorkspace({draftStore,instant=false,s,context,problemContext,savedConversationId,initialMode,initialText='',onDraftChange,close,open,mutate,configure,propose,chats}:Props){
+ const [localDraftStore]=useState(createWorkspaceDraftStore),store=draftStore||localDraftStore;
  const [query,setQuery]=useState(initialText),[force,setForce]=useState<CommandMode|null>(initialMode==='find'?null:initialMode),[cursor,setCursor]=useState(0),[remote,setRemote]=useState<ReturnType<typeof searchWorkspace>|null>(null),[searchState,setSearchState]=useState<'pending'|'ready'|'failed'>('pending'),[sending,setSending]=useState(false),[error,setError]=useState(''),[recording,setRecording]=useState(false),[confirmSolution,setConfirmSolution]=useState(false),[includeContext,setIncludeContext]=useState(true),[incoming,setIncoming]=useState(''),[showHistory,setShowHistory]=useState(false);
+ const [streamedReply,setStreamedReply]=useState('');
+ const [preview,setPreview]=useState<{key:string;text:string}|null>(null),mounted=useRef(true);
+ useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
  const [voiceMode,setVoiceMode]=useState(false),[voicePhase,setVoicePhase]=useState('idle'),[interim,setInterim]=useState(''),[voiceTranscript,setVoiceTranscript]=useState('');const voice=useRef<ReturnType<typeof voiceCall>|null>(null),respond=useRef<(question:string)=>Promise<string|undefined>>(async()=>undefined);
+ const draftInputSource=useRef<'typed'|'dictation'|'voice'>('typed');
  const dictation=useRef<ReturnType<typeof voiceSession>|null>(null),[dictationPhase,setDictationPhase]=useState('idle'),[dictationPreview,setDictationPreview]=useState('');
  const audioHost=useRef<HTMLDivElement>(null);
- const input=useRef<HTMLTextAreaElement>(null),resultList=useRef<HTMLDivElement>(null),previousInitial=useRef(initialText),openedAt=useRef(new Date().toISOString());
+ const input=useRef<HTMLTextAreaElement>(null),resultList=useRef<HTMLDivElement>(null),previousInitial=useRef(initialText);
+ const [openedAt]=useState(()=>new Date().toISOString());
  const text=commandText(query),results=remote??searchWorkspace(s,text);
  const exact=results.some(r=>r.id.toLowerCase()===text.toLowerCase()||r.title.toLowerCase()===text.toLowerCase());
  const mode=force||resolveCommand(query,exact,results.length,searchState);
@@ -39,20 +47,22 @@ export default function CommandWorkspace({instant=false,s,context,problemContext
   const timer=setTimeout(async()=>{try{const r=await fetch('/api/search?q='+encodeURIComponent(text),{signal:controller.signal});if(!r.ok)throw new Error();setRemote(await r.json());setSearchState('ready');}catch{if(!controller.signal.aborted)setSearchState('failed');}},220);
   return()=>{clearTimeout(timer);controller.abort();};
  },[text]);
- function change(value:string){setQuery(value);setForce(null);setSearchState('pending');setConfirmSolution(false);setError('');}
+ function change(value:string){draftInputSource.current='typed';setQuery(value);setForce(null);setSearchState('pending');setConfirmSolution(false);setError('');}
  async function send(confirmed=false,spokenQuestion?:string){
-  const question=spokenQuestion??text;
+  const inputSource=spokenQuestion!==undefined?'voice':draftInputSource.current;const question=spokenQuestion??text;
   if(!question||sending)return;
   if(!spokenQuestion&&mode==='find'){const record=results[cursor];if(record)open(record.kind,record.id);return;}
   if(!spokenQuestion&&mode==='do')return;
-  const resolvedIntent=inferHelpIntent(question);if(resolvedIntent==='solution'&&!confirmed){if(spokenQuestion)setQuery(spokenQuestion);setConfirmSolution(true);if(spokenQuestion)throw new Error('Confirm below before revealing a complete solution.');return;}
-  setSending(true);setError('');
-  try{const result=await mutate('coach',{requestId:crypto.randomUUID(),text:question,intent:'auto',interactionMode:voiceMode?'voice':'text',conversationId,context:includeContext?problemContext:undefined,taskId:includeContext?context?.id:undefined,fullSolution:resolvedIntent==='solution'&&confirmed});
-   if(result){if(!spokenQuestion)setQuery('');setForce('ask');setConfirmSolution(false);const replyId=(result as typeof result & {coachingResult?:{replyId?:string}}).coachingResult?.replyId;const response=replyId?result.messages.find(m=>m.id===replyId):undefined;if(response&&confirmed&&voiceMode)void voice.current?.reply(spokenResponse(response.text));return response?.text;}else setError('Your question could not be saved. Your draft is still here.');
+  const resolvedIntent=inferHelpIntent(question);if(resolvedIntent==='solution'&&!confirmed){if(spokenQuestion){draftInputSource.current='voice';setQuery(spokenQuestion);}setConfirmSolution(true);if(spokenQuestion)throw new Error('Confirm below before revealing a complete solution.');return;}
+  const sendKey='command:'+conversationId,payload={text:question,intent:'auto',inputSource,interactionMode:inputSource==='voice'&&voiceMode?'voice':'text',conversationId,context:includeContext?problemContext:undefined,taskId:includeContext?context?.id:undefined,fullSolution:resolvedIntent==='solution'&&confirmed};
+  const requestId=store.beginSend(sendKey,JSON.stringify(payload));if(!requestId){setError('Another question is being answered. Your draft stays here.');return;}
+  const queryAtSend=query;let receivedPreview=false,acknowledged=false;setSending(true);setError('');setPreview(null);
+  try{const result=await mutate('coach',{...payload,requestId},'POST',{onText:text=>{receivedPreview=true;if(mounted.current)setPreview({key:conversationId,text});}});
+   if(result){acknowledged=true;if(!spokenQuestion&&latestDraft.current===queryAtSend){draftInputSource.current='typed';setQuery('');}setForce('ask');setConfirmSolution(false);const replyId=(result as typeof result & {coachingResult?:{replyId?:string}}).coachingResult?.replyId;const response=replyId?result.messages.find(m=>m.id===replyId):undefined;if(receivedPreview&&response&&mounted.current)setStreamedReply(response.id);if(response&&confirmed&&voiceMode)void voice.current?.reply(spokenResponse(response.text));return response?.text;}else setError('Your question could not be saved. Your draft is still here.');
   }catch(e){setError(e instanceof Error?e.message:'Coaching is unavailable. Your draft is preserved.');}
-  finally{setSending(false);}
+  finally{store.finishSend(sendKey,requestId,acknowledged);if(mounted.current){setPreview(null);setSending(false);}}
  }
- respond.current=async question=>{const response=await send(false,question);return response?spokenResponse(response):undefined;};
+ useLayoutEffect(()=>{respond.current=async question=>{const response=await send(false,question);return response?spokenResponse(response):undefined;};});
  function dictate(recorded=true){
   dictation.current?.dispose();setDictationPhase('idle');setForce('ask');setVoiceMode(true);setError('');voice.current?.dispose();
   voice.current=voiceCall({onNotice:setError,...naturalVoice({request:requestSpeech,warmup:signal=>requestSpeech({prepare:true},signal),onNotice:setError}),respond:question=>respond.current(question),onState:(phase,level)=>{setVoicePhase(phase);setRecording(phase==='listening');voiceFeedback(audioHost.current,phase,level);},onTranscript:(final,partial)=>{setInterim(partial);setVoiceTranscript(final);},onError:setError,transcribe:async payload=>{const r=await fetch('/api/voice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}),data:any=await r.json();return r.ok?data:{ok:false,error:data.error};}});void voice.current.start(recorded);
@@ -60,7 +70,7 @@ export default function CommandWorkspace({instant=false,s,context,problemContext
  function dictateMessage(){
   if(['listening','calibrating'].includes(dictationPhase)){dictation.current?.stop();return;}
   setError('');setDictationPreview('');dictation.current?.dispose();
-  dictation.current=voiceSession({onNotice:setError,onState:(p,l)=>{setDictationPhase(p);voiceFeedback(audioHost.current,p,l);},onTranscript:(final,partial)=>{setDictationPreview(partial);if(final){setQuery(q=>[q,final].filter(Boolean).join(' '));setForce(null);setSearchState('pending');}},onError:setError,transcribe:async payload=>{const r=await fetch('/api/voice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});return await r.json();},onTurnEnd:()=>{setDictationPhase('idle');input.current?.focus();}});void dictation.current.start(true);
+  dictation.current=voiceSession({onNotice:setError,onState:(p,l)=>{setDictationPhase(p);voiceFeedback(audioHost.current,p,l);},onTranscript:(final,partial)=>{setDictationPreview(partial);if(final){draftInputSource.current='dictation';setQuery(q=>[q,final].filter(Boolean).join(' '));setForce(null);setSearchState('pending');}},onError:setError,transcribe:async payload=>{const r=await fetch('/api/voice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});return await r.json();},onTurnEnd:()=>{setDictationPhase('idle');input.current?.focus();}});void dictation.current.start(true);
  }
  function endCall(){voice.current?.end();setVoiceMode(false);setRecording(false);setVoicePhase('idle');}
 
@@ -84,7 +94,7 @@ export default function CommandWorkspace({instant=false,s,context,problemContext
     <div className="command-routing" role="status"><button className="text-button" onClick={chats}>Saved chats</button><span>{sending?'Thinking with your context':!configured?'Orby · connection needed':last?.pending?'Orby · response pending':'Orby · let’s work through it'}</span>{text&&results.length>0&&<button className="text-button" onClick={()=>setForce('find')}>See {results.length} matching records</button>}</div>
     {(context||problemContext)&&<button className={'context-chip '+(!includeContext?'excluded':'')} aria-pressed={includeContext} onClick={()=>setIncludeContext(v=>!v)}><span>{problemContext?.title||context?.title}</span>{includeContext?<Check size={13}/>:<X size={13}/>}</button>}
     {!configured&&<div className="coach-connection-note"><p>{connection?.status==='error'?connection.message:'Connect coaching once, then ask from here or beside your code. Questions are saved if the provider is unavailable.'}</p><button className="text-button" onClick={()=>configure(query)}>Set up coaching<ArrowUpRight size={14}/></button></div>}
-    {messages.some(m=>m.timestamp<openedAt.current)&&<button className="text-button conversation-history-toggle" aria-expanded={showHistory} onClick={()=>setShowHistory(v=>!v)}>{showHistory?'Hide earlier conversations':'Earlier conversations'}</button>}{problemContext&&<p className="quiet-note">Using the saved problem and code snapshot. The extension reads your live editor when you ask there.</p>}<div className={'command-messages '+(voiceMode?'voice-collapsed':'')} aria-live="polite">{messages.filter(m=>showHistory||m.timestamp>=openedAt.current).map(m=><article key={m.id} className={'command-message '+m.role}><strong>{m.role==='user'?'You':'Orby'}</strong>{m.role==='assistant'?<LearningResponse text={m.text} animate={m.timestamp>=openedAt.current}/>:<p>{m.text}</p>}{m.pending&&<small>{job?.error||'Response queued · tracking continues'}</small>}</article>)}</div>
+    {messages.some(m=>m.timestamp<openedAt)&&<button className="text-button conversation-history-toggle" aria-expanded={showHistory} onClick={()=>setShowHistory(v=>!v)}>{showHistory?'Hide earlier conversations':'Earlier conversations'}</button>}{problemContext&&<p className="quiet-note">Using the saved problem and code snapshot. The extension reads your live editor when you ask there.</p>}<div className={'command-messages '+(voiceMode?'voice-collapsed':'')} aria-live={sending?'off':'polite'}>{messages.filter(m=>showHistory||m.timestamp>=openedAt).map(m=><article key={m.id} className={'command-message '+m.role}><strong>{m.role==='user'?'You':'Orby'}</strong>{m.role==='assistant'?<LearningResponse text={m.text} animate={m.timestamp>=openedAt&&!sending&&m.id!==streamedReply}/>:<p>{m.text}</p>}{m.pending&&<small>{job?.error||'Response queued · tracking continues'}</small>}</article>)}{sending&&preview?.key===conversationId&&<article className="command-message assistant" aria-live="off"><strong>Orby · receiving answer…</strong><p className="orby-stream-preview">{preview.text}</p></article>}</div>
     <div className="command-send"><button className="button primary" disabled={!text||sending} onClick={()=>void send()}>{sending?'Working…':configured?'Send':'Save question'}<ArrowUp size={16}/></button></div>
     {confirmSolution&&<div className="solution-confirmation"><p>Reveal a full solution? This assistance will be recorded.</p><button className="button secondary" onClick={()=>{setQuery('Give me only a hint: '+query);setConfirmSolution(false);}}>Use a hint</button><button className="button primary" onClick={()=>void send(true)}>Reveal solution</button></div>}
    </div>}

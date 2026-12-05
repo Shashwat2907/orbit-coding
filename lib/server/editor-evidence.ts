@@ -1,15 +1,9 @@
-import {z} from 'zod';
 import {environment} from './store';
 import {HttpError} from './http';
 import {problemIdentity} from '../domain/problem-history';
 import {activeMilliseconds,mergeIntervals} from '../../shared/replay.mjs';
-const context={eventId:z.string().uuid(),deviceId:z.string().uuid(),episodeId:z.string().uuid(),sequence:z.number().int().min(0).max(10_000_000),provider:z.enum(['leetcode','codeforces']),problemUrl:z.string().url().max(1000),title:z.string().min(1).max(300),language:z.string().max(100),occurredAt:z.string().datetime(),activeMs:z.number().int().min(0).max(5000),engagedMs:z.number().int().min(0).max(5000).optional()};
-export const editorEvent=z.discriminatedUnion('kind',[
- z.object({...context,kind:z.literal('checkpoint'),payload:z.object({code:z.string().max(100000)}).strict()}),
- z.object({...context,kind:z.literal('edit'),payload:z.object({prefix:z.number().int().min(0).max(100000),remove:z.number().int().min(0).max(100000),insert:z.string().max(100000),baseSequence:z.number().int().min(0)}).strict()}),
- z.object({...context,kind:z.enum(['focus','idle','submission_marker']),payload:z.object({providerId:z.string().max(200).optional()}).strict()})
-]).superRefine((event,ctx)=>{if(event.engagedMs!==undefined&&event.activeMs>event.engagedMs)ctx.addIssue({code:z.ZodIssueCode.custom,path:['engagedMs'],message:'Problem-work time must include its editor activity.'});});
-export type EditorEvent=z.infer<typeof editorEvent>;
+import {editorEvent,type EditorEvent} from '../domain/editor-event.ts';
+export {editorEvent,type EditorEvent};
 async function digest(value:unknown){const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(value)));return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');}
 export async function recordEditorEvents(user:string,events:EditorEvent[]){
  const {DB:db,BUCKET:bucket}=environment();if(!db||!bucket)throw new HttpError(503,'Editor storage is unavailable. Events remain queued in your extension.');
@@ -66,4 +60,13 @@ export async function settleAttemptTiming(s:import('../domain/types').Workspace,
  const rows=await environment().DB!.prepare('SELECT problem_identity AS problemIdentity,episode_id AS episodeId,occurred_at AS occurredAt,active_ms AS activeMs,engaged_ms AS engagedMs FROM editor_events WHERE owner=? AND expires_at>? ORDER BY occurred_at').bind(user,new Date().toISOString()).all<{problemIdentity:string;episodeId:string;occurredAt:string;activeMs:number;engagedMs:number|null}>();
  const grouped=new Map<string,typeof rows.results>();for(const e of rows.results)grouped.set(e.problemIdentity,[...(grouped.get(e.problemIdentity)||[]),e]);
  for(const a of s.attempts){if(!a.editorEpisodeId||Date.parse(a.timestamp)<Date.now()-89*86400_000)continue;const events=grouped.get(problemIdentity(a.problemUrl));if(!events?.length)continue;const timing=solveTiming(a,s.attempts.filter(b=>problemIdentity(b.problemUrl)===problemIdentity(a.problemUrl)),events);if(timing)a.timing=timing;}
+}
+
+export async function deleteEditorEpisode(user:string,episode:string,removeActivity=false){
+ const {DB:db,BUCKET:bucket}=environment();if(!db||!bucket)throw new HttpError(503,'Editor storage is unavailable.');
+ const rows=await db.prepare('SELECT object_key,occurred_at AS occurredAt,active_ms AS activeMs FROM editor_events WHERE owner=? AND episode_id=?').bind(user,episode).all<{object_key:string;occurredAt:string;activeMs:number}>();
+ if(removeActivity&&rows.results.some(e=>Date.parse(e.occurredAt)<Date.now()-89*86400_000))throw new HttpError(400,'Only recent editing summaries can be recalculated from complete retained events.');
+ for(let i=0;i<rows.results.length;i+=100){const keys=rows.results.slice(i,i+100).map(row=>row.object_key);if(keys.some(key=>!key.startsWith(user+'/replay/')))throw new HttpError(403,'Replay access denied.');await bucket.delete(keys);}
+ await db.prepare('DELETE FROM editor_events WHERE owner=? AND episode_id=?').bind(user,episode).run();
+ if(removeActivity)await rebuildEditingActivity(user,rows.results);return {deleted:rows.results.length};
 }

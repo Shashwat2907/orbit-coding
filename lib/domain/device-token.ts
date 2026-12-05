@@ -1,4 +1,5 @@
-export type DeviceClaims={owner:string;device:string;extensionId:string;expiresAt:number;audience:string};
+import {pairedExtensionOrigin} from '../../shared/extension-identity.mjs';
+export type DeviceClaims={owner:string;device:string;extensionId:string;extensionOrigin?:string;expiresAt:number;audience:string};
 const encode=(s:Uint8Array)=>btoa(String.fromCharCode(...s)).replace(/=/g,'').replace(/\+/g,'-').replace(/\//g,'_');
 const decode=(s:string)=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
 async function key(secret:string){return crypto.subtle.importKey('raw',Uint8Array.from(atob(secret),c=>c.charCodeAt(0)),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);}
@@ -7,7 +8,12 @@ export async function verifyDeviceToken(secret:string,token:string,audience:stri
  const parts=token.split('.');if(parts.length!==2||token.length>3000)throw new Error('Invalid device authorization.');
  if(!await crypto.subtle.verify('HMAC',await key(secret),decode(parts[1]),new TextEncoder().encode(parts[0])))throw new Error('Invalid device authorization.');
  const c=JSON.parse(new TextDecoder().decode(decode(parts[0]))) as DeviceClaims;
- if(typeof c.owner!=='string'||!c.owner||typeof c.device!=='string'||!c.device||! /^[a-p]{32}$/.test(c.extensionId)||!Number.isFinite(c.expiresAt)||c.expiresAt<=now||c.audience!==audience)throw new Error('Device authorization expired or belongs to another server. Pair again.');
- if(extensionOrigin&&extensionOrigin!=='chrome-extension://'+c.extensionId)throw new Error('This extension is not paired.');
+ if(typeof c.owner!=='string'||!c.owner||typeof c.device!=='string'||!c.device||!Number.isFinite(c.expiresAt)||c.expiresAt<=now||c.audience!==audience)throw new Error('Device authorization expired or belongs to another server. Pair again.');
+ const expectedOrigin=pairedExtensionOrigin(c.extensionId,c.extensionOrigin);
+ if(extensionOrigin){
+  let incomingOrigin:string;
+  try{incomingOrigin=pairedExtensionOrigin(c.extensionId,extensionOrigin);}catch{throw new Error('This extension is not paired.');}
+  if(incomingOrigin!==expectedOrigin)throw new Error('This extension is not paired.');
+ }
  return c;
 }

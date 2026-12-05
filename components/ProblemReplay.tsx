@@ -10,11 +10,11 @@ type Props={url:string;initialEpisodeId?:string;through?:string};
 const time=(s:string)=>new Date(s).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'});
 export default function ProblemReplay({url,initialEpisodeId,through}:Props){
  const [data,setData]=useState<Data|null>(null),[episode,setEpisode]=useState(initialEpisodeId||''),[cursor,setCursor]=useState(0),[playing,setPlaying]=useState(false),[error,setError]=useState(''),[loading,setLoading]=useState(true);
- const requestVersion=useRef(0),nextPage=useRef<number|null>(null);
+ const requestVersion=useRef(0),nextPage=useRef<number|null>(null),retryAppend=useRef(false);
  const [requests]=useState(()=>new Set<AbortController>());
  const cutoff=episode===initialEpisodeId?through:undefined;
  const get=useCallback(async(append=false)=>{
-  const request=++requestVersion.current;
+  const request=++requestVersion.current;retryAppend.current=append;
   for(const pending of requests)pending.abort();requests.clear();
   const controller=new AbortController();requests.add(controller);
   try{
@@ -41,7 +41,7 @@ export default function ProblemReplay({url,initialEpisodeId,through}:Props){
   const timer=setTimeout(()=>{const next=Math.min(cursor+1,frames.length-1);setCursor(next);if(next>=frames.length-1)setPlaying(false);},250);
   return()=>clearTimeout(timer);
  },[playing,cursor,frames.length]);
- if(error)return <div className="journal-empty" role="alert"><h3>Replay could not load.</h3><p>{error}</p><button className="button secondary" onClick={()=>{setLoading(true);setError('');void get();}}>Retry</button></div>;
+ if(error)return <div className="journal-empty" role="alert"><h3>Replay could not load.</h3><p>{error}</p><button className="button secondary" onClick={()=>{setLoading(true);setError('');void get(retryAppend.current);}}>Retry</button></div>;
  if(!data)return <p role="status">Loading captured editor activity…</p>;
  if(!data.periods.length)return <div className="journal-empty"><Code2 size={30}/><h3>No editing recording is available.</h3><p>In Orbit’s extension, open Capture settings and enable editor replay before working. Active timing and submitted source are saved separately.</p><p className="quiet-note">Detailed edits stay for 90 days. Past submissions cannot reconstruct unrecorded editing.</p></div>;
  const chosen=episode||data.episodeId||'',linked=Boolean(initialEpisodeId&&chosen===initialEpisodeId);
@@ -59,6 +59,6 @@ export default function ProblemReplay({url,initialEpisodeId,through}:Props){
    {frame.gap||frame.code===null?<div className="alert"><p>A full source checkpoint is missing here. Replay resumes at the next complete checkpoint.</p></div>:<pre className="journal-code" tabIndex={0} aria-label="Editor state at selected event"><code>{frame.code||'// The editor was empty at this checkpoint.'}</code></pre>}
    <p className="quiet-note">Recorded editor states, not a screen recording. Scrub to inspect a state. Playback compresses captured events; it does not invent typing between them. The submitted snapshot in Attempts is the final source.</p>
   </>:<div className="journal-empty"><h3>This recording has no retained events for the selected submission.</h3><p>It may have expired or been removed. Other recordings remain selectable; unrecorded work cannot be reconstructed.</p></div>}
-  {data.next!==null&&<button className="button secondary" disabled={loading} onClick={()=>{setLoading(true);void get(true);}}>{loading?'Loading…':'Load the rest of this period'}</button>}
+  {data.next!==null&&<button className="button secondary" disabled={loading} onClick={()=>{setPlaying(false);setLoading(true);void get(true);}}>{loading?'Loading…':'Load the rest of this period'}</button>}
  </div>;
 }

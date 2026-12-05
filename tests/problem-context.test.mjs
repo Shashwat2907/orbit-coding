@@ -27,3 +27,22 @@ test('Codeforces context resolves only the exact submission row rather than a ne
  const sandbox=vm.createContext({URL,location:{hostname:'codeforces.com',pathname:'/contest/123/submission/456',href:'https://codeforces.com/contest/123/submission/456'},document:{querySelector:selector=>selector==='tr[data-submission-id="456"] a[href*="/problem/"]'?{href:'https://codeforces.com/contest/123/problem/B'}:null}});
  vm.runInContext(script,sandbox);const result=sandbox.OrbitProblemContext.read();assert.equal(result.problemUrl,'https://codeforces.com/problemset/problem/123/B');assert.equal(result.title,'123B');
 });
+
+function submitForm(code='',{path='/problemset/submit',contest='',index=''}={}){
+ const field={value:code};const sandbox=vm.createContext({URL,location:{hostname:'codeforces.com',pathname:path,href:'https://codeforces.com'+path},document:{querySelector:selector=>selector==='input[name="submittedProblemCode"],select[name="submittedProblemCode"]'?field:selector==='input[name="contestId"]'?{value:contest}:selector==='select[name="submittedProblemIndex"]'?{value:index}:null}});
+ vm.runInContext(script,sandbox);return {field,read:()=>sandbox.OrbitProblemContext.read()};
+}
+test('general Codeforces Submit resolves the explicit problem code and follows selection changes on the same URL',()=>{
+ const form=submitForm('2276E');assert.equal(form.read().problemUrl,'https://codeforces.com/problemset/problem/2276/E');assert.equal(form.read().title,'2276E');
+ form.field.value='2275a';assert.equal(form.read().problemUrl,'https://codeforces.com/problemset/problem/2275/A');
+ form.field.value='';assert.equal(form.read(),null);
+});
+test('blank or invalid general submit fields never borrow stale contest fields or parse arbitrary text',()=>{
+ for(const value of ['', '0A','2276','2276/E','https://elsewhere.invalid/2276E','2276E extra','../2276E'])assert.equal(submitForm(value,{contest:'2275',index:'A'}).read(),null);
+ assert.equal(submitForm(' 2276 E1 ').read().problemUrl,'https://codeforces.com/problemset/problem/2276/E1');
+});
+test('Gym identity survives both the general submit form and a verified submission-row problem link',()=>{
+ assert.equal(submitForm('100001A').read().problemUrl,'https://codeforces.com/gym/100001/problem/A');
+ const sandbox=vm.createContext({URL,location:{hostname:'codeforces.com',pathname:'/submission/456',href:'https://codeforces.com/submission/456'},document:{querySelector:selector=>selector==='tr[data-submission-id="456"] a[href*="/problem/"]'?{href:'https://codeforces.com/gym/100001/problem/B'}:null}});
+ vm.runInContext(script,sandbox);assert.equal(sandbox.OrbitProblemContext.read().problemUrl,'https://codeforces.com/gym/100001/problem/B');
+});

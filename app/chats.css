@@ -35,6 +35,13 @@
 .room-load,.room-earlier{display:flex;align-items:center;justify-content:center;gap:7px;min-height:40px;font-size:11px;color:var(--muted);border-radius:8px;padding:8px 12px;margin:12px auto}
 .room-load{width:100%;border:1px solid var(--line)}
 .room-list-error{font-size:12px;padding:12px 10px;color:var(--muted)}
+.room-thread-error{padding:18px 0;max-width:60ch;overflow-wrap:anywhere}
+.room-thread-error h3{font-size:16px;font-weight:600;line-height:1.5;color:var(--text)}
+.room-thread-error p,.room-history-error{font-size:14px;line-height:1.6;color:var(--muted);overflow-wrap:anywhere}
+.room-thread-error p{margin-top:8px}
+.room-thread-error .room-link{min-height:44px;margin-top:8px;font-size:14px}
+.room-history-error{max-width:60ch}
+.room-earlier{min-height:44px}
 .room-link{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:5px 0;color:var(--accent);font-size:12px;line-height:1.4;border-radius:4px}
 .room-thread{display:flex;flex-direction:column;min-height:0;min-width:0;position:relative;background:var(--surface)}
 .room-thread-head{min-height:77px;padding:16px clamp(22px,3vw,46px);display:flex;gap:12px;align-items:center;flex-shrink:0;border-bottom:1px solid var(--line)}
@@ -194,3 +201,9 @@
 .room-call:is([data-phase=listening],[data-phase=speaking]) .voice-wave{opacity:1}
 .room-call>p{max-height:160px;overflow:auto;flex-shrink:0}
 @media(max-height:700px){.room-call{justify-content:flex-start}.room-call-character,.room-call-character .orby-character{width:140px;height:150px}}
+/* Keep phone composer actions comfortably tappable alongside the draft. */
+@media(max-width:640px){.room-compose-tools .room-icon,.room-compose-tools .room-send{width:44px;min-width:44px;min-height:44px}}
+
+/* Preview text is inert until the server acknowledges the saved answer. */
+.orby-stream-preview{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
+.room-message-label small{font-size:12px;font-weight:400;color:var(--muted)}

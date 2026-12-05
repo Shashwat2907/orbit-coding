@@ -1,8 +1,12 @@
-import type {Connection} from './types';
+import type {Attempt,Connection} from './types';
+import type {ParticipationHistory} from './codeforces-participation';
+import type {LeetcodeObservation,LeetcodeProfilePart} from './leetcode-profile';
 export type CodingPlatform='leetcode'|'codeforces';
 export type ContestRecord={id:string;provider:CodingPlatform;title:string;url?:string;timestamp:string;rating:number|null;previousRating?:number|null;rank:number|null;solved?:number|null;total?:number|null;finishSeconds?:number|null};
-export type ProviderProfile={browserObservedAt?:string;solvesComplete?:boolean;recentSubmissionCount?:number;contests?:ContestRecord[];contestCoverage?:string;contestError?:string;calendar?:Record<string,number>;calendarCoverage?:string;calendarError?:string};
-export function providerProfile(connection?:Connection):ProviderProfile {
+export type CodeforcesCursor={handle:string;headId:number;boundaryId:number;boundaryOffset:number;completedAt?:string};
+export type ProviderProfile={leetcodeObserved?:Partial<Record<LeetcodeProfilePart,LeetcodeObservation>>;leetcodeRankingStatus?:'ranked'|'unranked';codeforcesParticipation?:ParticipationHistory;codeforcesHistory?:CodeforcesCursor;submissionCoverage?:string;submissionError?:string;browserObservedAt?:string;solvesComplete?:boolean;recentSubmissionCount?:number;contests?:ContestRecord[];contestCoverage?:string;contestError?:string;calendar?:Record<string,number>;calendarCoverage?:string;calendarError?:string};
+export type ProfileRecent = Pick<Attempt,'id'|'title'|'provider'|'problemUrl'|'timestamp'|'verdict'>;
+export function providerProfile(connection?:Pick<Connection,'data'>):ProviderProfile {
  const d=connection?.data;if(!d||typeof d!=='object')return {};
  return d as ProviderProfile;
 }
@@ -10,8 +14,9 @@ const finite=(n:unknown)=>typeof n==='number'&&Number.isFinite(n)&&n>0?n:null;
 export function leetcodeContests(history:any[]):ContestRecord[]{
  return history.filter(c=>c.attended&&c.contest&&Number.isFinite(c.contest.startTime)).map(c=>({id:'leetcode:'+c.contest.startTime,provider:'leetcode',title:String(c.contest.title),url:c.contest.titleSlug?'https://leetcode.com/contest/'+encodeURIComponent(c.contest.titleSlug)+'/':undefined,timestamp:new Date(c.contest.startTime*1000).toISOString(),rating:finite(c.rating),rank:finite(c.ranking),solved:typeof c.problemsSolved==='number'?c.problemsSolved:null,total:finite(c.totalProblems),finishSeconds:finite(c.finishTimeInSeconds)}));
 }
-export function codeforcesContests(history:any[]):ContestRecord[]{
- return history.filter(c=>Number.isFinite(c.ratingUpdateTimeSeconds)).map(c=>({id:'codeforces:'+c.contestId,provider:'codeforces',title:String(c.contestName),url:'https://codeforces.com/contest/'+encodeURIComponent(c.contestId),timestamp:new Date(c.ratingUpdateTimeSeconds*1000).toISOString(),rating:finite(c.newRating),previousRating:finite(c.oldRating),rank:finite(c.rank)}));
+type RatingChange={contestId:number;contestName:string;ratingUpdateTimeSeconds:number;newRating:number;oldRating:number;rank:number};
+export function codeforcesContests(history:RatingChange[]):ContestRecord[]{
+ return history.filter(c=>Number.isSafeInteger(c.contestId)&&c.contestId>0&&typeof c.contestName==='string'&&Number.isFinite(c.ratingUpdateTimeSeconds)&&c.ratingUpdateTimeSeconds>0).map(c=>({id:'codeforces:'+c.contestId,provider:'codeforces',title:String(c.contestName),url:'https://codeforces.com/contest/'+encodeURIComponent(c.contestId),timestamp:new Date(c.ratingUpdateTimeSeconds*1000).toISOString(),rating:typeof c.newRating==='number'&&Number.isFinite(c.newRating)?c.newRating:null,previousRating:typeof c.oldRating==='number'&&Number.isFinite(c.oldRating)?c.oldRating:null,rank:finite(c.rank)}));
 }
 export function submissionCalendar(raw:string):Record<string,number>{
  const entries=JSON.parse(raw);const days:Record<string,number>={};

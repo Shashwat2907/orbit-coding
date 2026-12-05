@@ -42,6 +42,9 @@ next-env.d.ts
 /.sites-runtime/
 /.agents/
 /.codex/
+/.ua/
+/.impeccable/mocks/
+/.impeccable/review/
 /outputs/
 /work/
 
@@ -62,3 +65,11 @@ next-env.d.ts
 /extension/math/
 
 /extension/licenses/
+
+/.next-standalone/
+
+/.worker/
+/.extension-development.json
+*.orbit-backup
+*.orbit-backup.receipt.json
+owner-recovery.enc.json

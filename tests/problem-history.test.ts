@@ -47,3 +47,14 @@ test('matching platform metadata repairs observed titles and preserves imported 
  assert.equal(p.title,'Two Sum');assert.equal(p.titleHistory?.[0].title,'APPROACH');assert.equal(p.notes,'My invariant');
  p.source='Original sheet';p.title='My custom practice title';registerObservedProblem(s,{...input,title:'Two Sum'});assert.equal(p.title,'My custom practice title');
 });
+
+test('only an explicitly started matching session can select a future revision early',()=>{
+ const url='https://leetcode.com/problems/two-sum/';
+ const tasks=[{id:'overdue',track:'dsa',resource:url,date:'2026-10-01',status:'not_started'},{id:'early',track:'dsa',resource:url,date:'2026-10-18',status:'in_progress'}] as Task[];
+ const session={id:'session',taskId:'early',startedAt:'2026-10-17T08:00:00Z',endedAt:null} as Session;
+ assert.equal(taskForSubmission(tasks,[session],url,'2026-10-17T08:05:00Z')?.id,'early');
+ assert.equal(taskForSubmission(tasks,[],url,'2026-10-17T08:05:00Z')?.id,'overdue');
+ assert.equal(taskForSubmission(tasks,[session],url,'2026-10-17T07:59:00Z')?.id,'overdue');
+ assert.equal(taskForSubmission(tasks,[{...session,endedAt:'2026-10-17T08:01:00Z'}],url,'2026-10-17T08:05:00Z')?.id,'overdue');
+ assert.equal(taskForSubmission(tasks,[session],'https://leetcode.com/problems/three-sum/','2026-10-17T08:05:00Z'),undefined);
+});

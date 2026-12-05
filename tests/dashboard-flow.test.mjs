@@ -12,8 +12,8 @@ import {dashboardNextTask,dashboardActivity} from '../lib/domain/dashboard.ts';
 import {completionEvidence,confirmTaskCompletion} from '../lib/domain/task-completion.ts';
 import {startTaskSession} from '../lib/domain/session-start.ts';
 
-test('capture → Dashboard learning review → confirmation → fresh revision stays evidence-backed',async()=>{
- const task={id:'practice',date:'2026-10-17',title:'Two Sum',track:'dsa',type:'Practice',scope:'Core',status:'not_started',minutes:35,logged:0,resource:'https://leetcode.com/problems/two-sum/',instructions:'Explain',prerequisite:''};
+for(const sourceRow of [0,5])test('capture → Dashboard learning review → confirmation → fresh revision stays evidence-backed ('+(sourceRow?'imported':'local')+')',async()=>{
+ const task={sourceRow,id:'practice',date:'2026-10-17',title:'Two Sum',track:'dsa',type:'Practice',scope:'Core',status:'not_started',minutes:35,logged:0,resource:'https://leetcode.com/problems/two-sum/',instructions:'Explain',prerequisite:''};
  const state={revision:1,tasks:[task],attempts:[],sessions:[],jobs:[],problems:[],messages:[]};
  const code=new Map(),source=await readFile(new URL('../lib/server/capture.ts',import.meta.url),'utf8');
  const script=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText.replace(/^import .*;$/gm,'').replace(/\bexport /g,'');
@@ -34,8 +34,9 @@ test('capture → Dashboard learning review → confirmation → fresh revision 
  firstSession.endedAt='2026-10-17T07:03:00Z';firstSession.resumedAt=null;
  const revision={...task,id:'revision',date:'2026-10-18',type:'Revision',instructions:'Recall from a blank editor',status:'not_started',completion:undefined};state.tasks.push(revision);
  assert.equal(completionEvidence(state,revision).ids.length,0);assert.equal(dashboardNextTask(state,'2026-10-18').kind,'focus');
- startTaskSession(state,revision.id,'2026-10-18T07:00:00Z');await capture(state,'isolated-owner',input('revision','2026-10-18T07:01:00Z','Accepted'));
+ const revisionSession=startTaskSession(state,revision.id,'2026-10-17T07:04:00Z');await capture(state,'isolated-owner',input('revision','2026-10-17T07:05:00Z','Accepted'));
+ assert.equal(state.attempts.at(-1).sessionId,revisionSession.id);assert.equal(state.attempts.at(-1).taskId,revision.id);
  assert.equal(revision.status,'solved');assert.equal(completionEvidence(state,revision).attempts[0].providerId,'revision');
  confirmTaskCompletion(state,revision,{confirmCriteria:true,assistance:'Assisted'});assert.equal(revision.status,'assisted');assert.equal(task.date,'2026-10-17');assert.equal(revision.date,'2026-10-18');
- assert.equal(state.attempts.length,3);assert.ok(state.jobs.some(job=>job.kind==='sheets'));assert.equal(code.size,3);
+ assert.equal(state.attempts.length,3);assert.equal(state.jobs.some(job=>job.kind==='sheets'),false);assert.equal(code.size,3);
 });

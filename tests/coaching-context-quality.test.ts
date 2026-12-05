@@ -1,0 +1,57 @@
+import * as streaming from '../lib/server/coaching-stream.ts';
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {moduleAt} from './fixtures/module-at.ts';
+import {initialWorkspace} from '../lib/server/initial-workspace-node.ts';
+import * as threads from '../lib/domain/coaching-thread.ts';
+import * as changes from '../lib/domain/coaching-changes.ts';
+import * as history from '../lib/domain/problem-history.ts';
+import * as editor from '../lib/domain/editor-context.ts';
+import * as queue from '../lib/domain/ai-queue.ts';
+import * as budget from '../lib/domain/ai-budget.mjs';
+test('coaching follow-ups carry the current source, saved statement and prior conversation with causal limits',async()=>{
+ const s=initialWorkspace(),url='https://leetcode.com/problems/sum/',key='problem:leetcode:sum';s.settings.aiConsent=true;
+ s.messages=[{id:'first',role:'user',text:'Give a hint, not a solution.',timestamp:'2026-10-19T00:00:00Z',conversationId:key,intent:'hint',evidenceIds:[],context:{problemUrl:url,statement:'Return the sum.',codeKey:'owner/first.cpp'}},{id:'reply',role:'assistant',text:'Check the accumulator width.',timestamp:'2026-10-19T00:01:00Z',conversationId:key,intent:'hint',evidenceIds:[]},{id:'pending',role:'user',text:'Is this better?',timestamp:'2026-10-19T00:02:00Z',conversationId:key,intent:'review',evidenceIds:[],pending:true}];
+ const payloads:Record<string,unknown>[]=[];
+ const coach=moduleAt<typeof import('../lib/server/coach.ts')>('lib/server/coach.ts',{
+  './coaching-stream':streaming,'../domain/coaching-thread':threads,'../domain/coaching-changes':changes,'../domain/problem-history':history,'../domain/editor-context':editor,'../domain/ai-queue':queue,'../domain/ai-budget.mjs':budget,
+  './gemini':{coachingModel:()=> 'test-model'},'./credentials':{config:async()=>({GEMINI_API_KEY:'fixture-key'})},'./store':{readCode:async(owner:string,key:string)=>{assert.equal(owner,'owner');assert.equal(key,'owner/first.cpp');return 'int total=0;';}},
+ },{AbortSignal,fetch:async(_url:string,options:RequestInit)=>{payloads.push(JSON.parse(String(options.body)));return Response.json({candidates:[{content:{parts:[{text:'Check the return type too.'}]}}]});}});
+ await coach.reply(s,'owner',{text:'Is this better?',intent:'review',context:{problemUrl:url,code:'long long total=0;',line:1,language:'cpp'},fullSolution:false,userMessageId:'pending',interactionMode:'voice'});
+ const p=payloads[0] as {systemInstruction:{parts:{text:string}[]};contents:{role:string;parts:{text:string}[]}[]};
+ assert.deepEqual(p.contents.slice(0,2).map(m=>m.role),['user','model']);assert.match(p.contents[0].parts[0].text,/hint, not a solution/);
+ const current=JSON.parse(p.contents.at(-1)!.parts[0].text.split('Current context (data): ')[1].split('\n\nLatest question: ')[0]);
+ assert.match(current.problem.source,/1: long long total=0;/);assert.equal(current.problem.statement,'Return the sum.');assert.equal(current.problem.statementSource,'previous captured statement');assert.equal(current.fullSolutionConfirmed,false);assert.equal(current.editorChange.changed,true);
+ assert.match(p.systemInstruction.parts[0].text,/judge runtime as one sample/);assert.match(p.systemInstruction.parts[0].text,/spoken conversation/);assert.equal(s.messages.find(m=>m.id==='pending')?.pending,false);
+});
+
+test('a typed coding follow-up after a voice check remains text in the prompt, saved question and reply',async()=>{
+ const s=initialWorkspace(),key='problem:leetcode:count-good-numbers';s.settings.aiConsent=true;
+ s.messages=[{id:'check',role:'user',text:'Am I audible?',inputSource:'voice',interactionMode:'voice',timestamp:'2026-10-20T00:00:00Z',conversationId:key,intent:'discuss',evidenceIds:[]},{id:'ack',role:'assistant',text:'Loud and clear on the voice check!',inputSource:'voice',interactionMode:'voice',timestamp:'2026-10-20T00:00:01Z',conversationId:key,intent:'discuss',evidenceIds:[]}];
+ const payloads:{systemInstruction:{parts:{text:string}[]};contents:{parts:{text:string}[]}[]}[]=[];
+ const coach=moduleAt<typeof import('../lib/server/coach.ts')>('lib/server/coach.ts',{
+  './coaching-stream':streaming,'../domain/coaching-thread':threads,'../domain/coaching-changes':changes,'../domain/problem-history':history,'../domain/editor-context':editor,'../domain/ai-queue':queue,'../domain/ai-budget.mjs':budget,
+  './gemini':{coachingModel:()=> 'test-model'},'./credentials':{config:async()=>({GEMINI_API_KEY:'fixture-key'})},'./store':{readCode:async()=>''},
+ },{AbortSignal,fetch:async(_url:string,options:RequestInit)=>{payloads.push(JSON.parse(String(options.body)));return Response.json({candidates:[{content:{parts:[{text:'Floating-point pow cannot preserve these large modular results exactly.'}]}}]});}});
+ await coach.reply(s,'owner',{text:'Why is pow unsuitable here?',intent:'reasoning',conversationId:key,context:{problemUrl:'https://leetcode.com/problems/count-good-numbers/',statement:'Compute the count modulo 1,000,000,007.'},fullSolution:false,inputSource:'typed',interactionMode:'voice'});
+ const p=payloads[0],system=p.systemInstruction.parts[0].text;
+ assert.match(system,/typed text-chat turn/);assert.doesNotMatch(system,/This is a spoken conversation/);assert.doesNotMatch(system,/You receive transcribed text, not audio/);assert.match(system,/Older voice calls/);
+ const data=JSON.parse(p.contents.at(-1)!.parts[0].text.split('Current context (data): ')[1].split('\n\nLatest question: ')[0]);assert.deepEqual(data.interaction,{inputSource:'typed',interactionMode:'text'});
+ assert.equal(s.messages.at(-2)?.inputSource,'typed');assert.equal(s.messages.at(-1)?.interactionMode,'text');assert.equal(s.messages.at(-1)?.inputSource,'typed');
+});
+
+test('coaching starts independent source reads together, deduplicates keys and preserves chronological evidence',async()=>{
+ const s=initialWorkspace(),url='https://leetcode.com/problems/sum/',key='problem:leetcode:sum';s.settings.aiConsent=true;
+ s.messages=[{id:'previous',role:'user',text:'A hint.',timestamp:'2026-10-19T00:00:00Z',conversationId:key,intent:'hint',evidenceIds:[],context:{codeKey:'owner/shared.cpp'}}];
+ s.attempts=['third','first','second'].map(id=>({id,provider:'leetcode',providerId:id,title:'Sum',problemUrl:url,language:'cpp',codeKey:id==='second'?'owner/shared.cpp':'owner/'+id+'.cpp',timestamp:'2026-10-19T00:0'+({first:1,second:2,third:3}[id])+':00Z',verdict:'Accepted',assistance:'Unknown'}));
+ const waiting=new Map<string,(value:string)=>void>(),calls:string[]=[];let requested=false;
+ const coach=moduleAt<typeof import('../lib/server/coach.ts')>('lib/server/coach.ts',{
+  './coaching-stream':streaming,'../domain/coaching-thread':threads,'../domain/coaching-changes':changes,'../domain/problem-history':history,'../domain/editor-context':editor,'../domain/ai-queue':queue,'../domain/ai-budget.mjs':budget,
+  './gemini':{coachingModel:()=> 'test-model'},'./credentials':{config:async()=>({GEMINI_API_KEY:'fixture-key'})},'./store':{readCode:async(owner:string,key:string)=>{assert.equal(owner,'owner');calls.push(key);return new Promise<string>(resolve=>waiting.set(key,resolve));}},
+ },{AbortSignal,fetch:async(_url:string,options:RequestInit)=>{requested=true;const p=JSON.parse(String(options.body)),data=JSON.parse(p.contents.at(-1).parts[0].text.split('Current context (data): ')[1].split('\n\nLatest question: ')[0]);assert.deepEqual(data.codes.map((a:{id:string})=>a.id),['first','second','third']);assert.equal(data.codes[1].code,'int shared=0;');assert.equal(data.editorChange.changed,true);return Response.json({candidates:[{content:{parts:[{text:'Check the boundary.'}]}}]});}});
+ const pending=coach.reply(s,'owner',{text:'What changed?',intent:'review',context:{problemUrl:url,code:'long long shared=0;'},fullSolution:false});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(calls.length,3);assert.equal(new Set(calls).size,3);assert.equal(requested,false);
+ // Complete out of order; the prompt must still use attempt chronology.
+ waiting.get('owner/third.cpp')!('int third=0;');waiting.get('owner/shared.cpp')!('int shared=0;');waiting.get('owner/first.cpp')!('int first=0;');await pending;assert.equal(requested,true);
+});

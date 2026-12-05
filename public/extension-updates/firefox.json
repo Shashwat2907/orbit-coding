@@ -1,0 +1,13 @@
+{
+  "addons": {
+    "orbit-companion@orbit.local": {
+      "updates": [
+        {
+          "version": "0.8.24",
+          "update_link": "https://orbit-coding.vercel.app/extension-updates/orbit-0.8.24.xpi",
+          "update_hash": "sha256:5eb0263d1114b0695b4a133d01b6f6e2f5d036e661722f9d8ae0249cf8953277"
+        }
+      ]
+    }
+  }
+}

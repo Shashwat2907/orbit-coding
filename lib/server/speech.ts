@@ -1,9 +1,11 @@
+import {readSpeechStream} from './speech-stream';
 import {z} from 'zod';
 import {aiAvailable,useAi as recordAiUse} from '../domain/ai-budget.mjs';
 import {config} from './credentials';
-import {load,save,Conflict,environment} from './store';
+import {load,save,Conflict} from './store';
+import {readRuntimeValue,writeRuntimeValue} from '@/lib/server/storage-services';
 import {redact} from './coach';
-import {chooseSpeechModel,speechRequest,speechAudio,speechModels} from '../domain/speech-audio.mjs';
+import {chooseSpeechModel,speechRequest,speechAudio,speechModels,speechCanStream} from '../domain/speech-audio.mjs';
 import {speechModelCache} from '../../shared/speech-model-cache.mjs';
 const input=z.union([z.object({text:z.string().trim().min(1).max(4000)}).strict(),z.object({prepare:z.literal(true)}).strict()]);
 async function discoverModel(key:string){
@@ -14,23 +16,50 @@ async function discoverModel(key:string){
  }
  return chooseSpeechModel(models);
 }
-const modelFor=speechModelCache({eligible:speechModels,fingerprint:async(key:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key)))).map(x=>x.toString(16).padStart(2,'0')).join(''),discover:discoverModel,read:async(owner:string)=>{const object=await environment().BUCKET?.get(owner+'/cache/speech-model.json');return object?JSON.parse(await object.text()):null;},write:async(owner:string,entry:unknown)=>{await environment().BUCKET?.put(owner+'/cache/speech-model.json',JSON.stringify(entry),{httpMetadata:{contentType:'application/json'}});}});
-export async function synthesize(owner:string,value:unknown){
+const modelFor=speechModelCache({eligible:speechModels,fingerprint:async(key:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key)))).map(x=>x.toString(16).padStart(2,'0')).join(''),discover:discoverModel,read:async(owner:string)=>readRuntimeValue(owner,'speech-model'),write:async(owner:string,entry:unknown)=>writeRuntimeValue(owner,'speech-model',entry)});
+async function prepare(owner:string,value:unknown,signal?:AbortSignal){
  const requestInput=input.parse(value),s=await load(owner),cfg=await config(s);
  if(!cfg.GEMINI_API_KEY||!s.settings.aiConsent)throw new Error('Enable Orby coaching before using natural voice.');
  const model=await modelFor(owner,cfg.GEMINI_API_KEY);
- if('prepare' in requestInput)return {ok:true,ready:true,model};
- const {text}=requestInput;
+ if('prepare' in requestInput)return {prepare:true as const,model,key:cfg.GEMINI_API_KEY,transcript:''};
+ signal?.throwIfAborted();const {text}=requestInput;
  // Reserve before the provider request so simultaneous devices cannot evade the cap.
  for(let i=0;i<3;i++){
-  const current=await load(owner),revision=current.revision,date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date());
+  const current=i===0?s:await load(owner),revision=current.revision,date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date());
+  if(!current.settings.aiConsent||JSON.stringify(current._credentials)!==JSON.stringify(s._credentials))throw new Error('Coaching settings changed. Retry natural voice with your current settings.');
   if(!aiAvailable(current.aiUsage,'speech',date))throw new Error('Today’s natural voice allowance is used.');current.aiUsage=recordAiUse(current.aiUsage,'speech',date);
   try{await save(owner,current,revision,'Natural voice request');break;}catch(e){if(!(e instanceof Conflict)||i===2)throw e;}
  }
  let transcript=redact(text,cfg);
  for(const value of [s.identity?.name,s.identity?.username,...Object.values(s.identity?.handles||{})])if(value&&value.length>2)transcript=transcript.split(value).join('you');
- const request=speechRequest(model,transcript);
- const r=await fetch(request.url,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':cfg.GEMINI_API_KEY},body:JSON.stringify(request.body),signal:AbortSignal.timeout(45000)});
+ return {prepare:false as const,model,key:cfg.GEMINI_API_KEY,transcript};
+}
+async function generate(plan:Awaited<ReturnType<typeof prepare>>,stream=false,signal?:AbortSignal){
+ const request=speechRequest(plan.model,plan.transcript,{stream});
+ const r=await fetch(request.url,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':plan.key},body:JSON.stringify(request.body),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(45000)]):AbortSignal.timeout(45000)});
  if(!r.ok)throw new Error(r.status===429?'Natural voice quota is temporarily exhausted.':'Natural voice is unavailable ('+r.status+').');
- return {ok:true,...speechAudio(await r.json()),model,voice:'Sulafat'};
+ return r;
+}
+
+async function recording(plan:Awaited<ReturnType<typeof prepare>>,signal?:AbortSignal){
+ if(plan.prepare)return {ok:true,ready:true,model:plan.model};
+ const r=await generate(plan,false,signal);return {ok:true,...speechAudio(await r.json()),model:plan.model,voice:'Sulafat'};
+}
+export async function synthesize(owner:string,value:unknown){return recording(await prepare(owner,value));}
+export async function streamSpeech(owner:string,value:unknown,signal?:AbortSignal){
+ const plan=await prepare(owner,value,signal);
+ const headers={'Cache-Control':'private, no-store, no-transform','X-Content-Type-Options':'nosniff'};
+ // Older account-selected models retain one ordinary request and WAV response.
+ if(plan.prepare||!speechCanStream(plan.model))return Response.json(await recording(plan,signal),{headers});
+ const abort=new AbortController(),encoder=new TextEncoder();let closed=false;
+ const stream=new ReadableStream<Uint8Array>({
+  async start(controller){
+   const emit=(data:unknown)=>{if(!closed)controller.enqueue(encoder.encode(JSON.stringify(data)+'\n'));};
+   try{const r=await generate(plan,true,signal?AbortSignal.any([signal,abort.signal]):abort.signal);await readSpeechStream(r,plan.model,data=>emit({type:'audio',data,sampleRate:24000,format:'s16le'}));emit({type:'done'});}
+   catch(error){emit({type:'error',error:error instanceof Error?error.message:'Natural voice was interrupted. Your answer is saved in text.'});}
+   finally{if(!closed){closed=true;controller.close();}}
+  },
+  cancel(){closed=true;abort.abort();}
+ });
+ return new Response(stream,{headers:{...headers,'Content-Type':'application/x-ndjson; charset=utf-8'}});
 }

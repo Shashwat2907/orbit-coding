@@ -1,5 +1,11 @@
 # Orbit shipping audit — 14 October 2026
 
+**Hosting decision update:** The user rejected Sites as the release host. Target
+Render/ordinary Node with Supabase and an independent worker. See
+[independent hosting checkpoint](independent-hosting-checkpoint.md) for the new
+native build/authentication foundation and the still-pending data migration.
+Historical Sites status below is an audit observation, not a deployment plan.
+
 The product has a working personal implementation, but it is not release-complete.
 “Implemented locally” is different from “verified on the user's device” and from
 “deployed.” This audit supersedes older broad capability statements. No deployment,

@@ -1,7 +1,23 @@
-import {endpoint,owner,json,body,version} from '@/lib/server/http';
+import {endpoint,owner,json,body,version,HttpError} from '@/lib/server/http';
 import {load,save,readCode} from '@/lib/server/store';
 import {publicState} from '@/lib/server/credentials';
-import {suggestDevelopmentTask} from '@/lib/domain/development';
+import {suggestDevelopmentTask,developmentPage,linkDevelopment,linkDevelopmentSchema} from '@/lib/domain/development';
 import {z} from 'zod';
-export async function GET(r:Request){return endpoint(async()=>{const id=await owner(r),s=await load(id),record=new URL(r.url).searchParams.get('id'),change=s.development?.find(c=>c.id===record);if(!change)throw new Error('Development change not found.');return json({change,files:change.patchKey?JSON.parse(await readCode(id,change.patchKey)):change.files,suggestions:suggestDevelopmentTask(change,s.tasks)});});}
-export async function POST(r:Request){return endpoint(async()=>{const id=await owner(r,true),b=z.object({revision:version,changeId:z.string(),taskId:z.string(),reflection:z.string().max(10000).optional()}).parse(await body(r)),s=await load(id),change=s.development?.find(c=>c.id===b.changeId),task=s.tasks.find(t=>t.id===b.taskId&&t.track==='web');if(!change||!task)throw new Error('Select a recorded commit and a web-development task.');change.taskIds=[...new Set([...(change.taskIds||[]),task.id])];if(b.reflection!==undefined)change.reflection=b.reflection;const evidence=change.url;if(!task.evidence.includes(evidence))task.evidence=[task.evidence,evidence].filter(Boolean).join('\n');s.jobs.push({id:crypto.randomUUID(),kind:'sheets',payload:{taskId:task.id},status:'pending',attempts:0,nextAt:new Date().toISOString()});return json(publicState(await save(id,s,b.revision,'Link development evidence to '+task.id)));});}
+const filesSchema=z.array(z.object({filename:z.string().max(2000),status:z.string().max(100),additions:z.number().nonnegative(),deletions:z.number().nonnegative(),patch:z.string().max(12000).optional()}).strict()).max(300);
+export async function GET(r:Request){return endpoint(async()=>{
+ const account=await owner(r),s=await load(account),p=new URL(r.url).searchParams;
+ if(!p.has('id'))return json({...developmentPage(s.development||[],Object.fromEntries(p.entries())),revision:s.revision});
+ const id=z.string().min(1).max(2000).parse(p.get('id')),change=s.development?.find(c=>c.id===id);if(!change)throw new HttpError(404,'Development change not found.');
+ let files:({patch?:string}&DevelopmentFile)[]=change.files,snapshotWarning='';
+ if(change.patchKey)try{files=filesSchema.parse(JSON.parse(await readCode(account,change.patchKey)));}catch{snapshotWarning='The saved file snapshot could not load. Commit metadata is available; retry to view the diff.';}
+ return json({change,files,snapshotWarning,suggestions:suggestDevelopmentTask(change,s.tasks)});
+});}
+type DevelopmentFile={filename:string;status:string;additions:number;deletions:number};
+export async function POST(r:Request){return endpoint(async()=>{
+ const account=await owner(r,true),b=linkDevelopmentSchema.extend({revision:version}).strict().parse(await body(r)),s=await load(account);
+ if(b.revision>s.revision)throw new HttpError(409,'Refresh your workspace before linking evidence.');
+ const {revision,...input}=b;void revision;let result;
+ try{result=linkDevelopment(s,input);}catch(e){if(e instanceof Error&&e.message.includes('changed on another device'))throw new HttpError(409,e.message);throw e;}
+ const state=result.changed?await save(account,s,s.revision,'Review development evidence '+b.changeId):s;
+ return json({...publicState(state),linkedChange:result.change});
+});}

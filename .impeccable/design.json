@@ -1,0 +1,748 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-09T00:00:00+05:30",
+  "title": "Design System: Orbit operating workspace",
+  "extensions": {
+    "colorMeta": {
+      "bg": {
+        "role": "neutral",
+        "displayName": "Mineral canvas",
+        "tonalRamp": [
+          "oklch(15% 0.0023 106.52)",
+          "oklch(26% 0.0043 106.52)",
+          "oklch(38% 0.0056 106.52)",
+          "oklch(49% 0.0066 106.52)",
+          "oklch(61% 0.0066 106.52)",
+          "oklch(72% 0.0056 106.52)",
+          "oklch(84% 0.0040 106.52)",
+          "oklch(95% 0.0017 106.52)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "White working surface",
+        "tonalRamp": [
+          "oklch(15% 0.0000 89.88)",
+          "oklch(26% 0.0000 89.88)",
+          "oklch(38% 0.0000 89.88)",
+          "oklch(49% 0.0000 89.88)",
+          "oklch(61% 0.0000 89.88)",
+          "oklch(72% 0.0000 89.88)",
+          "oklch(84% 0.0000 89.88)",
+          "oklch(95% 0.0000 89.88)"
+        ]
+      },
+      "soft": {
+        "role": "neutral",
+        "displayName": "Soft mineral",
+        "tonalRamp": [
+          "oklch(15% 0.0024 124.45)",
+          "oklch(26% 0.0045 124.45)",
+          "oklch(38% 0.0059 124.45)",
+          "oklch(49% 0.0070 124.45)",
+          "oklch(61% 0.0070 124.45)",
+          "oklch(72% 0.0059 124.45)",
+          "oklch(84% 0.0042 124.45)",
+          "oklch(95% 0.0017 124.45)"
+        ]
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "Graphite text",
+        "tonalRamp": [
+          "oklch(15% 0.0040 225.51)",
+          "oklch(26% 0.0073 225.51)",
+          "oklch(38% 0.0096 225.51)",
+          "oklch(49% 0.0113 225.51)",
+          "oklch(61% 0.0113 225.51)",
+          "oklch(72% 0.0096 225.51)",
+          "oklch(84% 0.0068 225.51)",
+          "oklch(95% 0.0028 225.51)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Quiet text",
+        "tonalRamp": [
+          "oklch(15% 0.0035 225.21)",
+          "oklch(26% 0.0064 225.21)",
+          "oklch(38% 0.0084 225.21)",
+          "oklch(49% 0.0099 225.21)",
+          "oklch(61% 0.0099 225.21)",
+          "oklch(72% 0.0084 225.21)",
+          "oklch(84% 0.0059 225.21)",
+          "oklch(95% 0.0025 225.21)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Divider",
+        "tonalRamp": [
+          "oklch(15% 0.0034 140.51)",
+          "oklch(26% 0.0063 140.51)",
+          "oklch(38% 0.0083 140.51)",
+          "oklch(49% 0.0097 140.51)",
+          "oklch(61% 0.0097 140.51)",
+          "oklch(72% 0.0083 140.51)",
+          "oklch(84% 0.0058 140.51)",
+          "oklch(95% 0.0024 140.51)"
+        ]
+      },
+      "accent": {
+        "role": "primary",
+        "displayName": "Burnished amber",
+        "tonalRamp": [
+          "oklch(15% 0.0365 48.88)",
+          "oklch(26% 0.0678 48.88)",
+          "oklch(38% 0.0886 48.88)",
+          "oklch(49% 0.1042 48.88)",
+          "oklch(61% 0.1042 48.88)",
+          "oklch(72% 0.0886 48.88)",
+          "oklch(84% 0.0625 48.88)",
+          "oklch(95% 0.0261 48.88)"
+        ]
+      },
+      "accent-soft": {
+        "role": "primary",
+        "displayName": "Amber wash",
+        "tonalRamp": [
+          "oklch(15% 0.0117 65.95)",
+          "oklch(26% 0.0218 65.95)",
+          "oklch(38% 0.0285 65.95)",
+          "oklch(49% 0.0335 65.95)",
+          "oklch(61% 0.0335 65.95)",
+          "oklch(72% 0.0285 65.95)",
+          "oklch(84% 0.0201 65.95)",
+          "oklch(95% 0.0084 65.95)"
+        ]
+      },
+      "chrome": {
+        "role": "neutral",
+        "displayName": "Ink navigation",
+        "tonalRamp": [
+          "oklch(15% 0.0043 222.46)",
+          "oklch(26% 0.0081 222.46)",
+          "oklch(38% 0.0106 222.46)",
+          "oklch(49% 0.0124 222.46)",
+          "oklch(61% 0.0124 222.46)",
+          "oklch(72% 0.0106 222.46)",
+          "oklch(84% 0.0074 222.46)",
+          "oklch(95% 0.0031 222.46)"
+        ]
+      },
+      "chrome-text": {
+        "role": "neutral",
+        "displayName": "Navigation chalk",
+        "tonalRamp": [
+          "oklch(15% 0.0028 106.55)",
+          "oklch(26% 0.0052 106.55)",
+          "oklch(38% 0.0067 106.55)",
+          "oklch(49% 0.0079 106.55)",
+          "oklch(61% 0.0079 106.55)",
+          "oklch(72% 0.0067 106.55)",
+          "oklch(84% 0.0048 106.55)",
+          "oklch(95% 0.0020 106.55)"
+        ]
+      },
+      "chrome-muted": {
+        "role": "neutral",
+        "displayName": "Navigation muted",
+        "tonalRamp": [
+          "oklch(15% 0.0040 211.04)",
+          "oklch(26% 0.0074 211.04)",
+          "oklch(38% 0.0097 211.04)",
+          "oklch(49% 0.0114 211.04)",
+          "oklch(61% 0.0114 211.04)",
+          "oklch(72% 0.0097 211.04)",
+          "oklch(84% 0.0068 211.04)",
+          "oklch(95% 0.0029 211.04)"
+        ]
+      },
+      "chrome-selected": {
+        "role": "neutral",
+        "displayName": "Selected navigation",
+        "tonalRamp": [
+          "oklch(15% 0.0049 217.75)",
+          "oklch(26% 0.0091 217.75)",
+          "oklch(38% 0.0119 217.75)",
+          "oklch(49% 0.0140 217.75)",
+          "oklch(61% 0.0140 217.75)",
+          "oklch(72% 0.0119 217.75)",
+          "oklch(84% 0.0084 217.75)",
+          "oklch(95% 0.0035 217.75)"
+        ]
+      },
+      "chrome-hover": {
+        "role": "neutral",
+        "displayName": "Navigation hover",
+        "tonalRamp": [
+          "oklch(15% 0.0056 221.80)",
+          "oklch(26% 0.0104 221.80)",
+          "oklch(38% 0.0136 221.80)",
+          "oklch(49% 0.0160 221.80)",
+          "oklch(61% 0.0160 221.80)",
+          "oklch(72% 0.0136 221.80)",
+          "oklch(84% 0.0096 221.80)",
+          "oklch(95% 0.0040 221.80)"
+        ]
+      },
+      "chrome-line": {
+        "role": "neutral",
+        "displayName": "Navigation edge",
+        "tonalRamp": [
+          "oklch(15% 0.0051 215.93)",
+          "oklch(26% 0.0094 215.93)",
+          "oklch(38% 0.0123 215.93)",
+          "oklch(49% 0.0145 215.93)",
+          "oklch(61% 0.0145 215.93)",
+          "oklch(72% 0.0123 215.93)",
+          "oklch(84% 0.0087 215.93)",
+          "oklch(95% 0.0036 215.93)"
+        ]
+      },
+      "focus-ink": {
+        "role": "neutral",
+        "displayName": "Ink focus",
+        "tonalRamp": [
+          "oklch(15% 0.0043 222.46)",
+          "oklch(26% 0.0081 222.46)",
+          "oklch(38% 0.0106 222.46)",
+          "oklch(49% 0.0124 222.46)",
+          "oklch(61% 0.0124 222.46)",
+          "oklch(72% 0.0106 222.46)",
+          "oklch(84% 0.0074 222.46)",
+          "oklch(95% 0.0031 222.46)"
+        ]
+      },
+      "focus-text": {
+        "role": "neutral",
+        "displayName": "Focus cream",
+        "tonalRamp": [
+          "oklch(15% 0.0044 86.83)",
+          "oklch(26% 0.0082 86.83)",
+          "oklch(38% 0.0108 86.83)",
+          "oklch(49% 0.0126 86.83)",
+          "oklch(61% 0.0126 86.83)",
+          "oklch(72% 0.0108 86.83)",
+          "oklch(84% 0.0076 86.83)",
+          "oklch(95% 0.0032 86.83)"
+        ]
+      },
+      "focus-muted": {
+        "role": "neutral",
+        "displayName": "Focus muted",
+        "tonalRamp": [
+          "oklch(15% 0.0035 189.02)",
+          "oklch(26% 0.0064 189.02)",
+          "oklch(38% 0.0084 189.02)",
+          "oklch(49% 0.0099 189.02)",
+          "oklch(61% 0.0099 189.02)",
+          "oklch(72% 0.0084 189.02)",
+          "oklch(84% 0.0059 189.02)",
+          "oklch(95% 0.0025 189.02)"
+        ]
+      },
+      "action": {
+        "role": "primary",
+        "displayName": "Warm apricot",
+        "tonalRamp": [
+          "oklch(15% 0.0322 65.60)",
+          "oklch(26% 0.0597 65.60)",
+          "oklch(38% 0.0781 65.60)",
+          "oklch(49% 0.0919 65.60)",
+          "oklch(61% 0.0919 65.60)",
+          "oklch(72% 0.0781 65.60)",
+          "oklch(84% 0.0551 65.60)",
+          "oklch(95% 0.0230 65.60)"
+        ]
+      },
+      "action-ink": {
+        "role": "neutral",
+        "displayName": "Action ink",
+        "tonalRamp": [
+          "oklch(15% 0.0028 169.84)",
+          "oklch(26% 0.0051 169.84)",
+          "oklch(38% 0.0067 169.84)",
+          "oklch(49% 0.0079 169.84)",
+          "oklch(61% 0.0079 169.84)",
+          "oklch(72% 0.0067 169.84)",
+          "oklch(84% 0.0047 169.84)",
+          "oklch(95% 0.0020 169.84)"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Task paper",
+        "tonalRamp": [
+          "oklch(15% 0.0053 90.23)",
+          "oklch(26% 0.0098 90.23)",
+          "oklch(38% 0.0129 90.23)",
+          "oklch(49% 0.0151 90.23)",
+          "oklch(61% 0.0151 90.23)",
+          "oklch(72% 0.0129 90.23)",
+          "oklch(84% 0.0091 90.23)",
+          "oklch(95% 0.0038 90.23)"
+        ]
+      },
+      "paper-line": {
+        "role": "neutral",
+        "displayName": "Paper rule",
+        "tonalRamp": [
+          "oklch(15% 0.0072 94.54)",
+          "oklch(26% 0.0134 94.54)",
+          "oklch(38% 0.0175 94.54)",
+          "oklch(49% 0.0206 94.54)",
+          "oklch(61% 0.0206 94.54)",
+          "oklch(72% 0.0175 94.54)",
+          "oklch(84% 0.0123 94.54)",
+          "oklch(95% 0.0051 94.54)"
+        ]
+      },
+      "sage": {
+        "role": "secondary",
+        "displayName": "Study violet",
+        "tonalRamp": [
+          "oklch(15% 0.0238 290.09)",
+          "oklch(26% 0.0442 290.09)",
+          "oklch(38% 0.0578 290.09)",
+          "oklch(49% 0.0680 290.09)",
+          "oklch(61% 0.0680 290.09)",
+          "oklch(72% 0.0578 290.09)",
+          "oklch(84% 0.0408 290.09)",
+          "oklch(95% 0.0170 290.09)"
+        ]
+      },
+      "input-edge": {
+        "role": "neutral",
+        "displayName": "Field boundary",
+        "tonalRamp": [
+          "oklch(15% 0.0040 81.79)",
+          "oklch(26% 0.0074 81.79)",
+          "oklch(38% 0.0097 81.79)",
+          "oklch(49% 0.0114 81.79)",
+          "oklch(61% 0.0114 81.79)",
+          "oklch(72% 0.0097 81.79)",
+          "oklch(84% 0.0068 81.79)",
+          "oklch(95% 0.0028 81.79)"
+        ]
+      },
+      "source-error": {
+        "role": "neutral",
+        "displayName": "Connection error",
+        "tonalRamp": [
+          "oklch(15% 0.0476 20.61)",
+          "oklch(26% 0.0884 20.61)",
+          "oklch(38% 0.1156 20.61)",
+          "oklch(49% 0.1360 20.61)",
+          "oklch(61% 0.1360 20.61)",
+          "oklch(72% 0.1156 20.61)",
+          "oklch(84% 0.0816 20.61)",
+          "oklch(95% 0.0340 20.61)"
+        ]
+      },
+      "dark-bg": {
+        "role": "neutral",
+        "displayName": "Mineral canvas · dark fallback",
+        "tonalRamp": [
+          "oklch(15% 0.0029 223.81)",
+          "oklch(26% 0.0054 223.81)",
+          "oklch(38% 0.0071 223.81)",
+          "oklch(49% 0.0083 223.81)",
+          "oklch(61% 0.0083 223.81)",
+          "oklch(72% 0.0071 223.81)",
+          "oklch(84% 0.0050 223.81)",
+          "oklch(95% 0.0021 223.81)"
+        ]
+      },
+      "dark-surface": {
+        "role": "neutral",
+        "displayName": "White working surface · dark fallback",
+        "tonalRamp": [
+          "oklch(15% 0.0040 225.52)",
+          "oklch(26% 0.0074 225.52)",
+          "oklch(38% 0.0096 225.52)",
+          "oklch(49% 0.0113 225.52)",
+          "oklch(61% 0.0113 225.52)",
+          "oklch(72% 0.0096 225.52)",
+          "oklch(84% 0.0068 225.52)",
+          "oklch(95% 0.0028 225.52)"
+        ]
+      },
+      "dark-soft": {
+        "role": "neutral",
+        "displayName": "Soft mineral · dark fallback",
+        "tonalRamp": [
+          "oklch(15% 0.0043 222.40)",
+          "oklch(26% 0.0079 222.40)",
+          "oklch(38% 0.0104 222.40)",
+          "oklch(49% 0.0122 222.40)",
+          "oklch(61% 0.0122 222.40)",
+          "oklch(72% 0.0104 222.40)",
+          "oklch(84% 0.0073 222.40)",
+          "oklch(95% 0.0030 222.40)"
+        ]
+      },
+      "dark-text": {
+        "role": "neutral",
+        "displayName": "Graphite text · dark fallback",
+        "tonalRamp": [
+          "oklch(15% 0.0032 106.57)",
+          "oklch(26% 0.0060 106.57)",
+          "oklch(38% 0.0079 106.57)",
+          "oklch(49% 0.0093 106.57)",
+          "oklch(61% 0.0093 106.57)",
+          "oklch(72% 0.0079 106.57)",
+          "oklch(84% 0.0056 106.57)",
+          "oklch(95% 0.0023 106.57)"
+        ]
+      },
+      "dark-muted": {
+        "role": "neutral",
+        "displayName": "Quiet text · dark fallback",
+        "tonalRamp": [
+          "oklch(15% 0.0048 208.76)",
+          "oklch(26% 0.0088 208.76)",
+          "oklch(38% 0.0115 208.76)",
+          "oklch(49% 0.0136 208.76)",
+          "oklch(61% 0.0136 208.76)",
+          "oklch(72% 0.0115 208.76)",
+          "oklch(84% 0.0082 208.76)",
+          "oklch(95% 0.0034 208.76)"
+        ]
+      },
+      "dark-line": {
+        "role": "neutral",
+        "displayName": "Divider · dark fallback",
+        "tonalRamp": [
+          "oklch(15% 0.0051 223.83)",
+          "oklch(26% 0.0095 223.83)",
+          "oklch(38% 0.0124 223.83)",
+          "oklch(49% 0.0146 223.83)",
+          "oklch(61% 0.0146 223.83)",
+          "oklch(72% 0.0124 223.83)",
+          "oklch(84% 0.0088 223.83)",
+          "oklch(95% 0.0036 223.83)"
+        ]
+      },
+      "dark-accent": {
+        "role": "primary",
+        "displayName": "Burnished amber · dark fallback",
+        "tonalRamp": [
+          "oklch(15% 0.0322 65.60)",
+          "oklch(26% 0.0597 65.60)",
+          "oklch(38% 0.0781 65.60)",
+          "oklch(49% 0.0919 65.60)",
+          "oklch(61% 0.0919 65.60)",
+          "oklch(72% 0.0781 65.60)",
+          "oklch(84% 0.0551 65.60)",
+          "oklch(95% 0.0230 65.60)"
+        ]
+      },
+      "dark-accent-soft": {
+        "role": "primary",
+        "displayName": "Amber wash · dark fallback",
+        "tonalRamp": [
+          "oklch(15% 0.0114 62.56)",
+          "oklch(26% 0.0212 62.56)",
+          "oklch(38% 0.0278 62.56)",
+          "oklch(49% 0.0327 62.56)",
+          "oklch(61% 0.0327 62.56)",
+          "oklch(72% 0.0278 62.56)",
+          "oklch(84% 0.0196 62.56)",
+          "oklch(95% 0.0082 62.56)"
+        ]
+      },
+      "dark-paper": {
+        "role": "neutral",
+        "displayName": "Task paper · dark fallback",
+        "tonalRamp": [
+          "oklch(15% 0.0034 207.06)",
+          "oklch(26% 0.0064 207.06)",
+          "oklch(38% 0.0083 207.06)",
+          "oklch(49% 0.0098 207.06)",
+          "oklch(61% 0.0098 207.06)",
+          "oklch(72% 0.0083 207.06)",
+          "oklch(84% 0.0059 207.06)",
+          "oklch(95% 0.0024 207.06)"
+        ]
+      },
+      "dark-paper-line": {
+        "role": "neutral",
+        "displayName": "Paper rule · dark fallback",
+        "tonalRamp": [
+          "oklch(15% 0.0038 179.10)",
+          "oklch(26% 0.0070 179.10)",
+          "oklch(38% 0.0092 179.10)",
+          "oklch(49% 0.0108 179.10)",
+          "oklch(61% 0.0108 179.10)",
+          "oklch(72% 0.0092 179.10)",
+          "oklch(84% 0.0065 179.10)",
+          "oklch(95% 0.0027 179.10)"
+        ]
+      },
+      "dark-sage": {
+        "role": "secondary",
+        "displayName": "Study violet · dark fallback",
+        "tonalRamp": [
+          "oklch(15% 0.0213 294.60)",
+          "oklch(26% 0.0395 294.60)",
+          "oklch(38% 0.0516 294.60)",
+          "oklch(49% 0.0607 294.60)",
+          "oklch(61% 0.0607 294.60)",
+          "oklch(72% 0.0516 294.60)",
+          "oklch(84% 0.0364 294.60)",
+          "oklch(95% 0.0152 294.60)"
+        ]
+      },
+      "dark-input-edge": {
+        "role": "neutral",
+        "displayName": "Field boundary · dark fallback",
+        "tonalRamp": [
+          "oklch(15% 0.0032 253.90)",
+          "oklch(26% 0.0059 253.90)",
+          "oklch(38% 0.0077 253.90)",
+          "oklch(49% 0.0090 253.90)",
+          "oklch(61% 0.0090 253.90)",
+          "oklch(72% 0.0077 253.90)",
+          "oklch(84% 0.0054 253.90)",
+          "oklch(95% 0.0023 253.90)"
+        ]
+      },
+      "dark-source-error": {
+        "role": "neutral",
+        "displayName": "Connection error · dark fallback",
+        "tonalRamp": [
+          "oklch(15% 0.0325 15.17)",
+          "oklch(26% 0.0604 15.17)",
+          "oklch(38% 0.0790 15.17)",
+          "oklch(49% 0.0929 15.17)",
+          "oklch(61% 0.0929 15.17)",
+          "oklch(72% 0.0790 15.17)",
+          "oklch(84% 0.0557 15.17)",
+          "oklch(95% 0.0232 15.17)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Expressive day heading",
+        "purpose": "Fraunces Today or Your agenda."
+      },
+      "headline": {
+        "displayName": "Current task",
+        "purpose": "Wrapping Fraunces task-title button in the ink workbench."
+      },
+      "title": {
+        "displayName": "Section title",
+        "purpose": "Manrope agenda and learning hierarchy."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Base workspace reading rhythm."
+      },
+      "description": {
+        "displayName": "Task instruction",
+        "purpose": "The first real task instruction, separate from notes and criteria."
+      },
+      "note": {
+        "displayName": "Ruled context",
+        "purpose": "Saved notes or actual completion criteria on a 28px rhythm."
+      },
+      "control": {
+        "displayName": "Control",
+        "purpose": "Common action typography."
+      },
+      "label": {
+        "displayName": "Metadata",
+        "purpose": "Compact contextual dates, labels and source details."
+      },
+      "timer": {
+        "displayName": "Focus clock",
+        "purpose": "Tabular recorded-focus numerals."
+      }
+    },
+    "shadows": [
+      {
+        "name": "focus-workbench",
+        "value": "0 8px 20px #2630340d",
+        "purpose": "Subtle structural lift under the joined focus surface."
+      },
+      {
+        "name": "selected-filter",
+        "value": "0 2px 5px #2630340b",
+        "purpose": "Selected track-filter button."
+      },
+      {
+        "name": "ambient",
+        "value": "0 16px 48px #222b3024",
+        "purpose": "Scoped shadow available to inherited workspace overlays."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(.23,1,.32,1)",
+        "purpose": "Inherited curve for workbench arrival."
+      },
+      {
+        "name": "workbench-arrival",
+        "value": "300ms; opacity .6 to 1; translateY(6px) to 0",
+        "purpose": "Occasional workbench entrance, removed for reduced motion."
+      },
+      {
+        "name": "button-color",
+        "value": "140ms ease",
+        "purpose": "Routine button background and stroke feedback."
+      },
+      {
+        "name": "button-press",
+        "value": "150ms ease-out; scale(.96)",
+        "purpose": "Brief press feedback, displacement removed for reduced motion."
+      },
+      {
+        "name": "day-selection",
+        "value": "150ms cubic-bezier(.77,0,.175,1)",
+        "purpose": "Anchored day selection, zero duration for reduced motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "mobile-max",
+        "value": "760px"
+      },
+      {
+        "name": "tablet-min",
+        "value": "761px"
+      },
+      {
+        "name": "tablet-max",
+        "value": "1000px"
+      },
+      {
+        "name": "compact-desktop-max",
+        "value": "1180px"
+      },
+      {
+        "name": "wide-desktop-min",
+        "value": "1600px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary action",
+      "kind": "button",
+      "description": "Common primary action outside the ink focus region.",
+      "html": "<button type=\"button\" class=\"ds-primary\">Browse roadmap<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m9 18 6-6-6-6\"/></svg></button>",
+      "css": ".ds-primary{font-family:'Orbit Manrope',sans-serif;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 15px;border:1px solid transparent;border-radius:7px;font-size:13px;font-weight:650;line-height:1.3;white-space:normal;text-align:center;cursor:pointer;transition:background-color 140ms ease,border-color 140ms ease,transform 150ms ease-out;background:var(--text,#242b2e);color:var(--bg,#f3f3ee)}.ds-primary svg{width:16px;height:16px}.ds-primary:hover:not(:disabled){filter:brightness(.95)}.ds-primary:focus-visible{outline:2px solid var(--accent,#87451d);outline-offset:3px}.ds-primary:active:not(:disabled){transform:scale(.96)}.ds-primary:disabled{opacity:.5;cursor:wait}@media(prefers-reduced-motion:reduce){.ds-primary{transition:none}.ds-primary:active:not(:disabled){transform:none}}",
+      "refersTo": "button-primary"
+    },
+    {
+      "name": "Focus action",
+      "kind": "button",
+      "description": "Apricot action against ink; Resume, Pause, Start focus or Review learning.",
+      "html": "<div class=\"ds-focus-action-plane\"><button type=\"button\" class=\"ds-focus-action\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><polygon points=\"6 3 20 12 6 21 6 3\"/></svg>Resume</button></div>",
+      "css": ".ds-focus-action-plane{padding:20px;background:var(--focus-ink,#252d30);border-radius:14px}.ds-focus-action{font-family:'Orbit Manrope',sans-serif;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 15px;border:1px solid transparent;border-radius:7px;font-size:13px;font-weight:650;line-height:1.3;white-space:normal;text-align:center;cursor:pointer;transition:background-color 140ms ease,border-color 140ms ease,transform 150ms ease-out;background:var(--action,#ffc994);color:#292e2c}.ds-focus-action svg{width:16px;height:16px}.ds-focus-action:hover:not(:disabled){filter:brightness(.95)}.ds-focus-action:focus-visible{outline:2px solid var(--action,#ffc994);outline-offset:3px}.ds-focus-action:active:not(:disabled){transform:scale(.96)}.ds-focus-action:disabled{opacity:.5;cursor:wait}@media(prefers-reduced-motion:reduce){.ds-focus-action{transition:none}.ds-focus-action:active:not(:disabled){transform:none}}",
+      "refersTo": "button-focus"
+    },
+    {
+      "name": "Secondary action",
+      "kind": "button",
+      "description": "Surface and stroke action; transparent variants remain contextual.",
+      "html": "<button type=\"button\" class=\"ds-secondary\">Review recovery</button>",
+      "css": ".ds-secondary{font-family:'Orbit Manrope',sans-serif;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 15px;border:1px solid transparent;border-radius:7px;font-size:13px;font-weight:650;line-height:1.3;white-space:normal;text-align:center;cursor:pointer;transition:background-color 140ms ease,border-color 140ms ease,transform 150ms ease-out;background:var(--surface,#fff);color:var(--text,#242b2e);border-color:var(--line,#d7dcd6)}.ds-secondary:hover:not(:disabled){background:var(--soft,#ebede8);border-color:var(--muted,#60676a)}.ds-secondary:focus-visible{outline:2px solid var(--accent,#87451d);outline-offset:3px}.ds-secondary:active:not(:disabled){transform:scale(.96)}.ds-secondary:disabled{opacity:.5;cursor:wait}@media(prefers-reduced-motion:reduce){.ds-secondary{transition:none}.ds-secondary:active:not(:disabled){transform:none}}",
+      "refersTo": "button-secondary"
+    },
+    {
+      "name": "Text action",
+      "kind": "button",
+      "description": "Amber directional action on the light workspace.",
+      "html": "<button type=\"button\" class=\"ds-text-action\">Open task<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m9 18 6-6-6-6\"/></svg></button>",
+      "css": ".ds-text-action{font-family:'Orbit Manrope',sans-serif;display:inline-flex;align-items:center;gap:5px;min-height:44px;padding:5px 0;border:0;background:transparent;color:var(--accent,#87451d);font-size:13px;font-weight:600;cursor:pointer}.ds-text-action svg{width:14px;height:14px}.ds-text-action:hover{color:var(--text,#242b2e)}.ds-text-action:focus-visible{outline:2px solid var(--accent,#87451d);outline-offset:3px}.ds-text-action:active{filter:brightness(.95)}"
+    },
+    {
+      "name": "Labeled field",
+      "kind": "input",
+      "description": "Inherited form primitive with a stronger boundary than decorative dividers.",
+      "html": "<label class=\"ds-field\">Problem title<input type=\"text\" placeholder=\"Find a problem\"/></label>",
+      "css": ".ds-field{font-family:'Orbit Manrope',sans-serif;display:grid;gap:8px;color:var(--text,#242b2e);font-size:12px}.ds-field input{font:inherit;width:100%;min-height:44px;padding:10px 12px;background:var(--surface,#fff);color:var(--text,#242b2e);border:1px solid var(--input-edge,#8b8780);border-radius:8px;caret-color:var(--accent,#87451d)}.ds-field input:hover{border-color:var(--muted,#60676a)}.ds-field input:focus-visible{outline:2px solid var(--accent,#87451d);outline-offset:3px}.ds-field input:disabled{opacity:.5;cursor:wait}",
+      "refersTo": "input"
+    },
+    {
+      "name": "Workspace navigation",
+      "kind": "nav",
+      "description": "Ink destination row with current-page semantics and an apricot icon.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Workspace\"><button type=\"button\" aria-current=\"page\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"3\" y=\"3\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"3\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"14\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\"/></svg><span>Dashboard</span></button></nav>",
+      "css": ".ds-nav{padding:14px;background:var(--chrome,#252d30)}.ds-nav button{font-family:'Orbit Manrope',sans-serif;display:flex;align-items:center;gap:11px;width:100%;min-height:44px;padding:10px 12px;border:0;border-radius:7px;background:transparent;color:var(--chrome-muted,#b9c3c5);font-size:13px;font-weight:550;line-height:1.4;text-align:left;cursor:pointer}.ds-nav button[aria-current=page]{background:#3c4649;color:var(--chrome-text,#f4f4ee)}.ds-nav svg{width:18px;height:18px;color:var(--action,#ffc994)}.ds-nav button:hover{background:#354044}.ds-nav button:focus-visible{outline:2px solid var(--accent,#87451d);outline-offset:3px}.ds-nav button:active{filter:brightness(.95)}",
+      "refersTo": "navigation"
+    },
+    {
+      "name": "Current track tag",
+      "kind": "chip",
+      "description": "Informational track label on ink, not a filter button.",
+      "html": "<div class=\"ds-track-plane\"><span class=\"ds-track\">DSA</span></div>",
+      "css": ".ds-track-plane{padding:20px;background:var(--focus-ink,#252d30)}.ds-track{font-family:'Orbit Manrope',sans-serif;display:inline-block;font-size:11px;border:1px solid #6b7879;border-radius:4px;padding:3px 7px;color:var(--focus-text,#faf6ed)}",
+      "refersTo": "track-tag"
+    },
+    {
+      "name": "Focus workbench",
+      "kind": "card",
+      "description": "Joined task/action and real saved-note context; sample content only. No-note state uses actual criteria, then an honest empty sentence.",
+      "html": "<section class=\"ds-workbench\" aria-label=\"Example paused session\"><div class=\"ds-work\"><div class=\"ds-work-heading\"><span><i></i>Session paused</span><span class=\"ds-work-track\">DSA</span></div><button type=\"button\" class=\"ds-work-title\">Maximum Average Subarray I<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m9 18 6-6-6-6\"/></svg></button><p>Explain the invariant, write the implementation, and trace one boundary case.</p><div class=\"ds-work-actions\"><span class=\"ds-work-clock\">02:00</span><button type=\"button\" class=\"ds-work-resume\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><polygon points=\"6 3 20 12 6 21 6 3\"/></svg>Resume</button><button type=\"button\" class=\"ds-work-finish\">Finish session</button></div></div><div class=\"ds-context\"><section class=\"ds-note\"><div class=\"ds-note-heading\"><h3>Where you left off</h3><button type=\"button\">Open task<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m9 18 6-6-6-6\"/></svg></button></div><div class=\"ds-note-paper\"><p>The window sum is working. Next: trace the first and last windows, then explain why updating the sum is O(1).</p></div></section><button type=\"button\" class=\"ds-work-orby\"><svg viewBox=\"0 0 100 100\" aria-hidden=\"true\"><path d=\"M30 24 24 13M70 24l8-13\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"6\" stroke-linecap=\"round\"/><path d=\"M17 42c0-15 13-24 33-24s33 9 33 24v23c0 13-13 20-33 20S17 78 17 65Z\" fill=\"currentColor\"/><path d=\"M27 43c0-7 8-11 23-11s23 4 23 11v13c0 9-8 14-23 14S27 65 27 56Z\" fill=\"var(--orby-face,#353243)\"/><path d=\"M38 46v10m24-10v10\" stroke=\"var(--orby-eye,#ddd6ff)\" stroke-width=\"5\" stroke-linecap=\"round\"/><path d=\"M44 61q6 4 12 0\" fill=\"none\" stroke=\"var(--orby-eye,#ddd6ff)\" stroke-width=\"2\" stroke-linecap=\"round\"/><path d=\"m20 55-9 8m69-8 9 8M36 83v6m28-6v6\" stroke=\"currentColor\" stroke-width=\"7\" stroke-linecap=\"round\"/></svg><span><strong>Think it through with Orby</strong><small>Bring this task into the conversation</small></span><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m9 18 6-6-6-6\"/></svg></button></div></section>",
+      "css": ".ds-workbench{font-family:'Orbit Manrope',sans-serif;display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);border-radius:14px;overflow:hidden;background:var(--focus-ink,#252d30);box-shadow:0 8px 20px #2630340d}.ds-work{display:flex;flex-direction:column;min-width:0;min-height:300px;padding:28px 32px 30px;color:var(--focus-text,#faf6ed)}.ds-work-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:23px;font-size:12px;color:var(--focus-muted,#c7d0cf)}.ds-work-heading>span:first-child{display:flex;align-items:center;gap:8px}.ds-work-heading i{width:6px;height:6px;border-radius:50%;background:var(--action,#ffc994)}.ds-work-track{font-size:11px;border:1px solid #6b7879;border-radius:4px;padding:3px 7px;color:var(--focus-text,#faf6ed)}.ds-work-title{font-family:'Orbit Fraunces',serif;font-variation-settings:'SOFT' 50,'WONK' 1,'opsz' 40;font-size:clamp(28px,2.9vw,42px);font-weight:450;letter-spacing:-.035em;line-height:1.13;display:flex;align-items:center;gap:18px;padding:0;border:0;background:transparent;color:var(--focus-text,#faf6ed);text-align:left;overflow-wrap:anywhere;text-wrap:balance;cursor:pointer}.ds-work-title svg{width:20px;flex-shrink:0;color:var(--focus-muted,#c7d0cf)}.ds-work>p{font-size:13px;line-height:1.75;color:var(--focus-muted,#c7d0cf);margin:15px 0 25px;max-width:58ch}.ds-work-actions{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;margin-top:auto}.ds-work-clock{font-size:26px;font-weight:500;letter-spacing:-.02em;line-height:1;font-variant-numeric:tabular-nums;margin-right:3px}.ds-work-resume{font-family:'Orbit Manrope',sans-serif;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 15px;border:1px solid transparent;border-radius:7px;background:var(--action,#ffc994);color:#292e2c;font-size:13px;font-weight:650;line-height:1.3;cursor:pointer;transition:background-color 140ms ease,transform 150ms ease-out}.ds-work-resume svg{width:16px;height:16px}.ds-work-finish{font-family:'Orbit Manrope',sans-serif;min-height:44px;padding:5px 0;border:0;background:transparent;color:var(--focus-text,#faf6ed);font-size:12px;font-weight:600;cursor:pointer}.ds-context{display:flex;flex-direction:column;min-width:0;background:var(--paper,#fbf7ec);color:var(--text,#242b2e)}.ds-note{padding:22px 26px 0;flex:1;min-width:0}.ds-note-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}.ds-note-heading h3{font-size:13px;font-weight:650;line-height:1.5;margin:0}.ds-note-heading button{font-family:'Orbit Manrope',sans-serif;display:inline-flex;align-items:center;gap:5px;min-height:32px;padding:5px 0;border:0;background:transparent;color:var(--accent,#87451d);font-size:11px;font-weight:600;white-space:nowrap;cursor:pointer}.ds-note-heading svg{width:14px;height:14px}.ds-note-paper{background-image:linear-gradient(transparent 27px,var(--paper-line,#e3dfd0) 27px,var(--paper-line,#e3dfd0) 28px);background-size:100% 28px;min-height:112px;max-height:168px;overflow:auto;overscroll-behavior:contain;margin-bottom:18px}.ds-note-paper p{font-size:14px;line-height:28px;white-space:pre-wrap;overflow-wrap:anywhere;margin:0;color:var(--text,#242b2e)}.ds-work-orby{font-family:'Orbit Manrope',sans-serif;width:100%;display:flex;align-items:center;gap:12px;text-align:left;padding:16px 26px;min-height:78px;border:0;border-top:1px solid var(--paper-line,#e3dfd0);background:color-mix(in srgb,var(--paper,#fbf7ec) 86%,#ddd2bb);color:var(--text,#242b2e);cursor:pointer}.ds-work-orby>svg{width:37px;height:37px;flex-shrink:0}.ds-work-orby>svg:last-child{width:16px;height:16px;margin-left:auto}.ds-work-orby>span{min-width:0;display:grid;gap:4px}.ds-work-orby strong{font-size:12px;font-weight:650}.ds-work-orby small{font-size:11px;color:var(--muted,#60676a);line-height:1.5}.ds-workbench button:focus-visible{outline:2px solid var(--accent,#87451d);outline-offset:3px}.ds-work button:focus-visible{outline-color:var(--action,#ffc994)}.ds-work-title:hover{color:var(--action,#ffc994)}.ds-work-resume:hover{filter:brightness(.95)}.ds-work-orby:hover{background:color-mix(in srgb,var(--paper,#fbf7ec) 70%,#ddd2bb)}.ds-work-resume:active{transform:scale(.96)}.ds-work-resume:disabled{opacity:.5;cursor:wait}@media(max-width:760px){.ds-workbench{grid-template-columns:1fr;border-radius:12px}.ds-work{padding:24px;min-height:302px}.ds-work-title{font-size:34px;line-height:1.15}.ds-work-clock{font-size:25px}.ds-note{padding:17px 22px 0}.ds-note-paper{min-height:84px;margin-bottom:16px}.ds-work-orby{padding:14px 22px;min-height:74px}}@media(prefers-reduced-motion:reduce){.ds-work-resume{transition:none}.ds-work-resume:active{transform:none}}",
+      "refersTo": "focus-workbench"
+    },
+    {
+      "name": "Agenda task row",
+      "kind": "custom",
+      "description": "Joined white task row with real track, outcome or duration; time column belongs to the parent agenda.",
+      "html": "<button type=\"button\" class=\"ds-agenda\"><span class=\"ds-agenda-track\">DSA</span><strong>Maximum Average Subarray I</strong><span class=\"ds-agenda-outcome\">35m<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m9 18 6-6-6-6\"/></svg></span></button>",
+      "css": ".ds-agenda{font-family:'Orbit Manrope',sans-serif;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px 14px;width:100%;padding:17px 18px;background:var(--surface,#fff);color:var(--text,#242b2e);border:0;border-bottom:1px solid var(--line,#d7dcd6);border-radius:9px 9px 0 0;text-align:left;cursor:pointer}.ds-agenda-track{font-size:10px;font-weight:600;color:var(--accent,#87451d);grid-column:1}.ds-agenda>strong{font-size:13px;line-height:1.55;font-weight:600;grid-column:1;overflow-wrap:anywhere}.ds-agenda-outcome{font-size:11px;color:var(--muted,#60676a);display:flex;align-items:center;gap:10px;grid-column:2;grid-row:1/3;max-width:125px}.ds-agenda-outcome svg{width:16px;height:16px}.ds-agenda:hover{background:color-mix(in srgb,var(--surface,#fff) 65%,var(--soft,#ebede8))}.ds-agenda:focus-visible{outline:2px solid var(--accent,#87451d);outline-offset:3px}.ds-agenda:active{filter:brightness(.96)}@media(max-width:1000px){.ds-agenda-outcome{grid-row:auto;grid-column:1;max-width:none;justify-content:space-between}}@media(max-width:760px){.ds-agenda{padding:15px 14px;gap:5px}}",
+      "refersTo": "agenda-block"
+    },
+    {
+      "name": "Day-plan filter",
+      "kind": "custom",
+      "description": "Bordered segmented track with explicit pressed state.",
+      "html": "<div class=\"ds-filter\" aria-label=\"Filter day plan\"><button type=\"button\" aria-pressed=\"true\">All work</button><button type=\"button\" aria-pressed=\"false\">DSA</button><button type=\"button\" aria-pressed=\"false\">Dev</button></div>",
+      "css": ".ds-filter{display:inline-flex;gap:0;padding:3px;border:1px solid var(--line,#d7dcd6);border-radius:7px;background:transparent}.ds-filter button{font-family:'Orbit Manrope',sans-serif;min-height:36px;padding:7px 9px;border:0;border-radius:4px;background:transparent;color:var(--muted,#60676a);font-size:11px;white-space:nowrap;cursor:pointer}.ds-filter button[aria-pressed=true]{background:var(--surface,#fff);color:var(--text,#242b2e);box-shadow:0 2px 5px #2630340b}.ds-filter button:hover{color:var(--text,#242b2e)}.ds-filter button:focus-visible{outline:2px solid var(--accent,#87451d);outline-offset:3px}.ds-filter button:active{filter:brightness(.96)}@media(max-width:760px){.ds-filter button{min-height:44px;padding:7px 10px}}",
+      "refersTo": "day-filter"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Study Workbench",
+    "overview": "Orbit combines Brilliant's expressive typography and personality with Linear's familiar working controls. A light mineral canvas, ink navigation and a decisive ink focus area create visible hierarchy; warm apricot marks the focus action. A ruled reading surface gives genuine task context its own material character.\n\nThis is the source-derived record of the shared shell and Dashboard built for the local 9 November 2026 checkpoint. It replaces the rejected plain composition and its obsolete tokens. Other page bodies remain planned; shared shell and control styles can already reach them. Dark mode has an implemented fallback, pending visual refinement. The landing experience is a separate surface. Local sample-data review does not establish owner acceptance, live-data verification or publication; production is unchanged.",
+    "keyCharacteristics": [
+      "Strong ink/light contrast makes current work the first visual anchor.",
+      "Fraunces names the day and current task; Manrope carries practical controls and reading.",
+      "Ruled paper is limited to real saved notes or completion criteria.",
+      "Compact agenda and recovery actions precede supporting time and captured evidence."
+    ],
+    "rules": [
+      {
+        "name": "The Action Contrast Rule",
+        "body": "Use apricot for the focus workbench's main action; common primary controls elsewhere use text against canvas.",
+        "section": "colors"
+      },
+      {
+        "name": "The Real Paper Rule",
+        "body": "Restrict horizontal ruling to the actual task-context reading area; do not texture the page backdrop.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** use the built light tokens and ink/apricot contrast for the shared shell and Dashboard.",
+      "**Do** keep the task/action and genuine context joined in the focus workbench.",
+      "**Do** use Fraunces for the day and current task, with Manrope for controls and reading.",
+      "**Do** preserve notes, criteria, learning checks, recorded focus and captured evidence as separate facts.",
+      "**Do** retain accessible names, pressed/current states, keyboard focus, wrapping and reduced-motion behavior.",
+      "**Do** keep font licenses and existing SVG provenance with redistributed assets."
+    ],
+    "donts": [
+      "**Don't** restore obsolete token values or the rejected equal-weight card/rail composition.",
+      "**Don't** invent notes, duplicate instructions as notes or apply ruled texture outside real task context.",
+      "**Don't** imply that other page bodies or the dark fallback have completed this design checkpoint.",
+      "**Don't** treat local sample data, finish review or documentation as owner acceptance or deployment evidence."
+    ]
+  }
+}

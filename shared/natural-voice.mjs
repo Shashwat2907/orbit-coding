@@ -1,17 +1,26 @@
+import {playPCM,speechChunks} from './pcm-voice.mjs';
 import {browserSpeak} from './voice-call.mjs';
 // Audio stays in memory. This player is shared by the website and coding-page
 // guide; the extension worker fetches it directly from the paired backend.
 export function naturalVoice({request,warmup,onNotice,fallback=browserSpeak,makeContext=()=>new (globalThis.AudioContext||globalThis.webkitAudioContext)()}){
- let context=null,source=null,warming=null,warmAbort=null;
+ let context=null,source=null,warming=null,warmAbort=null,activeAbort=null;
  function prepareSpeech(){try{if(!context||context.state==='closed')context=makeContext();void context.resume().catch(()=>{});}catch{context=null;}if(warmup&&!warming){warmAbort=new AbortController();const signal=warmAbort.signal,pending=Promise.resolve().then(()=>signal.aborted?undefined:warmup(signal));warming=pending;void pending.catch(()=>{}).finally(()=>{if(warming===pending)warming=null;});}}
- function cancelSpeech(){try{source?.stop();}catch{}source=null;globalThis.speechSynthesis?.cancel();}
+ function cancelSpeech(){activeAbort?.abort();activeAbort=null;try{source?.stop();}catch{}source=null;globalThis.speechSynthesis?.cancel();}
  function disposeSpeech(){warmAbort?.abort();warmAbort=null;warming=null;cancelSpeech();const old=context;context=null;void old?.close().catch(()=>{});}
  async function speak(text,signal,cues={}){
   if(signal?.aborted)return;
+  const controller=new AbortController(),abort=()=>controller.abort();signal?.addEventListener('abort',abort,{once:true});activeAbort?.abort();activeAbort=controller;
+  try{return await play(text,controller.signal,cues);}finally{signal?.removeEventListener('abort',abort);if(activeAbort===controller)activeAbort=null;}
+ }
+ async function play(text,signal,cues={}){
+  if(signal?.aborted)return;
   cues.onPreparing?.();let result;
-  try{result=await request({text},signal);if(signal?.aborted)return;if(!result?.ok||result.mimeType!=='audio/wav'||!result.data)throw new Error(result?.error||'Natural voice returned no audio.');}
+  try{result=await request({text},signal);if(signal?.aborted)return;if(!result?.ok||(!result.audioStream&&(result.mimeType!=='audio/wav'||!result.data)))throw new Error(result?.error||'Natural voice returned no audio.');}
   catch(e){if(signal?.aborted)return;onNotice?.((e.message||'Natural voice is unavailable.')+' Using your device’s voice for this reply.');await fallback(text,signal,cues);return;}
   if(!context)prepareSpeech();if(!context)throw new Error('Audio playback is unavailable. Your reply is saved in text.');
+  if(result.audioStream){
+   try{await playPCM(context,result.audioStream,signal,cues);}catch(error){if(signal?.aborted)return;if(error.audioStarted)throw error;onNotice?.((error.message||'Natural voice is unavailable.')+' Using your device’s voice for this reply.');await fallback(text,signal,cues);}return;
+  }
   const audioContext=context,bytes=Uint8Array.from(atob(result.data),c=>c.charCodeAt(0));
   const buffer=await audioContext.decodeAudioData(bytes.buffer);if(signal?.aborted)return;
   await audioContext.resume();if(signal?.aborted)return;
@@ -30,6 +39,8 @@ export function naturalVoice({request,warmup,onNotice,fallback=browserSpeak,make
  return {speak,prepareSpeech,cancelSpeech,disposeSpeech};
 }
 export async function requestSpeech(payload,signal){
- const r=await fetch('/api/speech',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal}),data=await r.json();
+ const r=await fetch('/api/speech',{method:'POST',headers:{'Content-Type':'application/json',...('text' in payload?{Accept:'application/x-ndjson'}:{})},body:JSON.stringify(payload),signal});
+ if(r.ok&&r.headers.get('Content-Type')?.startsWith('application/x-ndjson'))return {ok:true,audioStream:speechChunks(r,signal)};
+ const data=await r.json();
  if(!r.ok)throw new Error(data.error||'Natural voice is unavailable.');return data;
 }

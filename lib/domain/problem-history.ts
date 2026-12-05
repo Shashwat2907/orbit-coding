@@ -50,16 +50,20 @@ export function problemFindings(attempts:Attempt[]):ProblemFinding[]{
 
 export function taskForSubmission(tasks:import('./types.ts').Task[],sessions:import('./types.ts').Session[],url:string,timestamp:string){
  const day=formatDate(new Date(timestamp),'en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'});
- const candidates=tasks.filter(t=>t.track==='dsa'&&problemIdentity(t.resource)===problemIdentity(url)&&t.date<=day&&!['solved','done','independent','assisted'].includes(t.status));
+ const candidates=tasks.filter(t=>t.track==='dsa'&&problemIdentity(t.resource)===problemIdentity(url)&&!['solved','done','independent','assisted'].includes(t.status));
  const active=sessions.find(s=>!s.endedAt&&Date.parse(s.startedAt)<=Date.parse(timestamp));
- return candidates.find(t=>t.id===active?.taskId)||candidates.sort((a,b)=>b.date.localeCompare(a.date)||a.id.localeCompare(b.id))[0];
+ // Starting a specific revision is explicit intent, including early practice.
+ // The fallback still cannot turn a historical solve into a future task's work.
+ return candidates.find(t=>t.id===active?.taskId)||candidates.filter(t=>t.date<=day).sort((a,b)=>b.date.localeCompare(a.date)||a.id.localeCompare(b.id))[0];
 }
-export function registerObservedProblem(s:import('./types.ts').Workspace,input:Pick<Attempt,'title'|'problemUrl'|'provider'|'verdict'|'timestamp'>){
+export function registerObservedProblem(s:import('./types.ts').Workspace,input:Pick<Attempt,'title'|'problemUrl'|'provider'|'verdict'|'timestamp'>&{platformTags?:string[];platformRating?:number}){
  let problem=s.problems.find(p=>problemIdentity(p.url)===problemIdentity(input.problemUrl));
  if(!problem){problem={id:crypto.randomUUID(),title:input.title,url:input.problemUrl,difficulty:'Unknown',topic:'',pattern:'',assistance:'Unknown',notes:'',lastSolved:'',submissionUrl:'',timeReported:'',source:`Observed ${input.provider} submission`,revision:'No',sourceRow:0};s.problems.push(problem);}
  if(problem.source.startsWith('Observed ')&&!matchingProblemTitle(problem.url,problem.title)&&matchingProblemTitle(input.problemUrl,input.title)){
   problem.titleHistory=[...(problem.titleHistory||[]),{title:problem.title,at:new Date().toISOString()}];problem.title=input.title;
  }
+ if(input.provider!=='manual'&&Array.isArray(input.platformTags))problem.platformTags=[...new Set(input.platformTags.filter(t=>typeof t==='string'&&t.trim()).map(t=>t.trim().slice(0,60)))].slice(0,30);
+ if(input.provider==='codeforces'&&Number.isFinite(input.platformRating))problem.platformRating=input.platformRating;
  if(/^(accepted|ok)$/i.test(input.verdict)&&(!Number.isFinite(Date.parse(problem.lastSolved))||Date.parse(input.timestamp)>Date.parse(problem.lastSolved)))problem.lastSolved=input.timestamp;
  return problem;
 }

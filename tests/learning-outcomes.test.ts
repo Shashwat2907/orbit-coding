@@ -35,3 +35,14 @@ test('editorial edits persist per attempt, reject stale devices and survive gene
 });
 
 test('missing constraints cannot display unqualified absolute optimality claims in generated references',()=>{const parsed=attemptReview.parse(review());parsed.uncertainty='Statement and constraints unavailable.';parsed.editorial[2].explanation='Reaches the absolute optimal runtime complexity.';parsed.editorial[2].intuition='This is the tightest theoretical bound without precomputation.';const text=editorialText({review:parsed} as Attempt);assert.ok(text.includes('Optimal candidate'));assert.ok(text.includes('Global optimality remains unverified'));assert.ok(!text.includes('absolute optimal'));assert.ok(!text.includes('tightest theoretical bound'));});
+
+
+test('early revision evidence requires the explicitly linked task and a real matching session interval',()=>{
+ const t=task();t.date='2026-10-18';const s=state(t);s.sessions=[{id:'early',taskId:t.id,startedAt:'2026-10-17T09:00:00Z',endedAt:'2026-10-17T10:00:00Z'}] as Workspace['sessions'];
+ const fresh={...s.attempts[2],id:'early-accepted',providerId:'real-early',verdict:'Accepted',timestamp:'2026-10-17T09:30:00Z',taskId:t.id,sessionId:'early'};
+ s.attempts.push(fresh);assert.deepEqual(completionEvidence(s,t).ids,['early-accepted']);
+ for(const patch of [{sessionId:undefined},{taskId:undefined},{sessionId:'unrelated'},{timestamp:'2026-10-17T08:59:00Z'},{timestamp:'2026-10-17T10:01:00Z'}]){s.attempts[s.attempts.length-1]={...fresh,...patch};assert.deepEqual(completionEvidence(s,t).ids,[]);}
+ s.attempts[s.attempts.length-1]=fresh;
+ confirmTaskCompletion(s,t,{confirmCriteria:true,assistance:'Independent',completionMode:'captured'},'2026-10-17T10:02:00Z');
+ assert.equal(t.status,'independent');assert.equal(t.date,'2026-10-18');assert.deepEqual(t.completion?.evidenceIds,['early-accepted']);
+});

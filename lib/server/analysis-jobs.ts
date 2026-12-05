@@ -1,4 +1,41 @@
 import {learningAttempt} from '../domain/learning-evidence';
 import {deferAiJob} from '../domain/ai-queue';
-import {reviewSubmission} from './submission-review';import type {Workspace} from '../domain/types';import {reply} from './coach';
-export async function runAnalysis(s:Workspace,owner:string,attemptId?:string){if(s.activeCoachRequest&&Date.parse(s.activeCoachRequest.expiresAt)>Date.now())return;const job=attemptId?undefined:s.jobs.find(j=>j.kind==='coaching'&&['failed','pending','running','needs_setup'].includes(j.status)&&j.attempts<5&&Date.parse(j.nextAt)<=Date.now());if(!job){const analysis=s.jobs.find(j=>j.kind==='analysis'&&(!attemptId||j.payload.attemptId===attemptId)&&['failed','pending','needs_setup'].includes(j.status)&&j.attempts<5&&Date.parse(j.nextAt)<=Date.now());if(!analysis)return;try{const record=s.attempts.find(a=>a.id===analysis.payload.attemptId);if(record&&!learningAttempt(record)){analysis.status='done';return;}analysis.attempts++;await reviewSubmission(s,owner,String(analysis.payload.attemptId));analysis.status='done';analysis.error=undefined;}catch(e){if(!deferAiJob(analysis,e)){analysis.error=String(e);analysis.status='failed';analysis.nextAt=new Date(Date.now()+Math.min(86400000,2**analysis.attempts*3600000)).toISOString();}}return;}try{job.attempts++;await reply(s,owner,job.payload as {text:string;intent:string;taskId?:string;fullSolution:boolean;userMessageId?:string});job.status='done';job.payload.replyId=s.messages.at(-1)?.id;job.error=undefined;}catch(e){if(!deferAiJob(job,e)){job.status='failed';job.error=String(e);job.nextAt=new Date(Date.now()+Math.min(86400000,2**job.attempts*3600000)).toISOString();}}}
+import {reviewSubmission} from './submission-review';
+import type {Workspace,Job} from '../domain/types';
+import {reply} from './coach';
+export type AnalysisLifecycle={signal?:AbortSignal;checkpoint?:(kind:'analysis'|'coaching',job:Job)=>Promise<void>};
+function releaseClaim(s:Workspace,id:string) {if(s.activeCoachRequest?.id===id)delete s.activeCoachRequest;}
+export async function runAnalysis(s:Workspace,owner:string,attemptId?:string,lifecycle:AnalysisLifecycle={}) {
+  lifecycle.signal?.throwIfAborted();
+  if(s.activeCoachRequest&&Date.parse(s.activeCoachRequest.expiresAt)>Date.now())return;
+  delete s.activeCoachRequest;
+  for(const job of s.jobs)if(job.status==='running'&&Date.parse(job.nextAt)<=Date.now()&&job.attempts>=5){job.status='failed';job.error='Background request was interrupted repeatedly. Review it before retrying.';}
+  const due=(j:Job)=>['failed','pending','running','needs_setup'].includes(j.status)&&j.attempts<5&&Date.parse(j.nextAt)<=Date.now();
+  const coaching=attemptId?undefined:s.jobs.find(j=>j.kind==='coaching'&&due(j));
+  const job=coaching||s.jobs.find(j=>j.kind==='analysis'&&(!attemptId||j.payload.attemptId===attemptId)&&due(j));
+  if(!job)return;
+  const kind=coaching?'coaching':'analysis';
+  const beforeRequest=lifecycle.checkpoint?async()=>{
+    lifecycle.signal?.throwIfAborted();job.status='running';
+    // The persisted claim lets restart recovery wait for an interrupted request.
+    job.nextAt=new Date(Date.now()+120000).toISOString();
+    s.activeCoachRequest={id:job.id,expiresAt:job.nextAt};
+    await lifecycle.checkpoint!(kind,job);
+  }:undefined;
+  try {
+    const record=s.attempts.find(a=>a.id===job.payload.attemptId);
+    if(!coaching&&record&&!learningAttempt(record)){job.status='done';return;}
+    job.attempts++;
+    if(coaching) {
+      await reply(s,owner,job.payload as {text:string;intent:string;taskId?:string;fullSolution:boolean;userMessageId?:string},{signal:lifecycle.signal,beforeRequest});
+      job.payload.replyId=s.messages.at(-1)?.id;
+    }else await reviewSubmission(s,owner,String(job.payload.attemptId),{signal:lifecycle.signal,beforeRequest});
+    job.status='done';job.error=undefined;
+  }catch(error) {
+    lifecycle.signal?.throwIfAborted();
+    if(!deferAiJob(job,error)) {
+      job.status='failed';job.error=error instanceof Error?error.message:'Background request failed.';
+      job.nextAt=new Date(Date.now()+Math.min(86400000,2**job.attempts*3600000)).toISOString();
+    }
+  }finally {releaseClaim(s,job.id);}
+}

@@ -2,7 +2,7 @@
   const {editBetween} = await import(chrome.runtime.getURL('shared/replay.mjs'));
   const {createProblemClock} = await import(chrome.runtime.getURL('shared/problem-clock.mjs'));
   const clock = createProblemClock();
-  let settings = {}, state = null, running = false;
+  let settings = {}, state = null, running = false, missingProblemNotice = false;
   let cachedContext = null, contextUrl = '';
   function context(refresh = false) {
     if (refresh || contextUrl !== location.href) {
@@ -55,7 +55,15 @@
         clock.update(performance.now(), {problem: '', foreground: false, editorFocused: false});
         sample.activeMs = sample.engagedMs = 0;
       }
-      if (!settings?.ownerId || !c) return;
+      if (!settings?.ownerId) return;
+      if (!c) {
+        if (location.hostname === 'codeforces.com' && /^\/problemset\/submit\/?$/.test(location.pathname) && !missingProblemNotice) {
+          await chrome.storage.local.set({captureHealth:'Choose a valid Codeforces problem code, such as 1855B, in the Submit form to start recording.'});
+          missingProblemNotice = true;
+        }
+        return;
+      }
+      missingProblemNotice = false;
       if (!state || state.problemUrl !== c.problemUrl || now - state.lastAt > 30 * 60000 || state.ownerId !== settings.ownerId) state = {...c, ownerId: settings.ownerId, episodeId: crypto.randomUUID(), sequence: 0, code: null, lastAt: now};
       window.postMessage({channel: 'orbit-replay-state', episodeId: state.episodeId, problemUrl: state.problemUrl}, location.origin);
       // Replay is optional; timing itself never needs to read editor source.

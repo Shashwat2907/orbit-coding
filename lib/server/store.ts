@@ -1,17 +1,17 @@
-import {env} from 'cloudflare:workers';
-import {D1WorkspaceRepository} from './record-repository';
-import seed from '@/data/seed.json';
-import type {Workspace,Task,Problem,Check} from '../domain/types';
+export {environment} from '@/lib/server/runtime';
+import {workspaceRepository} from '@/lib/server/storage-services';
+export {snapshot,readCode} from '@/lib/server/storage-services';
+import type {Workspace} from '../domain/types';
+import {stageSyncFence} from './sync-fence';
 import {indexWorkspace} from '../domain/search';
 import {deriveInsights} from '../domain/review';
-import {today} from '../domain/planning';
+import {initialWorkspace} from '@/lib/server/initial-workspace';
+export {initialWorkspace} from '@/lib/server/initial-workspace';
+import {retireSheets} from '../domain/retired-integrations';
 import {enrichCompanies} from '../domain/company-tags';
-export function environment(){return env as unknown as Record<string,string|undefined>&{BUCKET?:R2Bucket;DB?:D1Database};}
-export function initialWorkspace():Workspace{return {identity:{name:'Shashwat',username:'Shashwat2907',handles:{leetcode:'ShashwatChoudhary',codeforces:'ShashwatChoudhary',github:'Shashwat2907'}},version:1,revision:1,importedAt:seed.importedAt,tasks:structuredClone(seed.tasks) as Task[],problems:structuredClone(seed.problems) as Problem[],checks:structuredClone(seed.checks) as Check[],attempts:[],sessions:[],messages:[],proposals:[],jobs:[],insights:[],notifications:[],searchIndex:[],audit:[],sheetBaselines:{},aiUsage:{date:today(),count:0},setupAcknowledged:false,connections:[{id:'leetcode',label:'LeetCode',status:'not_connected',message:'ShashwatChoudhary · connect the extension for your own submission code'},{id:'codeforces',label:'Codeforces',status:'not_connected',message:'ShashwatChoudhary · public activity can be refreshed'},{id:'github',label:'GitHub',status:'not_connected',message:'Shashwat2907 · select repositories for learning evidence'},{id:'sheets',label:'Google Sheets',status:'not_connected',message:'Two existing trackers · configure authorized API access'},{id:'icloud',label:'iCloud Calendar',status:'not_connected',message:'Read-only availability · app-specific credentials required'},{id:'gemini',label:'Orbit intelligence',status:'not_connected',message:'Configure a free Gemini key; tracking works independently'}],settings:{startDate:'2026-10-17',weekdayMinutes:360,weekendMinutes:480,weekdayMax:480,weekendMax:720,dsaRatio:.6,collegeMinutes:60,homeworkMinutes:0,absences:[],maintenanceMinutes:60,theme:'system',reminders:false,startReminder:'07:00',endReminder:'23:30',reviewReminder:'23:00',robotMotion:true,aiConsent:false,calendars:[]}};}
-function repository(){const db=environment().DB;if(!db)throw new Error('Structured storage is unavailable.');return new D1WorkspaceRepository(db);}
+
+const repository=workspaceRepository;
 export async function readRevision(owner:string){return repository().readRevision(owner);}
-export async function load(owner:string){const repo=repository();let state=await repo.load(owner);if(!state){const s=initialWorkspace();s.insights=deriveInsights(s);indexWorkspace(s);await repo.initialize(owner,s);state=await repo.load(owner);}if(!state)throw new Error('Workspace initialization failed.');if(!state.identity)state.identity=initialWorkspace().identity;enrichCompanies(state.problems);return state;}
+export async function load(owner:string){const repo=repository();let state=await repo.load(owner);if(!state){const s=initialWorkspace();s.insights=deriveInsights(s);indexWorkspace(s);await repo.initialize(owner,s);state=await repo.load(owner);}if(!state)throw new Error('Workspace initialization failed.');if(!state.identity)state.identity=initialWorkspace().identity;retireSheets(state);enrichCompanies(state.problems);return state;}
 export class Conflict extends Error{}
-export async function save(owner:string,s:Workspace,expected:number,action:string){s.revision=expected+1;s.insights=deriveInsights(s);indexWorkspace(s);s.audit.push({id:crypto.randomUUID(),at:new Date().toISOString(),action});s.audit=s.audit.slice(-200);const committed=await repository().commit(owner,s,expected);if(!committed)throw new Conflict('This record changed on another device. Refresh and retry.');return s;}
-export async function snapshot(owner:string,id:string,code:string){if(!environment().BUCKET)throw new Error('Code storage is unavailable. Please retry after storage is restored.');const key=`${owner}/attempts/${id}.txt`;await environment().BUCKET!.put(key,code,{httpMetadata:{contentType:'text/plain'}});return key;}
-export async function readCode(owner:string,key?:string){if(!key)return '';if(!key.startsWith(owner+'/'))throw new Error('Code access denied.');return (await environment().BUCKET?.get(key))?.text()||'';}
+export async function save(owner:string,s:Workspace,expected:number,action:string,leaseToken?:string){retireSheets(s);if(leaseToken)stageSyncFence(s,leaseToken);s.revision=expected+1;s.insights=deriveInsights(s);indexWorkspace(s);s.audit.push({id:crypto.randomUUID(),at:new Date().toISOString(),action});s.audit=s.audit.slice(-200);const committed=await repository().commit(owner,s,expected);if(!committed)throw new Conflict('This record changed on another device. Refresh and retry.');return s;}

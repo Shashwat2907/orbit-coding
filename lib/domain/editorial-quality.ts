@@ -1,7 +1,7 @@
 import type {AttemptReview,Attempt,Workspace} from './types.ts';
 import {learningAttempt} from './learning-evidence.ts';
 
-export const editorialVersion=3;
+export const editorialVersion=4;
 export type EditorialIssue={level:string;message:string};
 
 // Keep punctuation and identifiers while excluding comments and string contents.
@@ -26,6 +26,20 @@ export function cppReferenceIssues(code:string,submittedCode?:string){
  if(/\b(?:TODO|FIXME|implement\s+(?:this|here)|your\s+code\s+here|placeholder)\b/i.test(code)||/(?:^|\n)\s*\.\.\.\s*(?:\n|$)/.test(code))issues.push('C++ contains an unfinished placeholder.');
  const structure=cppStructure(code),found=methods(code);
  if(!balanced(code))issues.push('C++ delimiters are incomplete.');
+ if(/\\[nr]/.test(structure))issues.push('C++ contains escaped line breaks outside a string; return real newlines.');
+ // A one-off increment identifier absent everywhere else is a common
+ // truncated/typo reference. Leave counters declared elsewhere untouched.
+ for(const loop of structure.matchAll(/for\s*\(\s*(?:int|size_t|long\s+long|auto)\s+([A-Za-z_]\w*)\s*=[^;]*;[^;]*;\s*(?:\+\+([A-Za-z_]\w*)|([A-Za-z_]\w*)\+\+)\s*\)/g)){
+  const counter=loop[2]||loop[3];
+  if(counter!==loop[1]&&[...structure.matchAll(new RegExp('\\b'+counter+'\\b','g'))].length===1)issues.push(`C++ loop declares ${loop[1]} but increments ${counter}, which is not defined elsewhere in the implementation.`);
+ }
+ // Check a closed class at the end of a reference. Balanced braces alone do
+ // not catch a missing class terminator. Avoid parsing general declarations.
+ for(const match of structure.matchAll(/\b(?:class|struct)\s+[A-Za-z_]\w*[^;{]*\{/g)){
+  let depth=1,end=match.index!+match[0].length;
+  for(;end<structure.length&&depth;end++){if(structure[end]==='{')depth++;else if(structure[end]==='}')depth--;}
+  if(depth===0&&!structure.slice(end).trim())issues.push('C++ class or struct is missing its terminating semicolon.');
+ }
  if(!found.length)issues.push('C++ has no complete function implementation.');
  // A decimal search range built in a signed scalar needs an explicit capacity
  // guard. Otherwise a reference for an arbitrary-length string can overflow
@@ -48,9 +62,34 @@ export function cppReferenceIssues(code:string,submittedCode?:string){
  }
  return [...new Set(issues)];
 }
+// Deliberately narrow comparison: one common variable, polynomial/log bounds.
+// Multi-variable, summed, exponential and ambiguous prose bounds are not ordered.
+function growth(text:string){
+ const terms=[...text.matchAll(/O\s*\(([^()]*(?:\([^()]*\)[^()]*)*)\)/g)];
+ if(terms.length!==1)return null;
+ const v=terms[0][1].toLowerCase().replace(/\s|[|()]/g,'').replaceAll('²','^2').replaceAll('³','^3');
+ if(v==='1')return {variable:'',degree:0,log:0};
+ let m=v.match(/^log([a-z])$/);if(m)return {variable:m[1],degree:0,log:1};
+ m=v.match(/^([a-z])(?:\^([1-9]))?$/);if(m)return {variable:m[1],degree:Number(m[2]||1),log:0};
+ m=v.match(/^([a-z])log\1$/);return m?{variable:m[1],degree:1,log:1}:null;
+}
+export function editorialOrderingIssues(review:AttemptReview):EditorialIssue[]{
+ const issues:EditorialIssue[]=[];
+ for(let i=0;i<review.editorial.length;i++){
+  const entry=review.editorial[i],current=growth(entry.time);
+  if(!current)continue;
+  if(/\bquadratic\s+(?:search|scan|enumeration|algorithm|approach)\b/i.test(entry.approach)&&current.degree<2)issues.push({level:entry.level,message:'The approach title claims quadratic work but its stated time bound is lower. Reconcile the title, code and complexity.'});
+  for(let j=0;j<i;j++){
+   const earlier=review.editorial[j],before=growth(earlier.time);
+   if(!before||(before.variable&&current.variable&&before.variable!==current.variable))continue;
+   if(current.degree>before.degree||current.degree===before.degree&&current.log>before.log){issues.push({level:entry.level,message:`${entry.level} has a worse stated time bound than ${earlier.level} for the same input variable. Order the reference methods consistently; do not force the captured solution into the Optimal slot.`});break;}
+  }
+ }
+ return issues;
+}
 export function editorialIssues(review:AttemptReview|undefined,submittedCode?:string):EditorialIssue[]{
  if(!review)return [{level:'Editorial',message:'Analysis has not been generated.'}];
- const issues:EditorialIssue[]=[],levels=['Brute','Better','Optimal'];
+ const issues:EditorialIssue[]=editorialOrderingIssues(review),levels=['Brute','Better','Optimal'];
  if(review.editorial.length!==3||levels.some((level,i)=>review.editorial[i]?.level!==level))issues.push({level:'Editorial',message:'Brute, Better and Optimal must appear once, in order.'});
  if(review.editorial.filter(e=>e.relationship==='submitted').length>1)issues.push({level:'Editorial',message:'Only one approach can be labelled as your submitted solution.'});
  for(const entry of review.editorial){

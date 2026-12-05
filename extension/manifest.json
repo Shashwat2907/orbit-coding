@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Orbit companion",
-  "version": "0.8.10",
+  "version": "0.8.25",
   "description": "Your private coding workspace beside your own submissions.",
   "permissions": [
     "storage",
@@ -12,7 +12,6 @@
   "host_permissions": [
     "https://leetcode.com/*",
     "https://codeforces.com/*",
-    "https://shashwat-coding-workspace.vastbud.chatgpt.site/*",
     "http://localhost:5173/*",
     "http://127.0.0.1:5173/*"
   ],
@@ -61,7 +60,6 @@
     },
     {
       "matches": [
-        "https://shashwat-coding-workspace.vastbud.chatgpt.site/*",
         "http://localhost:5173/*",
         "http://127.0.0.1:5173/*"
       ],

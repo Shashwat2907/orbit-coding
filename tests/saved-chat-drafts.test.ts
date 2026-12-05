@@ -1,0 +1,111 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {moduleAt} from './fixtures/module-at.ts';
+import * as drafts from '../lib/client/workspace-drafts.ts';
+import {initialWorkspace} from '../lib/server/initial-workspace-node.ts';
+import type {Workspace} from '../lib/domain/types.ts';
+type Props=Record<string,unknown>&{children?:unknown;onClick?:(e?:unknown)=>unknown;onChange?:(e:{target:{value:string}})=>void;onSubmit?:(e:{preventDefault:()=>void})=>unknown};type Element={type:unknown;props:Props};
+type Reply={ok:boolean;status?:number;json:()=>Promise<unknown>};
+function deferred<T>(){let resolve!:(v:T)=>void;const promise=new Promise<T>(r=>{resolve=r;});return {promise,resolve};}
+function harness(store=drafts.createWorkspaceDraftStore(),thread='chat:a',network?:(input:string)=>Promise<Reply>){
+ const slots:unknown[]=[],effects:{deps?:unknown[];cleanup?:()=>void}[]=[],pending=new Map<number,()=>void>(),timers=new Map<number,()=>void>(),sends:{payload:Record<string,unknown>;progress?:{onText:(text:string)=>void};reply:ReturnType<typeof deferred<Workspace|null>>}[]=[];
+ let cursor=0,dirty=false,timer=0,tree:Element;const location={href:'https://orbit.invalid/?view=chats&chat='+encodeURIComponent(thread)};
+ const react={useSyncExternalStore:(_s:unknown,get:()=>unknown)=>get(),useState:(initial:unknown)=>{const i=cursor++;if(!(i in slots))slots[i]=typeof initial==='function'?initial():initial;return [slots[i],(v:unknown)=>{const next=typeof v==='function'?v(slots[i]):v;if(!Object.is(next,slots[i])){slots[i]=next;dirty=true;}}];},useRef:(initial:unknown)=>{const i=cursor++;if(!(i in slots))slots[i]={current:initial};return slots[i];},useEffect:(effect:()=>void|(()=>void),deps?:unknown[])=>{const i=cursor++,old=effects[i];if(!old||!deps||!old.deps||deps.some((v,j)=>!Object.is(v,old.deps![j]))){old?.cleanup?.();effects[i]={deps};pending.set(i,()=>{effects[i].cleanup=effect()||undefined;});}}};
+ const reactHooks={...react,useLayoutEffect:react.useEffect};
+ const jsx=(type:unknown,props:Props)=>({type,props});
+ const component=moduleAt<{default:(p:Record<string,unknown>)=>Element}>('components/ChatsWorkspace.tsx',{react:reactHooks,'react/jsx-runtime':{jsx,jsxs:jsx},'@base-ui/react/collapsible':{Collapsible:{Root:'details',Trigger:'summary',Panel:'section'}},'lucide-react':Object.fromEntries(['ArrowUp','ArrowUpRight','MessageSquare','Mic','AudioLines','Plus','Pencil','Search','ChevronLeft','ChevronDown','ArrowDown','Code2','RefreshCw','FlaskConical','Check','ShieldCheck'].map(k=>[k,k])),'@/lib/client/workspace-drafts':drafts,'@/lib/domain/coaching-thread':{inferHelpIntent:()=> 'discuss'},'@/lib/domain/chat-library':{},'./LearningResponse':{default:'response'},'./Orby':{default:'orby',OrbyMark:'mark'},'./PlatformIcon':{default:'icon'},'@/shared/voice-call.mjs':{voiceCall:()=>{}},'@/shared/natural-voice.mjs':{},'@/shared/voice-feedback.mjs':{voiceFeedback:()=>{}},'@/shared/voice-session.mjs':{},'@/shared/learning-response.mjs':{spokenResponse:(s:string)=>s}},{AbortController,location,history:{replaceState:(_a:unknown,_b:unknown,url:URL)=>{location.href=String(url);}},requestAnimationFrame:()=>1,matchMedia:()=>({matches:false,addEventListener:()=>{},removeEventListener:()=>{}}),ResizeObserver:class{observe(){}disconnect(){}},setTimeout:(fn:()=>void)=>{timers.set(++timer,fn);return timer;},clearTimeout:(id:number)=>timers.delete(id),fetch:async(input:string)=>{if(network)return network(input);const q=new URL(input,'https://orbit.invalid').searchParams,key=q.get('thread');if(key)return {ok:true,json:async()=>({title:key==='chat:a'?'Alpha':'Beta',messages:[],before:null})};return {ok:true,json:async()=>({chats:[{id:'chat:a',title:'Alpha',preview:'A message',updatedAt:'2026-11-05T10:00:00Z',count:1},{id:'chat:b',title:'Beta',preview:'B message',updatedAt:'2026-11-05T10:00:00Z',count:1}],next:null})};}}).default;
+ const s=initialWorkspace();s.settings.aiConsent=true;s.connections.find(c=>c.id==='gemini')!.lastSync='2026-11-05T10:00:00Z';
+ const props={s,draftStore:store,configure:()=>{},mutate:async(_path:string,payload:Record<string,unknown>,_method?:string,progress?:{onText:(text:string)=>void})=>{const reply=deferred<Workspace|null>();sends.push({payload,reply,progress});return reply.promise;}};
+ const render=()=>{let cycles=0;do{dirty=false;cursor=0;tree=component(props);const run=[...pending.values()];pending.clear();run.forEach(fn=>fn());if(++cycles>20)throw Error('Unstable render');}while(dirty);};
+ const nodes=(v:unknown=tree):Element[]=>Array.isArray(v)?v.flatMap(x=>nodes(x??null)):v&&typeof v==='object'&&'props' in v?[v as Element,...nodes((v as Element).props.children??null)]:[];
+ const text=(v:unknown=tree):string=>Array.isArray(v)?v.map(x=>text(x??null)).join(' '):v&&typeof v==='object'&&'props' in v?text((v as Element).props.children??null):typeof v==='string'||typeof v==='number'?String(v):'';
+ const find=(fn:(e:Element)=>boolean)=>{const e=nodes().find(fn);assert.ok(e,'Expected chat control');return e;};
+ const edit=(value:string)=>{find(e=>e.type==='textarea').props.onChange!({target:{value}});render();};
+ const settle=async()=>{for(let i=0;i<10;i++)await Promise.resolve();render();};
+ const tick=()=>{const run=[...timers.values()];timers.clear();run.forEach(fn=>fn());render();};
+ const choose=(name:string)=>{find(e=>e.type==='button'&&e.props.className==='room-chat-row'&&text(e).includes(name)).props.onClick!({currentTarget:{focus:()=>{}}});render();};
+ const send=()=>{find(e=>e.type==='form'&&e.props.className==='room-compose').props.onSubmit!({preventDefault:()=>{}});render();};
+ const ack=async(index=0)=>{sends[index].reply.resolve({...s,messages:[],coachingResult:{pendingReason:'Question saved; answer pending'}} as Workspace);await settle();};
+ render();tick();return {store,props,render,settle,tick,edit,choose,send,sends,ack,text,find,draft:()=>find(e=>e.type==='textarea').props.value,dispose:()=>effects.forEach(e=>e?.cleanup?.())};
+}
+test('chat drafts stay with their thread across selection and component unmount',async()=>{
+ const store=drafts.createWorkspaceDraftStore(),h=harness(store);await h.settle();h.edit('Alpha draft');h.choose('Beta');await h.settle();h.edit('Beta draft');h.choose('Alpha');await h.settle();assert.equal(h.draft(),'Alpha draft');h.dispose();const reopened=harness(store,'chat:b');await reopened.settle();assert.equal(reopened.draft(),'Beta draft');reopened.dispose();
+});
+test('successful slow sends preserve later typed text and the other thread draft',async()=>{
+ const h=harness();await h.settle();h.edit('Sent question');h.send();h.edit('Next question');h.store.setChat('chat:b','Other thread');await h.ack();assert.equal(h.draft(),'Next question');assert.equal(h.store.chat('chat:b')?.text,'Other thread');assert.equal(h.store.pending(),false);h.dispose();
+});
+test('failed send retries retain text and reuse the original request ID',async()=>{
+ const h=harness();await h.settle();h.edit('Retry this question');h.send();h.sends[0].reply.resolve(null);await h.settle();assert.equal(h.draft(),'Retry this question');assert.match(h.text(),/draft is preserved/);h.send();assert.equal(h.sends[1].payload.requestId,h.sends[0].payload.requestId);await h.ack(1);assert.equal(h.draft(),'');h.dispose();
+});
+test('a fast second submit cannot create a second request before React rerenders',async()=>{
+ const h=harness();await h.settle();h.edit('One question');const form=h.find(e=>e.type==='form'&&e.props.className==='room-compose');form.props.onSubmit!({preventDefault:()=>{}});form.props.onSubmit!({preventDefault:()=>{}});assert.equal(h.sends.length,1);await h.ack();h.dispose();
+});
+test('switching threads during a send preserves the selected composer and clears only the sent draft',async()=>{
+ const h=harness();await h.settle();h.edit('Alpha question');h.send();h.choose('Beta');await h.settle();h.edit('Beta follow-up');assert.match(h.text(),/Another conversation is sending/);await h.ack();assert.equal(h.draft(),'Beta follow-up');assert.equal(h.store.chat('chat:a'),undefined);assert.doesNotMatch(h.text(),/Question saved; answer pending/);h.dispose();
+});
+test('an acknowledgement after leaving Chats still updates the shared draft safely',async()=>{
+ const store=drafts.createWorkspaceDraftStore(),h=harness(store);await h.settle();h.edit('Sent before leaving');h.send();h.dispose();store.setChat('chat:a','Edited after returning');await h.ack();const returned=harness(store);await returned.settle();assert.equal(returned.draft(),'Edited after returning');assert.equal(store.pending(),false);returned.dispose();
+});
+test('changing text after a failed send starts a new request and keeps typed input attribution',async()=>{
+ const h=harness();await h.settle();h.edit('First');h.send();h.sends[0].reply.resolve(null);await h.settle();h.edit('Changed');h.send();assert.notEqual(h.sends[1].payload.requestId,h.sends[0].payload.requestId);assert.equal(h.sends[1].payload.inputSource,'typed');assert.equal(h.sends[1].payload.interactionMode,'text');await h.ack(1);h.dispose();
+});
+
+test('an unchanged failed question retains its request identity after remount',async()=>{
+ const store=drafts.createWorkspaceDraftStore(),a=harness(store);await a.settle();a.edit('Retry after returning');a.send();a.sends[0].reply.resolve(null);await a.settle();const original=a.sends[0].payload.requestId;a.dispose();const b=harness(store);await b.settle();b.send();assert.equal(b.sends[0].payload.requestId,original);await b.ack();b.dispose();
+});
+test('new search results cannot be replaced by an older delayed library response',async()=>{
+ const reads:ReturnType<typeof deferred<Reply>>[]=[];const h=harness(undefined,'chat:a',async input=>{const q=new URL(input,'https://orbit.invalid').searchParams;if(q.has('thread'))return {ok:true,json:async()=>({title:'Alpha',messages:[],before:null})};const r=deferred<Reply>();reads.push(r);return r.promise;});await h.settle();h.find(e=>e.props['aria-label']==='Search saved conversations').props.onChange!({target:{value:'new'}});h.render();assert.doesNotMatch(h.text(),/Old library/);h.tick();reads[1].resolve({ok:true,json:async()=>({chats:[{id:'chat:b',title:'New library',preview:'New',updatedAt:'2026-11-05T10:00:00Z',count:1}],next:null})});await h.settle();reads[0].resolve({ok:true,json:async()=>({chats:[{id:'chat:c',title:'Old library',preview:'Old',updatedAt:'2026-11-05T10:00:00Z',count:1}],next:null})});await h.settle();assert.match(h.text(),/New library/);assert.doesNotMatch(h.text(),/Old library/);h.dispose();
+});
+
+test('refreshing captured context does not duplicate an unchanged unacknowledged question',async()=>{
+ let code='First snapshot';const h=harness(undefined,'chat:a',async input=>new URL(input,'https://orbit.invalid').searchParams.has('thread')?{ok:true,json:async()=>({title:'Alpha',messages:[],before:null,snapshot:{problemUrl:'https://leetcode.com/problems/two-sum/',code}})}:{ok:true,json:async()=>({chats:[],next:null})});await h.settle();h.edit('Same question');h.send();h.sends[0].reply.resolve(null);await h.settle();code='Newer snapshot';h.props.s={...h.props.s,revision:h.props.s.revision+1};h.render();await h.settle();h.send();assert.equal(h.sends[0].payload.requestId,h.sends[1].payload.requestId);assert.notDeepEqual(h.sends[0].payload.context,h.sends[1].payload.context);await h.ack(1);h.dispose();
+});
+
+
+test('streamed previews stay in their originating conversation and disappear on a failed send without clearing its draft',async()=>{
+ const h=harness();await h.settle();h.edit('My current question');h.send();h.sends[0].progress!.onText('Tentative answer');h.render();assert.match(h.text(),/Tentative answer/);
+ h.choose('Beta');await h.settle();assert.doesNotMatch(h.text(),/Tentative answer/);h.edit('Beta draft');h.choose('Alpha');await h.settle();assert.match(h.text(),/Tentative answer/);
+ h.sends[0].reply.resolve(null);await h.settle();assert.doesNotMatch(h.text(),/Tentative answer/);assert.equal(h.draft(),'My current question');h.send();assert.equal(h.sends[1].payload.requestId,h.sends[0].payload.requestId);h.dispose();
+});
+
+test('a failed saved-thread load keeps its draft, blocks contextless sends and retries the same conversation',async()=>{
+ let fail=true,reads=0;const h=harness(undefined,'chat:a',async input=>{
+  const q=new URL(input,'https://orbit.invalid').searchParams;
+  if(q.has('thread')){reads++;return fail?{ok:false,status:503,json:async()=>({error:'Temporarily offline.'})}:{ok:true,json:async()=>({title:'Recovered Alpha',messages:[],before:null,snapshot:{code:'saved source'}})};}
+  return {ok:true,json:async()=>({chats:[],next:null})};
+ });await h.settle();h.edit('Keep this draft');assert.match(h.text(),/Conversation could not open/);assert.doesNotMatch(h.text(),/What are we working on/);assert.equal(h.find(e=>e.props['aria-label']==='Send message').props.disabled,true);h.send();assert.equal(h.sends.length,0);
+ let focused=0;(h.find(e=>e.type==='textarea').props.ref as {current:unknown}).current={focus:()=>focused++};fail=false;h.find(e=>e.type==='button'&&h.text(e).includes('Retry conversation')).props.onClick!();h.render();await h.settle();assert.equal(focused,1);assert.equal(reads,2);assert.equal(h.draft(),'Keep this draft');assert.doesNotMatch(h.text(),/Conversation could not open/);assert.equal(h.find(e=>e.props['aria-label']==='Send message').props.disabled,false);h.send();assert.equal((h.sends[0].payload.context as {code:string}).code,'saved source');h.dispose();
+});
+test('earlier-message clicks share one request and a late failure cannot enter a different thread',async()=>{
+ const page=deferred<Reply>();let pageReads=0;const h=harness(undefined,'chat:a',async input=>{
+  const q=new URL(input,'https://orbit.invalid').searchParams,key=q.get('thread');
+  if(q.has('before')){pageReads++;return page.promise;}
+  if(key)return {ok:true,json:async()=>({title:key==='chat:a'?'Alpha':'Beta',messages:[],before:key==='chat:a'?'cursor':null})};
+  return {ok:true,json:async()=>({chats:[{id:'chat:a',title:'Alpha',preview:'A',updatedAt:'2026-11-05T10:00:00Z',count:2},{id:'chat:b',title:'Beta',preview:'B',updatedAt:'2026-11-05T10:00:00Z',count:1}],next:null})};
+ });await h.settle();const earlier=h.find(e=>e.type==='button'&&h.text(e).includes('Load earlier messages'));earlier.props.onClick!();earlier.props.onClick!();h.render();assert.equal(pageReads,1);assert.match(h.text(),/Loading earlier messages/);assert.equal(h.find(e=>e.props.className==='room-earlier').props.disabled,true);
+ h.choose('Beta');await h.settle();page.resolve({ok:false,status:503,json:async()=>({error:'Old Alpha history failed.'})});await h.settle();assert.doesNotMatch(h.text(),/Old Alpha|Earlier messages could not|Loading earlier/);h.dispose();
+});
+test('failed history pagination keeps current messages and cursor so retry can prepend without duplicates',async()=>{
+ let fail=true,pages=0;const message=(id:string,text:string)=>({id,text,role:'user',timestamp:'2026-11-07T10:00:00Z'});
+ const h=harness(undefined,'chat:a',async input=>{const q=new URL(input,'https://orbit.invalid').searchParams;
+  if(q.has('before')){pages++;return fail?{ok:false,status:503,json:async()=>({error:'History offline.'})}:{ok:true,json:async()=>({title:'Alpha',messages:[message('older','Earlier question'),message('newer','Current question')],before:null})};}
+  if(q.has('thread'))return {ok:true,json:async()=>({title:'Alpha',messages:[message('newer','Current question')],before:'cursor'})};
+  return {ok:true,json:async()=>({chats:[],next:null})};
+ });await h.settle();h.find(e=>e.props.className==='room-earlier').props.onClick!();h.render();await h.settle();assert.match(h.text(),/History offline/);assert.match(h.text(),/Current question/);assert.equal(h.find(e=>e.props.className==='room-earlier').props.disabled,false);
+ fail=false;h.find(e=>e.props.className==='room-earlier').props.onClick!();h.render();await h.settle();assert.equal(pages,2);assert.doesNotMatch(h.text(),/History offline/);assert.match(h.text(),/Earlier question/);assert.equal(h.text().match(/Current question/g)?.length,1);h.dispose();
+});
+test('refresh failure retains a loaded thread and a later retry clears its error without losing drafts',async()=>{
+ let fail=false;const h=harness(undefined,'chat:a',async input=>new URL(input,'https://orbit.invalid').searchParams.has('thread')?(fail?{ok:false,status:503,json:async()=>({error:'Refresh offline.'})}:{ok:true,json:async()=>({title:'Alpha',messages:[{id:'m',text:'Already loaded answer',role:'assistant',timestamp:'2026-11-07T10:00:00Z'}],before:null})}):{ok:true,json:async()=>({chats:[],next:null})});
+ await h.settle();h.edit('Follow-up draft');fail=true;h.props.s={...h.props.s,revision:h.props.s.revision+1};h.render();await h.settle();assert.match(h.text(),/Conversation could not refresh/);assert.equal(h.find(e=>e.type==='response').props.text,'Already loaded answer');assert.equal(h.draft(),'Follow-up draft');assert.equal(h.find(e=>e.props['aria-label']==='Send message').props.disabled,false);
+ fail=false;h.find(e=>e.type==='button'&&h.text(e).includes('Retry conversation')).props.onClick!();h.render();await h.settle();assert.doesNotMatch(h.text(),/Refresh offline/);assert.equal(h.draft(),'Follow-up draft');h.dispose();
+});
+
+test('prepending history restores the reading anchor after the messages commit',async()=>{
+ const h=harness(undefined,'chat:a',async input=>{
+  const q=new URL(input,'https://orbit.invalid').searchParams;
+  if(q.has('thread'))return {ok:true,json:async()=>({title:'Alpha',messages:q.has('before')?[{id:'earlier',role:'user',text:'Earlier anchor question',timestamp:'2026-11-07T09:00:00Z'}]:[],before:q.has('before')?null:'cursor'})};
+  return {ok:true,json:async()=>({chats:[],next:null})};
+ });await h.settle();const node={get scrollHeight(){return h.text().includes('Earlier anchor question')?1600:1000;},scrollTop:120,clientHeight:400};
+ (h.find(e=>e.props.className==='room-transcript').props.ref as {current:unknown}).current=node;
+ h.find(e=>e.props.className==='room-earlier').props.onClick!();h.render();await h.settle();assert.equal(node.scrollTop,720);h.dispose();
+});

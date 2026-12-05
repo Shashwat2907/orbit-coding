@@ -1,0 +1,35 @@
+'use client';
+import {useMemo,useState} from 'react';
+import {ArrowRight,BookOpen,CheckCircle2,AlertCircle,ChevronRight,Search} from 'lucide-react';
+import type {Insight,ReviewAction,Workspace} from '@/lib/domain/types';
+import {filterReviewFindings,reviewFindings,type ReviewLane} from '@/lib/domain/review-presentation';
+import {formatDate} from '@/lib/domain/date-format';
+import ReviewFeedback from './ReviewFeedback';
+
+type Mutate=(path:string,payload:Record<string,unknown>,method?:string)=>Promise<Workspace|null|undefined>;
+const date=(at:string)=>formatDate(new Date(at),'en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+export default function ReviewWorkspace({s,busy,mutate,open,bookmark,correct,selected}:{s:Workspace;busy:boolean;mutate:Mutate;open:(kind:string,id:string)=>void;bookmark:(id:string)=>void;correct:(i:Insight)=>void;selected?:string}){
+ const [dismissed,setDismissed]=useState(()=>Boolean(s.insights.find(i=>i.id===selected)?.feedback?.dismissed&&!s.insights.find(i=>i.id===selected)?.feedback?.stale));
+ const [query,setQuery]=useState(''),[lane,setLane]=useState<ReviewLane>('all'),[limit,setLimit]=useState(20);
+ const findings=useMemo(()=>reviewFindings(s),[s]);
+ const visible=filterReviewFindings(findings,query,lane,dismissed,selected),count=findings.filter(({finding:i})=>i.feedback?.dismissed&&!i.feedback.stale).length;
+ const act=(a:ReviewAction)=>a.kind==='bookmark'?bookmark(a.id):open(a.kind,a.id);
+ function reset(){setQuery('');setLane('all');setDismissed(false);setLimit(20);}
+ return <div className="review-workspace">
+  <div className="review-controls"><label className="inline-search"><Search size={16}/><input aria-label="Search review findings" placeholder="Find a problem or observation…" value={query} onChange={e=>{setQuery(e.target.value);setLimit(20);}}/></label><div className="segmented" role="group" aria-label="Review findings">{([['all','All findings'],['next','Next steps'],['progress','Progress']] as const).map(([id,label])=><button key={id} aria-pressed={lane===id} className={lane===id?'selected':''} onClick={()=>{setLane(id);setLimit(20);}}>{label}</button>)}</div></div>
+  <div className="review-context"><div className="review-result-state"><span>{visible.length} {dismissed?'dismissed':'active'} {visible.length===1?'finding':'findings'}</span><label className="toggle"><input type="checkbox" checked={dismissed} onChange={e=>{setDismissed(e.target.checked);setLimit(20);}}/>Dismissed ({count})</label></div><p>Captured work is evidence. AI interpretations still need your judgment.</p></div>
+  <div className="review-list">{visible.slice(0,limit).map(({finding:i,evidence,latest,generated,label,comparison,changes})=><article key={i.id} id={'insight-'+i.id} aria-labelledby={'finding-title-'+i.id} tabIndex={-1} data-selected={selected===i.id} className={'review-finding '+i.kind}>
+   <header className="review-finding-heading"><span className="review-finding-icon">{i.kind==='win'?<CheckCircle2 size={20}/>:i.kind==='risk'?<AlertCircle size={20}/>:<BookOpen size={20}/>}</span><div><h2 id={'finding-title-'+i.id}>{i.title}</h2><div className="review-finding-meta"><span>{label}</span>{latest&&<time dateTime={latest}>Captured {date(latest)}</time>}{i.feedback?.stale&&<span>Finding updated</span>}</div></div></header>
+   <div className="review-finding-layout"><div className="review-reasoning"><p className="review-observation">{i.body}</p>
+    {comparison&&<div className="review-verdicts" aria-label="Captured verdict change"><span>{comparison.previous.verdict}</span><ArrowRight size={14}/><span>{comparison.current.verdict}</span><small>Captured verdicts · learning unverified</small></div>}
+    {changes.length>0&&<section className="review-changes" aria-label="Supported code observations"><h3>What changed in the code</h3><p className="quiet-note">Quotes matched captured source. The explanation is an AI interpretation.</p>{changes.map((change,n)=><div className="review-change" key={n}><h4>{change.category}</h4><p>{change.observation}</p><pre>{change.evidence}</pre><p className="review-change-next">Check: {change.nextStep}</p></div>)}</section>}
+    {i.correction&&<div className="correction"><strong>Your correction{i.feedback?.correctionStale?' · earlier version':''}</strong><p>{i.correction}</p><small>This interpretation stays disputed until you check the evidence.</small></div>}
+    <section className="review-next-step"><h3>Next step</h3><p>{i.action}</p><div className="review-direct-actions">{i.actions?.slice(0,2).map((a,n)=><button key={a.kind+':'+a.id} className={'button '+(n===0?'primary':'secondary')} disabled={busy} onClick={()=>act(a)}>{a.label}<ChevronRight size={15}/></button>)}</div>{!i.actions?.length&&<p className="quiet-note">No direct record is linked yet. Open Tracker to choose practice; this finding does not schedule work automatically.</p>}</section>
+    <details className="review-confidence"><summary>{generated?'Analysis limits':'What this evidence can tell you'}</summary><p>{i.uncertainty||'The available records do not establish mastery.'}</p></details>
+   </div><aside className="review-evidence" aria-label={'Evidence for '+i.title}><h3>Captured evidence</h3>{evidence.length?<ul>{evidence.map(e=><li key={e.id}><button disabled={busy} onClick={()=>open(e.kind,e.id)}><span className="review-evidence-type">{e.type}</span><strong>{e.title}</strong><span>{e.detail}</span>{e.at&&Number.isFinite(Date.parse(e.at))&&<time dateTime={e.at}>{date(e.at)}</time>}<ChevronRight size={14}/></button></li>)}</ul>:<p className="quiet-note">No linked evidence yet. Capture an attempt or record a learning outcome to build a baseline.</p>}{(i.actions?.length||0)>2&&<details><summary>Other linked actions</summary><div className="review-direct-actions">{i.actions!.slice(2).map(a=><button key={a.kind+':'+a.id} className="button secondary" disabled={busy} onClick={()=>act(a)}>{a.label}</button>)}</div></details>}</aside></div>
+   <footer className="review-finding-feedback"><ReviewFeedback finding={i} busy={busy} mutate={mutate}/><button className="text-button" disabled={busy} onClick={()=>correct(i)}>Correct this interpretation</button></footer>
+  </article>)}</div>
+  {visible.length>limit&&<button className="button secondary" onClick={()=>setLimit(n=>n+20)}>Show 20 more findings · {visible.length-limit} remaining</button>}
+  {!visible.length&&<div className="journal-empty"><BookOpen size={26}/><h3>{dismissed?'No dismissed findings match.':s.insights.length?'No findings match these filters.':'Build your first learning baseline.'}</h3><p>{s.insights.length?'Change the filters or clear the search. Dismissed findings remain available for restoration.':'Capture a current attempt, complete a learning check, or save a focus reflection. Findings will use those records without treating acceptance as mastery.'}</p>{(query||lane!=='all'||dismissed)&&<button className="button secondary" onClick={reset}>Reset review filters</button>}</div>}
+ </div>;
+}

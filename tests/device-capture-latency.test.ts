@@ -1,0 +1,37 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {z} from 'zod';
+import {moduleAt} from './fixtures/module-at.ts';
+import {initialWorkspace} from '../lib/server/initial-workspace-node.ts';
+import type {Workspace} from '../lib/domain/types';
+
+const input={provider:'leetcode',providerId:'123',problemUrl:'https://leetcode.com/problems/subsets/',title:'Subsets',verdict:'Accepted',timestamp:'2026-11-04T00:00:00.000Z',language:'cpp'};
+function fixture(options:{denied?:boolean;duplicate?:boolean}={}){
+ let authorizations=0,loads=0,projections=0,serializations=0,writes=0;
+ const stored=initialWorkspace();stored.messages=Array.from({length:500},(_,i)=>({id:'fixture-'+i,role:'assistant',text:'synthetic fixture '.repeat(500),timestamp:input.timestamp,conversationId:'general',intent:'hint',evidenceIds:[]}));
+ class Conflict extends Error{};class HttpError extends Error{status:number;constructor(status:number,message:string){super(message);this.status=status;}}
+ const http={endpoint:async(run:()=>Promise<Response>)=>{try{return await run();}catch(error){return Response.json({error: error instanceof Error?error.message:'Fixture error'},{status:error instanceof z.ZodError?400:error instanceof HttpError?error.status:422});}},owner:async()=>{authorizations++;if(options.denied)throw new HttpError(401,'Pair this extension.');return 'owner';},body:(r:Request)=>r.json(),json:(value:unknown,status=200)=>{serializations+=Buffer.byteLength(JSON.stringify(value));return Response.json(value,{status});},HttpError};
+ const dependencies={'@/lib/server/http':http,'@/lib/server/store':{Conflict,load:async()=>{loads++;return structuredClone(stored);},save:async(_owner:string,s:Workspace)=>{writes++;return s;}},'@/lib/server/credentials':{publicState:(s:Workspace)=>{projections++;return s;}},'@/lib/server/capture':{capture:async(s:Workspace)=>{if(options.duplicate)return false;s.attempts.push({...input,provider:'leetcode',id:'new-attempt',assistance:'Unknown'});return true;}},zod:{z}};
+ const service=moduleAt<typeof import('../lib/server/capture-request.ts')>('lib/server/capture-request.ts',dependencies);
+ const modules={...dependencies,'@/lib/server/capture-request':service,'@/lib/server/synchronization':{},'@/lib/server/voice':{},'@/lib/server/speech':{},'@/app/api/capture/profile/route':{},'@/app/api/editor/route':{},'@/lib/server/coaching-request':{},'@/lib/domain/chat-library':{},'@/lib/server/device-access':{corsDeviceResponse:(_r:Request,response:Response)=>response}};
+ const device=moduleAt<typeof import('../app/api/extension/device/[operation]/route.ts')>('app/api/extension/device/[operation]/route.ts',modules);
+ const website=moduleAt<typeof import('../app/api/capture/route.ts')>('app/api/capture/route.ts',modules);
+ const request=(body:unknown=input,owner='owner')=>new Request('https://orbit.example/api/extension/device/capture',{method:'POST',headers:{'X-Orbit-Owner':owner},body:JSON.stringify(body)});
+ return {device,website,request,counts:()=>({authorizations,loads,projections,serializations,writes})};
+}
+test('device capture validates once and commits without serializing unrelated chat history',async t=>{
+ const f=fixture(),response=await f.device.POST(f.request(),{params:Promise.resolve({operation:'capture'})});
+ assert.equal(response.status,200);assert.deepEqual(await response.json(),{ok:true});assert.deepEqual(f.counts(),{authorizations:1,loads:1,projections:0,serializations:11,writes:1});
+ t.diagnostic('Synthetic large-history device request: one authorization, no public projection, 11 serialized JSON bytes. This is not a measured live-device latency.');
+});
+test('website capture retains its full workspace response and duplicate device delivery stays acknowledged',async()=>{
+ const full=fixture(),response=await full.website.POST(full.request());assert.equal(response.status,200);const state=await response.json() as Workspace;assert.equal(state.messages.length,500);assert.equal(state.attempts[0].id,'new-attempt');assert.equal(full.counts().projections,1);assert(full.counts().serializations>4_000_000);
+ const duplicate=fixture({duplicate:true}),ack=await duplicate.device.POST(duplicate.request(),{params:Promise.resolve({operation:'capture'})});assert.deepEqual(await ack.json(),{ok:true,duplicate:true});assert.equal(duplicate.counts().writes,0);assert.equal(duplicate.counts().projections,0);
+});
+test('compact device capture still rejects missing authorization, wrong owner and invalid platform data before storage',async()=>{
+ const denied=fixture({denied:true}),response=await denied.device.POST(denied.request(),{params:Promise.resolve({operation:'capture'})});assert.equal(response.status,401);assert.equal(denied.counts().loads,0);
+ const wrong=fixture(),conflict=await wrong.device.POST(wrong.request(input,'another-owner'),{params:Promise.resolve({operation:'capture'})});assert.equal(conflict.status,409);assert.equal(wrong.counts().loads,0);
+ for(const data of [{...input,provider:'untrusted'},{...input,code:'a'.repeat(100001)},{...input,unexpected:true}]){
+  const f=fixture(),invalid=await f.device.POST(f.request(data),{params:Promise.resolve({operation:'capture'})});assert.equal(invalid.status,400);assert.equal(f.counts().loads,0);assert.equal(f.counts().writes,0);
+ }
+});

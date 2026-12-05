@@ -1,3 +1,7 @@
+> Current scope — 1 November 2026: Google Sheets write-back has been removed at
+> the owner's request. Imported roadmap/problems/progress remain. Editorial
+> polishing is deferred. The dated sections below record historical checkpoints.
+
 # Verification record — 9 October 2026
 
 This build is a private review release, not a completed acceptance run.
@@ -11,7 +15,7 @@ This build is a private review release, not a completed acceptance run.
 | Platform observations | Automatic collector supports public CF history and LC recent accepted activity. Public LC coverage does not include every failed attempt or own source. No credentialed source coverage is claimed. |
 | Extension | Original abstract companion, local queue, deduplication, background signed-in relay tab and requested coaching context are packaged. Actual platform page capture and Arc installation remain unverified. |
 | Web development | Selected repositories produce retained commits and R2 file snapshots. Diff review, suggested context and confirmed task linkage are implemented. Repository access needs authorization/selection. |
-| Sheets | Targeted writes, external-edit checks, readback verification and approved timezone/date changes are implemented. Real authorized write preservation has not been demonstrated. |
+| Sheets | Write-back retired on 1 November 2026. Existing imported learning records are preserved. |
 | AI insights | Own-code review combines attempts, earlier source, reflections and coaching. Analysis remains queued without an authorized free key/consent. Real C++ quality evaluation remains incomplete. |
 | Calendar and push | Read-only CalDAV and PWA push setup are implemented. iCloud login and delivery on installed iPhone/iPad apps are unverified. |
 | UI and motion | New material system, working/supporting grid, themes, touch controls, live abstract character and reduced motion are implemented. Browser tooling was unavailable for this pass; responsive visual QA remains incomplete. |

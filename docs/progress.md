@@ -452,3 +452,190 @@ work, independent automation workflow and ordered release gates in
 `docs/shipping-audit-2026-10-14.md`. The requested Supabase/auth/migration/worker
 checkpoints should use Astra. Per-problem agent repairs and hosting-linked agent
 schedules are not the final autonomous product architecture.
+
+
+## 14 October — independent hosting foundation
+
+User chose hosting independent of ChatGPT. Render/standard Node + Supabase is the
+target. Added native Next build/start, isolated legacy runtime/identity/personal
+seed adapters, private Supabase password sign-in/refresh/sign-out and exact account
+allowlist. Native service rejects Sites header authorization. Current D1/R2 preview
+and data stay active; no cloud deployment or migration was performed. See
+`docs/independent-hosting-checkpoint.md` for validation and the ordered migration
+then autonomous-worker checkpoints. Real account acceptance remains pending.
+
+## 15 October — independent authentication checkpoint validation
+
+Native and legacy production builds passed; all 257 tests passed. The isolated
+HTTP provider fixture verifies login, refreshed cookies, logout, origin checks,
+redirect safety and rejection of an unapproved account with forged metadata.
+No real account, database migration or deployment is claimed. Sign-in verified
+at desktop, tablet and phone sizes with 48px controls and no horizontal overflow;
+proof is saved under `outputs/independent-auth`. Skills remained unchanged.
+
+Next is the owned Postgres/private object adapter and migration dry run, including
+clean-clone build portability; after that, the durable background worker. The
+current preview still uses D1/R2. Independent authenticated business routes are
+not ready for use until their storage adapter is implemented and verified.
+
+## 15 October — completion-first priority and Postgres storage preparation
+
+User explicitly prioritized functional completion over prolonged UI polish.
+Updated project guidance and recorded Orby's opt-in interviewer mode as late work;
+no interviewer functionality was implemented. Added a transactional Postgres
+workspace repository, private schema candidate and tests for isolation, preserving
+all collections/edits, atomic jobs, stale writes and bounded history. The read-only
+source inventory passed on the local preview and found 1,020 object references;
+object bytes and owner mapping remain unchecked. No live migration was performed.
+The audit also found the separate Sheets seed dependency missed by the earlier
+factory isolation claim; the hosting checkpoint now records that limitation.
+See `docs/postgres-storage-checkpoint.md` for exact scope and remaining work.
+
+## 15 October — private objects, replay and real source-file verification
+
+Added the private Supabase object adapter with owner checks, immutable uploads,
+read-back hashes, replay-only deletion and retry-safe migration copying. Added
+Postgres replay/activity/lease preparation, including duplicate and out-of-order
+capture handling, scoped reads, missing-file errors and 90-day cleanup that keeps
+daily totals. Extracted the shared editor-event validator; legacy timing behavior
+and tests remain intact. No UI changes or remote storage writes were made.
+
+The read-only local object audit verified all 1,020 referenced files with zero
+failures. The report contains private owner paths/hashes under ignored `work/`,
+with owner-only permissions. This is source verification, not a frozen archive
+or a verified target migration. All 274 tests, typecheck, focused lint, native and
+legacy production builds pass. Supabase SDK behavior uses fixtures; remote bucket
+acceptance, production connections, concurrent clients and identity mapping remain
+unverified. Runtime routes still use the existing storage.
+
+Next: finish remaining storage ports and connect the restricted production pool,
+then verify full migration/recovery before switching runtime writes. Orphan object
+cleanup and worker renewal/write fencing remain explicit follow-ups. Autonomous
+sync/editorial jobs follow storage cutover; interviewer mode stays deferred.
+
+## 15 October — native workspace, history, code and backup integration
+
+Continued on Sol at the user's request. The shared workspace store, revision reads,
+code snapshots/reads, bounded history route and backup export/restore now select
+Postgres/private-object services in the standalone build. The legacy preview
+keeps its existing D1/R2 authority. Added the pinned pg pool, same-client transaction
+handling, restricted-role/TLS checks, timeouts, safe error messages and read-only
+storage readiness command. Native snapshots preserve each source version by hash.
+
+Activity restore now commits atomically with progress/jobs and rejects intervening
+captures or new activity days. Capture/compaction and restore share the root lock;
+future activity writers must follow it. Shared restore staging stays compatible
+with the existing D1 implementation. Empty native setup can restore its own export.
+
+All 282 tests, TypeScript, focused lint, whitespace checks and both production
+builds pass. Local journey tests execute the actual store/backup/history modules,
+restricted-role transaction queries and Postgres engine with in-memory objects.
+The rebuilt HTTP authentication fixture also passes; no real account/provider was
+used. The read-only setup check rejects missing configuration without leaking
+secrets. The database/storage secrets are not configured locally; live TCP/TLS,
+real concurrent clients and remote private-bucket requests remain unverified.
+
+Remaining storage ports are explicit in `docs/native-storage-integration.md`:
+journal/profile/tracker, editor replay/capture/delete/timing, leases, jobs and speech
+cache. Personal provider/Sheets defaults and clean-checkout seed isolation also
+remain. No live data, remote schema or deployment was changed this checkpoint.
+
+## 15 October — remaining native route ports and account isolation
+
+Tracker, journal, recent submission links and combined/platform profile reads now
+use build-selected storage adapters. Native capture, replay periods/paging and
+submission cutoffs, delete/tombstone cleanup, timing, leases, job receipts and
+speech-model caching use owned Postgres/private objects. Existing legacy preview
+behavior remains available. Deletion cleanup is durable and retryable; missing
+files still produce visible errors. No UI redesign or remote schema/cutover changes occurred.
+
+Platform requests now use each workspace's handles and own sealed credentials.
+Native builds exclude global personal tokens and personal Sheets/seed fallbacks.
+The existing connection window now accepts/validates platform usernames, preserves
+saved keys and uses account-specific profile links. The scoped field fits desktop,
+tablet and phone without horizontal overflow; no account changes were submitted.
+Unmapped Sheets jobs safely await setup. A separate source copy builds without
+private seed/secrets/local data, reusing installed dependencies. This is not a
+fresh install, verified deployment or migration. Sheets mapping
+migration and academic/timezone defaults remain account setup work.
+
+All 300 tests, TypeScript, focused lint on new adapters/changed routes, both builds
+and the rebuilt local authentication HTTP fixture pass. Provider/Sheets requests
+use fixtures; production TCP/TLS, private bucket calls, real identity mapping and
+concurrent clients remain unverified. The full migration, rollback and autonomous
+worker checkpoints remain. Skills were read without modification.
+
+## 15 October — independent worker and durable request recovery
+
+Added the standalone Node worker build/entry, explicit pilot account scope,
+disabled-by-default startup, durable schedule/backoff/status, safe operational
+logs and shutdown. It has no Sites/Next/browser/agent dependency. Sync now saves
+stages and guards provider-account changes. Renewable leases and in-transaction
+token validation reject late results. AI jobs save claims/allowances before
+inference; interactive coaching also reserves usage and checks request ownership.
+Sheets/calendar/model calls support cancellation/timeouts; private storage has a
+bounded request transport. User notes and editorial editions remain protected.
+
+All 314 tests, TypeScript, focused lint, whitespace checks and worker/native/legacy
+builds pass. The built worker process harness verifies termination after a saved
+claim, expiry-driven recovery in a new process, full generated editorial/source/
+user-edit retention, and no repeated inference after another restart. All external
+transports in that harness are fixtures; real TCP/TLS, multi-client concurrency,
+provider quality and deployed closed-tabs acceptance remain unverified. The
+candidate schema still has eight tables, with a worker-status value now required.
+No live worker, database migration, deployment or paid resource was enabled.
+No UI redesign or skill-file changes were made. Migration/recovery rehearsal is
+next; see `docs/background-worker-checkpoint.md` for operational limits.
+
+## 15 October — private migration and native recovery rehearsal
+
+Added a versioned private archive covering all 15 persisted collections, raw
+versions/positions/timestamps, sealed/device metadata, replay/activity and referenced
+file bytes. Unknown source/native columns and private-schema drift stop export;
+live source or file changes invalidate incomplete archives. New private outputs
+use owner-only permissions and verified hashes. The importer remaps recognized
+object references, copies immutably, inserts atomically, accepts identical retries
+and refuses newer progress or target leases. Native recovery exports also retain
+runtime values, replay cleanup queues and deleted-episode tombstones. The local
+schema candidate/replay writer now preserve problem URL/provider provenance.
+
+The actual source revision-4204 archive includes 2,793 domain records, 966 replay
+events, six activity days and 1,021 referenced files (475,099 bytes). All matched
+in a network-disabled disposable PGlite import and identical retry. The one stored
+credential decrypts with the original local encryption key without returning or
+saving plaintext. Nine additional tests preserve new attempts, code, chats, notes,
+editorial edits, replay and privacy tombstones through native backup/restore.
+
+All 323 tests, TypeScript, focused lint, native/legacy/worker builds and the worker
+restart process harness pass. No skills files, source learning records, UI design,
+remote schema, buckets, Auth accounts, deployment or runtime write authority were
+changed. Real TCP/TLS/storage/identity acceptance, per-owner Sheets mapping, final
+writer pause, hosted recovery and cutover remain; the fixture Auth table is not
+identity verification and native restore is not reverse migration into D1. See
+`docs/migration-rehearsal-checkpoint.md` for commands and precise limits.
+
+
+## 16 October — real account and restricted Supabase storage verified
+
+The user verified their real account at the independent setup page. Fixed the
+loopback-origin mismatch without relaxing credential POST protection. The setup
+page verifies Auth without initializing a learning workspace. A separate private
+`orbit_runtime` schema preserves existing `orbit_private` notes functions/grants;
+three CLI-generated migrations are applied and local names match remote history.
+All eight tables force owner-based row security. Cached owner lookups clear the
+performance warnings. The restricted login has no elevated memberships/privileges;
+its generated plaintext credential is confined to the private server env file.
+
+Using the user-supplied Session pooler host, server key and root certificate, the
+real TLS connection, two-client transaction isolation/lock release, owner-context
+read/write/reassignment denial, private immutable object round trip, anonymous
+download denial and cleanup all pass. No learning rows or objects remain in the
+target. The worker stays off; the everyday preview still writes to D1/R2.
+
+All 325 tests, types, focused lint, native/legacy/worker builds, isolated HTTP Auth
+and worker restart checks pass. The revision-4204 source archive again matches in
+a network-disabled local rehearsal using the new schema. Existing account refresh/
+sign-out on the device, two real users, final paused-writer migration, Sheets mapping,
+hosted recovery and deployment/closed-tabs acceptance remain. Leaked-password
+protection is disabled (documented as a paid-plan feature); no plan was changed.
+See `docs/live-supabase-checkpoint.md`. No skill files or UI design were changed.

@@ -37,7 +37,7 @@ export function validateExtensionScripts(root) {
   }
   visit(root);
   const manifest = JSON.parse(readFileSync(join(root,'manifest.json'),'utf8'));
-  for (const resource of [manifest.background?.service_worker,manifest.action?.default_popup,
+  for (const resource of [manifest.background?.service_worker,...(manifest.background?.scripts||[]),manifest.action?.default_popup,
     ...manifest.content_scripts.flatMap(script => [...(script.js || []),...(script.css || [])])].filter(Boolean)) {
     readFileSync(join(root,resource));
   }

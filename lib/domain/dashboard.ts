@@ -11,7 +11,7 @@ export function dashboardNextTask(s:Workspace,day:string,filter='all'):{task:Tas
  const active=s.sessions.find(x=>!x.endedAt),activeTask=s.tasks.find(t=>t.id===active?.taskId);
  if(activeTask)return {task:activeTask,kind:activeTask.status==='solved'?'learning_check':'session'};
  const dates=new Set((s.studyBlocks||[]).filter(b=>b.date===day).map(b=>b.taskId));
- const candidates=s.tasks.filter(t=>(filter==='all'||t.track===filter)&&!complete(t)&&ready(t,s.tasks)&&(dates.has(t.id)||t.date<=day));
+ const candidates=s.tasks.filter(t=>!t.savedResource&&(filter==='all'||t.track===filter)&&!complete(t)&&ready(t,s.tasks)&&(dates.has(t.id)||t.date<=day));
  const checks=candidates.filter(t=>t.status==='solved').sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
  if(checks[0])return {task:checks[0],kind:'learning_check'};
  const focus=candidates.filter(t=>!['blocked','deferred','solved'].includes(t.status)&&remaining(t)>0&&(t.scope!=='Optional'||t.date===day||dates.has(t.id)))

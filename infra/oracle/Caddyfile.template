@@ -1,0 +1,8 @@
+# Replace this reserved example with the controlled hostname before validation.
+# Do not start the proxy or open public ingress using this unchanged template.
+orbit.example.invalid {
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:5173
+    header X-Content-Type-Options nosniff
+    header Referrer-Policy strict-origin-when-cross-origin
+}

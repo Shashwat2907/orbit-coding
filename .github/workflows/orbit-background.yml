@@ -1,0 +1,52 @@
+name: Orbit background processing
+
+# Dormant until BOTH repository variables are deliberately enabled. No PR trigger.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 */2 * * *'
+
+permissions:
+  contents: read
+concurrency:
+  group: orbit-background
+  cancel-in-progress: false
+
+jobs:
+  process:
+    if: vars.ORBIT_BACKGROUND_ENABLED == 'true' && vars.ORBIT_FREE_ACTIONS_BUDGET_CONFIRMED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Install locked dependencies
+        run: npm ci --include=dev --no-audit --no-fund
+      - name: Build independent worker
+        run: npm run build:worker
+      - name: Process one bounded pass
+        run: node .worker/main.mjs --once
+        env:
+          ORBIT_WORKER_ENABLED: '1'
+          ORBIT_PUBLIC_SIGNUP_ENABLED: '0'
+          ORBIT_EMAIL_SIGNUP_ENABLED: '0'
+          ORBIT_GITHUB_LOGIN_ENABLED: '0'
+          ORBIT_AUTH_MAIL_WORKER_ENABLED: '0'
+          ORBIT_AUTH_PROVIDER: self-hosted
+          ORBIT_OBJECT_STORAGE: postgres
+          ORBIT_TRANSFER_METER_ENABLED: '1'
+          ORBIT_TRANSFER_MONTHLY_BUDGET_BYTES: '1000000000'
+          ORBIT_WORKER_ONCE_TIMEOUT_SECONDS: '120'
+          ORBIT_DATABASE_POOL_SIZE: '2'
+          ORBIT_APP_ORIGIN: ${{ secrets.ORBIT_APP_ORIGIN }}
+          ORBIT_ALLOWED_USER_IDS: ${{ secrets.ORBIT_ALLOWED_USER_IDS }}
+          ORBIT_WORKER_USER_IDS: ${{ secrets.ORBIT_WORKER_USER_IDS }}
+          ORBIT_DATABASE_URL: ${{ secrets.ORBIT_DATABASE_URL }}
+          ORBIT_DATABASE_CA: ${{ secrets.ORBIT_DATABASE_CA }}
+          ORBIT_MANAGED_DATABASE_HOST: ${{ secrets.ORBIT_MANAGED_DATABASE_HOST }}
+          CREDENTIAL_KEY: ${{ secrets.CREDENTIAL_KEY }}

@@ -1,4 +1,17 @@
 import {endpoint,owner,json,HttpError} from '@/lib/server/http';
-import {environment} from '@/lib/server/store';
-const tables={attempts:'attempts',messages:'coaching_messages',sessions:'sessions',development:'development_changes'} as const;
-export async function GET(r:Request){return endpoint(async()=>{const id=await owner(r),params=new URL(r.url).searchParams,kind=params.get('kind') as keyof typeof tables;if(!tables[kind])throw new HttpError(400,'Choose attempts, messages, sessions or development.');const limit=Math.min(200,Math.max(1,Number(params.get('limit'))||100)),before=params.get('before'),[timestamp,cursorId]=(before||'').split('|'),field=kind==='sessions'?"json_extract(data,'$.startedAt')":"json_extract(data,'$.timestamp')";const query=`SELECT data,${field} AS timestamp,id FROM ${tables[kind]} WHERE owner=? ${before?`AND (${field} < ? OR (${field}=? AND id<?))`:''} ORDER BY ${field} DESC,id DESC LIMIT ?`;const bind=before?[id,timestamp,timestamp,cursorId,limit+1]:[id,limit+1];const result=await environment().DB!.prepare(query).bind(...bind).all<{data:string;timestamp:string;id:string}>(),rows=result.results.slice(0,limit),last=rows.at(-1);return json({records:rows.map(row=>JSON.parse(row.data)),next:result.results.length>limit&&last?last.timestamp+'|'+last.id:null});});}
+import {readHistory} from '@/lib/server/storage-services';
+import {z} from 'zod';
+export async function GET(r: Request) {return endpoint(async () => {
+  const id = await owner(r), params = new URL(r.url).searchParams;
+  const parsed = z.enum(['attempts','messages','sessions','development']).safeParse(params.get('kind'));
+  if (!parsed.success) throw new HttpError(400, 'Choose attempts, messages, sessions or development.');
+  const limit = z.number().int().min(1).max(200).parse(Math.min(200, Math.max(1, Number(params.get('limit')) || 100)));
+  const raw = params.get('before');
+  let before: {at: string; id: string} | undefined;
+  if (raw) {
+    const separator = raw.indexOf('|');
+    before = z.object({at: z.string().datetime({offset: true}), id: z.string().min(1).max(2000)})
+      .parse({at: raw.slice(0, separator), id: separator < 0 ? '' : raw.slice(separator+1)});
+  }
+  return json(await readHistory(id, parsed.data, {limit, before}));
+});}

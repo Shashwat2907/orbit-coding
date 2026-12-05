@@ -1,0 +1,77 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {scheduledProcessing,nextDailyProcessing} from '../lib/server/scheduled-processing.ts';
+import type {WorkerDependencies} from '../lib/server/worker-loop.ts';
+import type {SyncGuard} from '../lib/server/sync-runner.ts';
+
+const owner='11111111-1111-4111-8111-111111111111',secret='test_'.repeat(12);
+const env={CRON_SECRET:secret,ORBIT_SCHEDULED_PROCESSING_ENABLED:'1',ORBIT_AUTH_PROVIDER:'self-hosted',ORBIT_PUBLIC_SIGNUP_ENABLED:'0',ORBIT_ALLOWED_USER_IDS:owner,ORBIT_APP_ORIGIN:'https://orbit-coding.vercel.app',ORBIT_MANAGED_DATABASE_HOST:'ep-fixture.neon.tech',CREDENTIAL_KEY:Buffer.alloc(32,1).toString('base64')};
+const request=(token=secret,query='')=>new Request('https://orbit-coding.vercel.app/api/internal/process'+query,{headers:{Authorization:'Bearer '+token}});
+function fixture(){
+ let time=Date.parse('2026-11-02T02:59:00.000Z'),reads=0,calls=0,mode='complete';
+ let saved:Record<string,unknown>|null=null;
+ const logs:Record<string,string|number>[]=[];
+ const guard:SyncGuard={token:'fenced-fixture',signal:new AbortController().signal,check(){}};
+ const deps:WorkerDependencies={now:()=>time,log:event=>logs.push(event),revision:async id=>{assert.equal(id,owner);reads++;return 1;},read:async()=>saved,
+  write:async(id,key,value,token)=>{assert.equal(id,owner);assert.equal(token,guard.token);if(key==='worker-status')saved=value;},
+  synchronize:async(id,options)=>{
+   assert.equal(id,owner);assert.equal(options.timeoutMs,150000);
+   if(!await options.beforeStart?.(guard))return {running:true};calls++;
+   if(mode==='fail'){await options.onFailure?.(guard,{stage:'analysis',code:'unavailable'});throw new Error('Do not expose provider content or secrets');}
+   if(mode==='pause'){
+    await options.onDeferred?.(guard,{recheckAt:'2026-11-02T08:59:00.000Z',state:'paused'} as Parameters<NonNullable<typeof options.onDeferred>>[1]);
+    return {running:true};
+   }
+   await options.onComplete?.({running:false,changed:false,pending:4,connections:[]},guard);return {running:false};
+  },
+ };
+ return {deps,logs,get reads(){return reads;},get calls(){return calls;},get saved(){return saved;},setSaved(value:Record<string,unknown>){saved=value;},setTime(value:string){time=Date.parse(value);},setMode(value:string){mode=value;}};
+}
+
+test('scheduled processing rejects absent, weak and wrong secrets before any storage access',async()=>{
+ const f=fixture();
+ for(const [token,settings] of [['wrong',env],[secret,{...env,CRON_SECRET:'short'}],[secret,{...env,CRON_SECRET:undefined}]] as const){
+  const response=await scheduledProcessing(request(token),settings,f.deps);assert.equal(response.status,401);assert.equal(response.headers.get('cache-control'),'private, no-store');
+ }
+ assert.equal(f.reads,0);assert.equal(f.calls,0);
+});
+test('the scheduled route refuses disabled/public/multi-owner configuration and caller account selectors',async()=>{
+ const f=fixture();
+ for(const settings of [{...env,ORBIT_SCHEDULED_PROCESSING_ENABLED:'0'},{...env,ORBIT_ALLOWED_USER_IDS:''},{...env,ORBIT_PUBLIC_SIGNUP_ENABLED:'1'},{...env,ORBIT_AUTH_PROVIDER:'supabase'},{...env,ORBIT_ALLOWED_USER_IDS:owner+',22222222-2222-4222-8222-222222222222'}]){
+  assert.equal((await scheduledProcessing(request(),settings,f.deps)).status,503);
+ }
+ assert.equal((await scheduledProcessing(request(secret,'?owner=someone'),env,f.deps)).status,400);
+ assert.equal(f.reads,0);assert.equal(f.calls,0);
+});
+test('one daily pass records truthful actual completion, retains pending work and skips duplicate invocations',async()=>{
+ const f=fixture();
+ const response=await scheduledProcessing(request(),env,f.deps);
+ assert.equal(response.status,200);assert.deepEqual(await response.json(),{completed:1,failed:0,waiting:0});
+ assert.equal(f.calls,1);assert.equal(f.saved?.lastSuccessAt,'2026-11-02T02:59:00.000Z');
+ assert.equal(f.saved?.nextRun,'2026-11-03T02:00:00.000Z');assert.equal(f.saved?.pending,4);assert.equal(f.saved?.source,'vercel-cron');
+ assert.equal((await scheduledProcessing(request(),env,f.deps)).status,200);assert.equal(f.calls,1);
+ // Tomorrow can arrive earlier within the provider's hourly scheduling window.
+ f.setTime('2026-11-03T02:01:00.000Z');await scheduledProcessing(request(),env,f.deps);assert.equal(f.calls,2);
+});
+test('quota pauses preserve last actual success and do not pretend that work completed',async()=>{
+ const f=fixture();f.setMode('pause');f.setSaved({lastRun:'2026-11-01T02:00:00.000Z',lastSuccessAt:'2026-11-01T02:00:00.000Z',nextRun:'2026-11-02T02:00:00.000Z',status:'completed',failures:0});
+ const response=await scheduledProcessing(request(),env,f.deps);assert.equal(response.status,200);
+ assert.deepEqual(await response.json(),{completed:0,failed:0,waiting:1});assert.equal(f.saved?.status,'paused');assert.equal(f.saved?.lastSuccessAt,'2026-11-01T02:00:00.000Z');assert.equal(f.saved?.nextRun,'2026-11-03T02:00:00.000Z');
+});
+test('failed runs return a retryable status without exposing account or provider details',async()=>{
+ const f=fixture();f.setMode('fail');const response=await scheduledProcessing(request(),env,f.deps);
+ assert.equal(response.status,503);assert.deepEqual(await response.json(),{completed:0,failed:1,waiting:0});
+ assert.equal(f.saved?.status,'retrying');assert.equal(f.saved?.lastSuccessAt,undefined);assert.equal(f.saved?.nextRun,'2026-11-03T02:00:00.000Z');
+ assert(!JSON.stringify(f.logs).includes('provider content'));assert(!JSON.stringify(f.logs).includes(owner));
+});
+test('the next daily window handles exact boundaries and month/year rollover',()=>{
+ for(const [now,expected] of [['2026-11-02T01:59:59Z','2026-11-02T02:00:00.000Z'],['2026-11-02T02:00:00Z','2026-11-03T02:00:00.000Z'],['2026-12-31T23:59:00Z','2027-01-01T02:00:00.000Z']])assert.equal(nextDailyProcessing(Date.parse(now)),expected);
+});
+
+test('unsupported methods and pre-cancelled runs do not read storage',async()=>{
+ const f=fixture();
+ assert.equal((await scheduledProcessing(new Request(request(),{method:'HEAD'}),env,f.deps)).status,405);
+ const controller=new AbortController();controller.abort();
+ assert.equal((await scheduledProcessing(new Request(request(),{signal:controller.signal}),env,f.deps)).status,503);
+ assert.equal(f.reads,0);assert.equal(f.calls,0);
+});

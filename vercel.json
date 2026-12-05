@@ -1,0 +1,19 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "installCommand": "npm ci --include=dev --no-audit --no-fund",
+  "buildCommand": "npm run build:hosted",
+  "outputDirectory": ".next-standalone",
+  "regions": ["bom1"],
+  "crons": [{"path":"/api/internal/process","schedule":"0 2 * * *"}],
+  "functions": {
+    "app/api/**/*.ts": {"maxDuration": 240}
+  },
+  "env": {
+    "ORBIT_WORKER_ENABLED": "0", "ORBIT_SCHEDULED_PROCESSING_ENABLED": "1", "ORBIT_DATABASE_POOL_SIZE": "2",
+    "ORBIT_AUTH_PROVIDER": "self-hosted", "ORBIT_OBJECT_STORAGE": "postgres",
+    "ORBIT_TRANSFER_METER_ENABLED": "1", "ORBIT_TRANSFER_MONTHLY_BUDGET_BYTES": "1000000000",
+    "ORBIT_PUBLIC_SIGNUP_ENABLED": "0", "ORBIT_EMAIL_SIGNUP_ENABLED": "0",
+    "ORBIT_GITHUB_LOGIN_ENABLED": "0", "ORBIT_AUTH_MAIL_WORKER_ENABLED": "0"
+  }
+}

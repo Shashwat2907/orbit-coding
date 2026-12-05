@@ -1,7 +1,7 @@
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {z} from 'zod';
 import type {Database} from '../../db/supabase.types';
-const uuid=z.string().uuid();
+const uuid=z.string().guid();
 const paging=z.object({limit:z.number().int().min(1).max(50).default(20),before:z.object({at:z.string().datetime({offset:true}),id:uuid}).optional()});
 export class EvidenceAccessError extends Error{readonly code:'unauthorized'|'conflict'|'unavailable';constructor(code:'unauthorized'|'conflict'|'unavailable',message:string){super(message);this.code=code;}}
 
