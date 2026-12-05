@@ -1,4 +1,5 @@
 import {test} from 'node:test';
+import type {NextRequest} from 'next/server';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
@@ -7,9 +8,12 @@ import {drizzleAdapter} from 'better-auth/adapters/drizzle';
 import {createSelfHostedAuth} from '../lib/auth/self-hosted-core.ts';
 import {selfHostedAuthSchema} from '../lib/auth/self-hosted-schema.ts';
 import {AuthMailOutbox,type AuthMailSql,type MailDelivery} from '../lib/auth/mail-outbox.ts';
-import {authMailConfiguration} from '../lib/auth/mail-config.ts';
+import {authMailConfiguration,resendMailConfiguration} from '../lib/auth/mail-config.ts';
 import {selfHostedRegisterForm,selfHostedConfirmation,selfHostedPasswordForm,validResetToken} from '../lib/auth/self-hosted-public.ts';
 import {selfHostedSessionForm} from '../lib/auth/self-hosted-http.ts';
+import {passwordRecoveryAvailable} from '../lib/auth/provider.ts';
+import {resendAuthMailSender} from '../lib/auth/mail-resend.ts';
+import {moduleAt} from './fixtures/module-at.ts';
 const origin='http://localhost:5197',password='New public fixture password!';
 const env={ORBIT_AUTH_PROVIDER:'self-hosted',ORBIT_APP_ORIGIN:origin,ORBIT_AUTH_SECRET:'public-auth-test-secret-with-32-random-characters',ORBIT_PUBLIC_SIGNUP_ENABLED:'1',ORBIT_EMAIL_SIGNUP_ENABLED:'1',ORBIT_AUTH_MAIL_WORKER_ENABLED:'1',ORBIT_SMTP_HOST:'smtp.fixture.invalid',ORBIT_SMTP_PORT:'587',ORBIT_SMTP_SECURITY:'starttls',ORBIT_SMTP_USER:'fixture',ORBIT_SMTP_PASSWORD:'fixture-only-smtp-secret',ORBIT_MAIL_FROM:'orbit@fixture.invalid'};
 const cookie=(r:Response)=>r.headers.getSetCookie().map(value=>value.split(';')[0]).join('; ');
@@ -116,5 +120,68 @@ test('daily SMTP attempt cap is durable and bounds concurrent/restarted senders'
   assert.equal((await f.db.query<{used:number}>('select used from orbit_auth.mail_delivery_budget')).rows[0].used,1);
   assert.equal((await new AuthMailOutbox(f.db as unknown as AuthMailSql,origin,1).deliver(async()=>{sends++;},new AbortController().signal)).sent,0);
   assert.equal(sends,1);
+ }finally{await f.db.close();}
+});
+
+
+test('the private website resets the existing account through the outbox while signup remains closed',async()=>{
+ const f=await setup();
+ try{
+  await f.register();await f.drain();await selfHostedConfirmation(new Request(link(f.mails[0])),env,f.getAuth);
+  const owner=(await f.db.query<{id:string}>('select id from orbit_auth.users')).rows[0].id;
+  const settings={...env, ORBIT_ALLOWED_USER_IDS:owner, ORBIT_PUBLIC_SIGNUP_ENABLED:'0',
+   ORBIT_EMAIL_SIGNUP_ENABLED:'0', ORBIT_AUTH_MAIL_WORKER_ENABLED:'0', ORBIT_PASSWORD_RECOVERY_ENABLED:'1',
+   ORBIT_SMTP_PASSWORD:'', ORBIT_MAIL_FROM:'', RESEND_API_KEY:'re_local_fixture_send'};
+  assert.equal(passwordRecoveryAvailable(settings),true);
+  assert.equal(passwordRecoveryAvailable({...settings,RESEND_API_KEY:''}),false);
+  assert.equal(passwordRecoveryAvailable({...settings,ORBIT_PASSWORD_RECOVERY_ENABLED:'0'}),false);
+  const getAuth=async()=>f.makeAuth(settings);
+  const scheduled:(()=>Promise<void>)[]=[],sent: {idempotencyKey:string|null;to:string[];text:string}[]=[];
+  const send=resendAuthMailSender(resendMailConfiguration(settings)!,new AbortController().signal,async(url,options)=>{
+   assert.equal(url,'https://api.resend.com/emails');
+   assert.equal(options?.redirect,'error');
+   const headers=new Headers(options?.headers),body=JSON.parse(String(options?.body));
+   assert.equal(headers.get('authorization'),'Bearer '+settings.RESEND_API_KEY);
+   assert.equal(body.from,'Orbit <onboarding@resend.dev>');
+   sent.push({idempotencyKey:headers.get('Idempotency-Key'),to:body.to,text:body.text});
+   return new Response(null,{status:202});
+  });
+  const route=moduleAt<typeof import('../app/auth/register/route.ts')>('app/auth/register/route.ts',{
+   'next/server':{after:(task:()=>Promise<void>)=>scheduled.push(task)},
+   '@/lib/supabase/clients':{},
+   '@/lib/auth/policy':{},
+   '@/lib/auth/provider':{authProvider:()=> 'self-hosted'},
+   '@/lib/auth/self-hosted-public':{selfHostedRegisterForm},
+   '@/lib/auth/mail-config':{hostedPasswordRecoveryAvailable:passwordRecoveryAvailable},
+   '@/lib/auth/self-hosted-node':{selfHostedAuth:getAuth,deliverAuthMail:(signal:AbortSignal)=>f.outbox.deliver(send,signal)},
+   zod:{},
+  },{process:{env:settings},AbortSignal,Request,console});
+  const signup=await route.POST(f.request({email:'other@fixture.invalid',password,confirm:password,privacy:'accepted'}) as NextRequest);
+  assert.match(signup.headers.get('location')!,/\/signup\?status=closed$/);
+  assert.equal(scheduled.length,0);
+  const session=cookie(await selfHostedSessionForm(f.request({email:'new@fixture.invalid',password}),settings,getAuth));
+  const queued=await route.POST(f.request({action:'recover',email:'NEW@FIXTURE.INVALID'}) as NextRequest);
+  assert.equal(queued.status,303);
+  assert.equal(queued.headers.get('location'),origin+'/forgot-password?status=sent');
+  assert.equal(sent.length,0);
+  await scheduled.shift()!();
+  assert.equal(sent.length,1);
+  assert.deepEqual(sent[0].to,['new@fixture.invalid']);
+  assert.match(sent[0].idempotencyKey||'',/^orbit-auth\/[\da-f-]{36}$/);
+  const url=sent[0].text.match(/http[^\s]+/)![0];
+  const disabled=await selfHostedConfirmation(new Request(url),{...settings,ORBIT_PASSWORD_RECOVERY_ENABLED:'0'},getAuth);
+  assert.match(disabled.headers.get('location')!,/\/forgot-password\?status=closed$/);
+  const handoff=await selfHostedConfirmation(new Request(url),settings,getAuth);
+  assert.equal(handoff.headers.get('location'),origin+'/reset-password');
+  const newPassword='Private reset fixture replacement!';
+  const result=await selfHostedPasswordForm(f.request({password:newPassword,confirm:newPassword},cookie(handoff)),settings,getAuth);
+  assert.match(result.headers.get('location')!,/\/signin\?status=changed$/);
+  assert.equal(await (await getAuth()).api.getSession({headers:new Headers({cookie:session})}),null);
+  assert.match((await selfHostedSessionForm(f.request({email:'new@fixture.invalid',password:newPassword}),settings,getAuth)).headers.get('location')!,/\/auth\/complete/);
+  const unknown=await route.POST(f.request({action:'recover',email:'other@fixture.invalid'}) as NextRequest);
+  assert.equal(unknown.headers.get('location'),queued.headers.get('location'));
+  await scheduled.shift()!();
+  assert.equal(sent.length,1);
+  assert.equal((await f.db.query('select id from orbit_auth.users')).rows.length,1);
  }finally{await f.db.close();}
 });

@@ -4,6 +4,8 @@ import {drizzleAdapter} from 'better-auth/adapters/drizzle';
 import {createSelfHostedAuth, selfHostedAuthConfiguration} from './self-hosted-core.ts';
 import {selfHostedAuthSchema} from './self-hosted-schema.ts';
 import {AuthMailOutbox} from './mail-outbox.ts';
+import {resendMailConfiguration} from './mail-config.ts';
+import {resendAuthMailSender} from './mail-resend.ts';
 import {smtpAuthMailSender} from './mail-smtp.ts';
 import {configuredOrigin} from './policy.ts';
 
@@ -41,7 +43,9 @@ export function selfHostedAuth() {
 export async function deliverAuthMail(signal:AbortSignal){
  await selfHostedAuth();
  if(!authPool)throw new Error('Authentication database is unavailable.');
- return new AuthMailOutbox(authPool,configuredOrigin(process.env.ORBIT_APP_ORIGIN),Number(process.env.ORBIT_AUTH_MAIL_DAILY_LIMIT||50)).deliver(smtpAuthMailSender(process.env,signal),signal);
+ const resend=process.env.ORBIT_PASSWORD_RECOVERY_ENABLED==='1'?resendMailConfiguration(process.env):null;
+ const send=resend?resendAuthMailSender(resend,signal):smtpAuthMailSender(process.env,signal);
+ return new AuthMailOutbox(authPool,configuredOrigin(process.env.ORBIT_APP_ORIGIN),Number(process.env.ORBIT_AUTH_MAIL_DAILY_LIMIT||50)).deliver(send,signal);
 }
 export async function closeSelfHostedAuth(){const pool=authPool;authPool=undefined;configured=undefined;await pool?.end();}
 /** Bounded worker discovery from our own verified directory, without email fields. */

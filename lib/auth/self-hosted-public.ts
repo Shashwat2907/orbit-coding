@@ -2,7 +2,7 @@ import {z} from 'zod';
 import type {createSelfHostedAuth} from './self-hosted-core.ts';
 import {selfHostedUserAllowed} from './self-hosted-core.ts';
 import {configuredOrigin,publicSignupEnabled,sameOriginWrite} from './policy.ts';
-import {selfHostedEmailAvailable} from './mail-config.ts';
+import {selfHostedEmailAvailable,selfHostedPasswordRecoveryAvailable} from './mail-config.ts';
 import {selfHostedRequest} from './self-hosted-http.ts';
 type Auth=ReturnType<typeof createSelfHostedAuth>;
 type Env=Record<string,string|undefined>;
@@ -25,9 +25,9 @@ export async function selfHostedRegisterForm(request:Request,env:Env,getAuth:()=
  const origin=configuredOrigin(env.ORBIT_APP_ORIGIN),form=await formInput(request,origin);if(form instanceof Response)return form;
  const action=form.get('action'),recover=action==='recover',resend=action==='resend',page=recover?'/forgot-password':'/signup';
  const fail=(status:string)=>redirect(origin,page+'?status='+status);
- if(!selfHostedEmailAvailable(env)||(!recover&&!publicSignupEnabled(env)))return fail('closed');
+ if(recover?!selfHostedPasswordRecoveryAvailable(env):!selfHostedEmailAvailable(env)||!publicSignupEnabled(env))return fail('closed');
  if(form.get('website'))return fail('sent');
- const email=z.string().email().max(254).safeParse(form.get('email'));if(!email.success)return fail('invalid');
+ const email=z.string().email().max(254).safeParse(form.get('email')?.trim().toLowerCase());if(!email.success)return fail('invalid');
  const password=form.get('password')||'';
  if(!recover&&!resend){
   if(password.length<12||password.length>1024)return fail('weak');
@@ -44,7 +44,7 @@ export async function selfHostedRegisterForm(request:Request,env:Env,getAuth:()=
 }
 /** Reset links prove mailbox access, not a reusable workspace sign-in. */
 export async function validResetToken(token:string,env:Env,getAuth:()=>Promise<Auth>){
- if(!/^[a-zA-Z0-9_-]{20,256}$/.test(token))return false;
+ if(!selfHostedPasswordRecoveryAvailable(env)||!/^[a-zA-Z0-9_-]{20,256}$/.test(token))return false;
  try{
   const context=await(await getAuth()).$context;
   const record=await context.internalAdapter.findVerificationValue('reset-password:'+token);
@@ -55,7 +55,7 @@ export async function validResetToken(token:string,env:Env,getAuth:()=>Promise<A
 }
 export async function selfHostedConfirmation(request:Request,env:Env,getAuth:()=>Promise<Auth>){
  const origin=configuredOrigin(env.ORBIT_APP_ORIGIN),query=new URL(request.url).searchParams,kind=query.get('kind'),token=query.get('token')||'';
- if(!selfHostedEmailAvailable(env))return redirect(origin,'/signup?status=closed');
+ if(kind==='reset'?!selfHostedPasswordRecoveryAvailable(env):!selfHostedEmailAvailable(env))return redirect(origin,kind==='reset'?'/forgot-password?status=closed':'/signup?status=closed');
  try{
   if(kind==='reset'){
    if(!await validResetToken(token,env,getAuth))return redirect(origin,'/forgot-password?status=expired',[resetHeader(origin,'',true)]);
@@ -67,7 +67,7 @@ export async function selfHostedConfirmation(request:Request,env:Env,getAuth:()=
   const target='/verify-email?'+new URLSearchParams({token,callbackURL:origin+'/signin?status=verified'});
   const result=await(await getAuth()).handler(selfHostedRequest(origin,target,new Request(origin)));
   return redirect(origin,result.headers.get('location')===origin+'/signin?status=verified'?'/signin?status=verified':'/signup?status=expired');
- }catch{return redirect(origin,'/signup?status=unavailable');}
+ }catch{return redirect(origin,(kind==='reset'?'/forgot-password':'/signup')+'?status=unavailable');}
 }
 export async function selfHostedPasswordForm(request:Request,env:Env,getAuth:()=>Promise<Auth>){
  const origin=configuredOrigin(env.ORBIT_APP_ORIGIN),form=await formInput(request,origin);if(form instanceof Response)return form;

@@ -1,12 +1,25 @@
-import {NextResponse,type NextRequest} from 'next/server';
+import {after,NextResponse,type NextRequest} from 'next/server';
 import {requestDatabase} from '@/lib/supabase/clients';
 import {configuredOrigin,publicSignupEnabled,sameOriginWrite} from '@/lib/auth/policy';
 import {z} from 'zod';
 import {authProvider,publicAuthFlowsAvailable} from '@/lib/auth/provider';
 import {selfHostedRegisterForm} from '@/lib/auth/self-hosted-public';
-import {selfHostedAuth} from '@/lib/auth/self-hosted-node';
+import {hostedPasswordRecoveryAvailable} from '@/lib/auth/mail-config';
+import {deliverAuthMail,selfHostedAuth} from '@/lib/auth/self-hosted-node';
 export async function POST(request:NextRequest){
- if(authProvider(process.env)==='self-hosted')return selfHostedRegisterForm(request,process.env,selfHostedAuth);
+ if(authProvider(process.env)==='self-hosted'){
+  const response=await selfHostedRegisterForm(request,process.env,selfHostedAuth);
+  // Drain the durable outbox after sending the same response for known and unknown addresses.
+  if(hostedPasswordRecoveryAvailable(process.env)&&response.headers.get('Location')?.endsWith('/forgot-password?status=sent')){
+   after(async()=>{
+    try{
+     const result=await deliverAuthMail(AbortSignal.timeout(75_000));
+     if(result.retried||result.failed||result.quotaLimited)console.warn('Orbit recovery mail delivery is pending or failed.',result);
+    }catch{console.error('Orbit recovery mail could not be processed.');}
+   });
+  }
+  return response;
+ }
  const origin=configuredOrigin(process.env.ORBIT_APP_ORIGIN);
  if(!sameOriginWrite(request,origin))return new Response('Request origin rejected.',{status:403});
  if(Number(request.headers.get('content-length'))>8192)return new Response('Form too large.',{status:413});

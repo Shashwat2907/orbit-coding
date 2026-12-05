@@ -1,7 +1,7 @@
 import {NextResponse,type NextRequest} from 'next/server';
 import {requestDatabase} from '@/lib/supabase/clients';
 import {configuredOrigin,sameOriginWrite,workspaceUserAllowed} from '@/lib/auth/policy';
-import {authProvider,publicAuthFlowsAvailable} from '@/lib/auth/provider';
+import {authProvider,passwordRecoveryAvailable} from '@/lib/auth/provider';
 import {selfHostedPasswordForm} from '@/lib/auth/self-hosted-public';
 import {selfHostedAuth} from '@/lib/auth/self-hosted-node';
 export async function POST(request:NextRequest){
@@ -13,7 +13,7 @@ export async function POST(request:NextRequest){
  const form=new URLSearchParams(raw),password=form.get('password')||'';
  const response=NextResponse.redirect(new URL('/signin?status=changed',origin),303);response.headers.set('Cache-Control','private, no-store');
  const fail=(status:string)=>{response.headers.set('Location',new URL('/reset-password?status='+status,origin).href);return response;};
- if(!publicAuthFlowsAvailable(process.env))return fail('closed');
+ if(!passwordRecoveryAvailable(process.env))return fail('closed');
  if(password.length<12||password.length>1024)return fail('weak');if(password!==form.get('confirm'))return fail('mismatch');
  try{
   const db=requestDatabase(process.env,{getAll:()=>request.cookies.getAll(),setAll(values,headers){for(const {name,value,options} of values)response.cookies.set(name,value,options);for(const [key,value] of Object.entries(headers))response.headers.set(key,value);}});

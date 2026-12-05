@@ -1,4 +1,4 @@
-import {selfHostedEmailAvailable} from './mail-config.ts';
+import {selfHostedEmailAvailable,selfHostedPasswordRecoveryAvailable} from './mail-config.ts';
 /** A provider switch is a planned migration, never an availability fallback. */
 export function authProvider(env: Record<string, string | undefined>) {
   const provider = env.ORBIT_AUTH_PROVIDER || 'supabase';
@@ -11,4 +11,8 @@ export function authProvider(env: Record<string, string | undefined>) {
 export function publicAuthFlowsAvailable(env: Record<string, string | undefined>) {
   return authProvider(env) === 'supabase' || selfHostedEmailAvailable(env);
 }
+export function passwordRecoveryAvailable(env: Record<string,string|undefined>) {
+ return authProvider(env)==='self-hosted'?selfHostedPasswordRecoveryAvailable(env):env.ORBIT_EMAIL_SIGNUP_ENABLED==='1';
+}
+
 export function githubAuthAvailable(env:Record<string,string|undefined>){return authProvider(env)==='supabase';}

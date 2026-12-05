@@ -16,7 +16,7 @@ export class AuthMailOutbox{
  }
  /** Bounded, leased jobs. Sending is outside SQL transactions; lost SMTP
   * acknowledgements may resend the same link, whose reset token stays single-use. */
- async deliver(send:(mail:MailDelivery)=>Promise<void>,signal:AbortSignal,limit=5){
+ async deliver(send:(mail:MailDelivery,jobId:string)=>Promise<void>,signal:AbortSignal,limit=5){
   if(!Number.isInteger(limit)||limit<1||limit>10)throw new Error('Invalid mail batch limit.');
   let sent=0,retried=0,failed=0,leaseLost=0,quotaLimited=0;
   const expired=await this.db.query(`UPDATE orbit_auth.mail_outbox SET status='failed',payload=NULL,claim=NULL,claimed_until=NULL
@@ -47,7 +47,7 @@ export class AuthMailOutbox{
     const verify=row.payload.kind==='verify';
     await send({to:row.payload.email,subject:verify?'Verify your Orbit account':'Reset your Orbit password',
      text:(verify?'Confirm your email to finish creating your Orbit account.':'Use this link to choose a new Orbit password. Existing sessions will be signed out after the change.')
-      +'\n\n'+link.href+'\n\nThis link expires '+(ttl[row.payload.kind]/60)+' minutes after it was requested. If you did not request this, ignore this email.'});
+      +'\n\n'+link.href+'\n\nThis link expires '+(ttl[row.payload.kind]/60)+' minutes after it was requested. If you did not request this, ignore this email.'},row.id);
     const completed=await this.db.query(`UPDATE orbit_auth.mail_outbox SET status='sent',payload=NULL,claim=NULL,claimed_until=NULL,sent_at=clock_timestamp()
      WHERE id=$1 AND claim=$2 AND status='sending' RETURNING id`,[row.id,row.claim]);
     if(completed.rows.length)sent++;else leaseLost++;

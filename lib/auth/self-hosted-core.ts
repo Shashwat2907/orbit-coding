@@ -1,6 +1,6 @@
 import {betterAuth,getCurrentAdapter,APIError, type BetterAuthOptions,type BetterAuthPlugin} from 'better-auth';
 import {configuredOrigin, workspaceUserAllowed,publicSignupEnabled,privateUserAllowed} from './policy.ts';
-import {selfHostedEmailAvailable} from './mail-config.ts';
+import {selfHostedEmailAvailable,selfHostedPasswordRecoveryAvailable} from './mail-config.ts';
 import {authMailLifetime,type AuthMail} from './mail-outbox.ts';
 import {verifyOrbitPassword} from './passwords.ts';
 
@@ -43,7 +43,7 @@ export function createSelfHostedAuth(env: Env, database: BetterAuthOptions['data
     emailAndPassword: {enabled: true, disableSignUp: !(mailReady&&publicSignupEnabled(env)), requireEmailVerification: true,
       password:{verify:verifyOrbitPassword},
       autoSignIn:false,minPasswordLength: 12, maxPasswordLength: 1024,revokeSessionsOnPasswordReset:true,resetPasswordTokenExpiresIn:authMailLifetime.reset,
-      ...(mailReady?{sendResetPassword:async({user,token})=>{if(selfHostedUserAllowed(user,env))await enqueueMail({kind:'reset',userId:user.id,email:user.email,token});}}:{}),
+      ...(selfHostedPasswordRecoveryAvailable(env)?{sendResetPassword:async({user,token})=>{if(selfHostedUserAllowed(user,env))await enqueueMail({kind:'reset',userId:user.id,email:user.email,token});}}:{}),
     },
     ...(mailReady?{emailVerification:{sendOnSignUp:true,sendOnSignIn:true,autoSignInAfterVerification:false,expiresIn:authMailLifetime.verify,
       sendVerificationEmail:async({user,token})=>{if(canEmail(user.id))await enqueueMail({kind:'verify',userId:user.id,email:user.email,token});}}}:{}),
