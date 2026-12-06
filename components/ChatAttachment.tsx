@@ -3,7 +3,7 @@ import {useEffect,useState} from 'react';
 import type {AttachmentInfo} from '@/lib/domain/chat-attachment';
 import {readAttachment,removeAttachment} from '@/lib/client/chat-attachments';
 
-export function AttachmentPreview({blob,name}:{blob:Blob;name:string}){
+export function AttachmentPreview({blob,name,compact=false}:{blob:Blob;name:string;compact?:boolean}){
  const [url,setUrl]=useState('');
  useEffect(()=>{
   const url=URL.createObjectURL(blob);
@@ -12,7 +12,7 @@ export function AttachmentPreview({blob,name}:{blob:Blob;name:string}){
  },[blob]);
  return url?<div className="room-file-preview">
   {blob.type.startsWith('image/')&&<img src={url} alt={'Preview of '+name}/>}
-  <a className="room-link" href={url} download={name}>Download file</a>
+  {!compact&&<a className="room-link" href={url} download={name}>Download file</a>}
  </div>:null;
 }
 

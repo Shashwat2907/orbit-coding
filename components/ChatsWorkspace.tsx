@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useLayoutEffect,useRef,useState,useSyncExternalStore} from 'react';
 import {Collapsible} from '@base-ui/react/collapsible';
-import {ArrowUp,ArrowUpRight,MessageSquare,Mic,AudioLines,Plus,Pencil,Search,ChevronLeft,ChevronDown,ArrowDown,Code2,RefreshCw,FlaskConical,Check,ShieldCheck} from 'lucide-react';
+import {ArrowUp,ArrowUpRight,MessageSquare,Mic,AudioLines,Plus,Pencil,Search,ChevronLeft,ChevronDown,ArrowDown,Code2,RefreshCw,FlaskConical,Check,ShieldCheck,Paperclip,FileText,X} from 'lucide-react';
 import type {CoachingProgress} from '@/lib/client/coaching-stream';
 import type {Message,Workspace} from '@/lib/domain/types';
 import type {CoachContext} from '@/lib/domain/coaching-thread';
@@ -50,24 +50,23 @@ export default function ChatsWorkspace({s,mutate,configure,draftStore,handoffs,r
  const draft=drafts[id]||'',carried=handoffs?.get(id);
  const attachment=store.attachment(id);
  const fileInput=useRef<HTMLInputElement>(null);
- const preparing=useRef(new Map<string,symbol>());
- const [preparingThread,setPreparingThread]=useState('');
+ const preparing=useRef(new Set<string>());
+ const [preparingThreads,setPreparingThreads]=useState<ReadonlySet<string>>(()=>new Set());
+ const preparingFile=preparingThreads.has(id);
+ const attachmentAction=attachment?'Replace file':'Attach file';
  async function addAttachment(file:File){
-  const key=id,operation=Symbol();
-  if(!key||store.pending()||carried?.draft)return;
-  preparing.current.set(key,operation);
-  setPreparingThread(key);
+  const key=id;
+  if(!key||loading||unavailableThread||store.pending()||carried?.draft||preparing.current.has(key))return;
+  preparing.current.add(key);
+  setPreparingThreads(new Set(preparing.current));
   setError('');
   try{
-   const prepared=await prepareAttachment(file);
-   if(preparing.current.get(key)===operation)store.setAttachment(key,prepared);
+   store.setAttachment(key,await prepareAttachment(file));
   }catch(error){
-   if(mounted.current&&active.current===key&&preparing.current.get(key)===operation)setError(error instanceof Error?error.message:'Couldn’t prepare the file.');
+   if(mounted.current&&active.current===key)setError(error instanceof Error?error.message:'Couldn’t prepare the file.');
   }finally{
-   if(preparing.current.get(key)===operation){
-    preparing.current.delete(key);
-    setPreparingThread(current=>current===key?'':current);
-   }
+   preparing.current.delete(key);
+   if(mounted.current)setPreparingThreads(new Set(preparing.current));
   }
  }
  const incoming=carried?.draft?carried:undefined;
@@ -276,20 +275,27 @@ export default function ChatsWorkspace({s,mutate,configure,draftStore,handoffs,r
     {anySending&&!sending&&<p className="room-dictation" role="status">Another conversation is sending. Your draft stays here.</p>}
     {!ready&&<button className="room-link room-setup" onClick={configure}>Set up Orby intelligence <ArrowUpRight size={14}/></button>}
     {!voiceMode&&dictationPhase!=='idle'&&<p className="room-dictation" role="status">{dictationPreview||(dictationPhase==='calibrating'?'Getting your microphone ready…':dictationPhase==='transcribing'?'Transcribing your words…':dictationPhase==='error'?'Dictation paused':'Listening — words appear after a pause.')}</p>}
-    {!voiceMode&&<div className="room-attachment">
-     <input ref={fileInput} type="file" aria-label="Choose attachment" hidden onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file)void addAttachment(file);}}/>
-     <button className="room-link" type="button" disabled={!id||Boolean(incoming)||anySending||preparingThread===id} onClick={()=>fileInput.current?.click()}>{preparingThread===id?'Preparing file…':attachment?'Replace file':'Attach file'}</button>
+    {!voiceMode&&<form className="room-compose" onSubmit={event=>{event.preventDefault();void send();}}>
+     <div className="room-file-status" role="status" aria-atomic="true">{preparingFile?'Preparing file…':attachment?attachment.name+' attached.':''}</div>
      {attachment&&<div className="room-file-card">
-      <div className="room-file-heading"><strong>{attachment.name}</strong><button className="room-link" type="button" disabled={anySending} onClick={()=>{store.setAttachment(id);input.current?.focus();}}>Remove file</button></div>
-      <AttachmentPreview blob={attachment.blob} name={attachment.name}/>
-      <p>Sending shares this file with Gemini. Your copy stays in this browser.</p>
+      {attachment.blob.type.startsWith('image/')?<AttachmentPreview blob={attachment.blob} name={attachment.name} compact/>:<FileText size={20} aria-hidden="true"/>}
+      <strong className="room-file-name" title={attachment.name}>{attachment.name}</strong>
+      <button className="room-icon" type="button" aria-label="Remove file" title="Remove file" disabled={anySending||preparingFile} onClick={()=>{store.setAttachment(id);input.current?.focus();}}><X size={17}/></button>
      </div>}
-    </div>}
-    {!voiceMode&&<form className="room-compose" onSubmit={e=>{e.preventDefault();void send();}}><textarea ref={input} rows={1} aria-label="Message Orby" maxLength={6000} placeholder="What’s on your mind?" value={draft} onChange={e=>{if(incoming)resolveDraft?.(incoming,true);store.setChat(id,e.target.value);setConfirmed(false);}} onPaste={event=>{
-     const screenshot=Array.from(event.clipboardData.files).find(file=>file.type.startsWith('image/'));
-     if(screenshot&&!anySending&&!incoming){event.preventDefault();void addAttachment(screenshot);}
-    }} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send();}}}/><div className="room-compose-tools"><button className="room-icon" type="button" aria-label={['listening','calibrating'].includes(dictationPhase)?'Finish dictation':'Dictate message'} title="Dictate a message" aria-pressed={['listening','calibrating'].includes(dictationPhase)} onClick={dictateMessage} disabled={Boolean(incoming)||!ready||loading||unavailableThread||anySending||dictationPhase==='transcribing'}>{['listening','calibrating'].includes(dictationPhase)?<span className="voice-input-wave">{Array.from({length:5},(_,i)=><i key={i}/>)}</span>:<Mic size={18}/>}</button><button className="room-icon" type="button" aria-label="Start voice call" title="Talk with Orby" onClick={call} disabled={Boolean(incoming)||!ready||loading||unavailableThread||anySending||dictationPhase==='transcribing'}><AudioLines size={18}/></button><button className="room-send" aria-label="Send message" disabled={Boolean(incoming)||!draft.trim()||anySending||loading||unavailableThread||preparingThread===id}><ArrowUp size={20}/></button></div></form>}
-    <div className="room-composer-note"><span>Conversations are saved. Drafts stay as you navigate.</span><span>{voiceMode?'A pause sends your turn automatically':'Enter to send · Shift + Enter for a new line'}</span></div>
+     <textarea ref={input} rows={1} aria-label="Message Orby" maxLength={6000} placeholder="What’s on your mind?" value={draft} onChange={event=>{if(incoming)resolveDraft?.(incoming,true);store.setChat(id,event.target.value);setConfirmed(false);}} onPaste={event=>{
+      const screenshot=Array.from(event.clipboardData.files).find(file=>file.type.startsWith('image/'));
+      if(screenshot&&!anySending&&!incoming){event.preventDefault();void addAttachment(screenshot);}
+     }} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();void send();}}}/>
+     <div className="room-compose-bar">
+      <input ref={fileInput} type="file" aria-label="Choose attachment" hidden onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file)void addAttachment(file);}}/>
+      <button className="room-compose-attach" type="button" disabled={!id||Boolean(incoming)||anySending||preparingFile||loading||unavailableThread} onClick={()=>fileInput.current?.click()}><Paperclip size={17} aria-hidden="true"/>{preparingFile?'Preparing file…':attachmentAction}</button>
+      <div className="room-compose-tools">
+       <button className="room-icon" type="button" aria-label={['listening','calibrating'].includes(dictationPhase)?'Finish dictation':'Dictate message'} title="Dictate a message" aria-pressed={['listening','calibrating'].includes(dictationPhase)} onClick={dictateMessage} disabled={Boolean(incoming)||!ready||loading||unavailableThread||anySending||dictationPhase==='transcribing'}>{['listening','calibrating'].includes(dictationPhase)?<span className="voice-input-wave">{Array.from({length:5},(_,i)=><i key={i}/>)}</span>:<Mic size={18}/>}</button><button className="room-icon" type="button" aria-label="Start voice call" title="Talk with Orby" onClick={call} disabled={Boolean(incoming)||!ready||loading||unavailableThread||anySending||dictationPhase==='transcribing'}><AudioLines size={18}/></button>
+       <button className="room-send" aria-label="Send message" title="Send message" disabled={Boolean(incoming)||!draft.trim()||anySending||loading||unavailableThread||preparingFile}><ArrowUp size={20}/></button>
+      </div>
+     </div>
+    </form>}
+    <div className="room-composer-note"><span>{attachment&&!voiceMode?'Sending shares the file with Gemini. Your copy stays in this browser.':'Drafts stay as you navigate.'}</span><span>{voiceMode?'A pause sends your turn automatically':'Enter to send · Shift + Enter for a new line'}</span></div>
    </div></footer>
   </div>
  </section>;

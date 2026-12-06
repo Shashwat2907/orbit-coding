@@ -150,3 +150,35 @@ test('a file draft survives a failed send and a replacement gets a new request',
  await h.ack(2);
  h.dispose();
 });
+
+test('the chooser keeps a selected file when cancelled or given an invalid replacement',async()=>{
+ const h=harness();
+ await h.settle();
+ h.edit('Keep this question');
+ const picker=()=>h.find(element=>element.type==='input'&&element.props.type==='file');
+ const chooseFile=(file?:File)=>{
+  const change=picker().props.onChange as unknown as (event:{target:{value:string;files:File[]}})=>void;
+  const target={value:file?.name||'',files:file?[file]:[]};
+  change({target});
+  assert.equal(target.value,'');
+  h.render();
+ };
+ assert.equal(h.find(element=>element.props.className==='room-compose-attach').props.type,'button');
+ chooseFile(new File(['sample code'],'example.cpp'));
+ assert.match(h.text(),/Preparing file/);
+ assert.equal(h.find(element=>element.props['aria-label']==='Send message').props.disabled,true);
+ await h.settle();
+ assert.match(h.text(),/example.cpp attached/);
+ const selected=h.store.attachment('chat:a');
+ chooseFile();
+ assert.equal(h.store.attachment('chat:a'),selected);
+ chooseFile(new File([],'empty.png'));
+ await h.settle();
+ assert.match(h.text(),/Choose a non-empty file/);
+ assert.equal(h.store.attachment('chat:a'),selected);
+ h.find(element=>element.props['aria-label']==='Remove file').props.onClick!();
+ h.render();
+ assert.equal(h.store.attachment('chat:a'),undefined);
+ assert.equal(h.draft(),'Keep this question');
+ h.dispose();
+});
