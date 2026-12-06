@@ -8,7 +8,7 @@ function deferred<T>(){let resolve!:(value:T)=>void,reject!:(reason:Error)=>void
 function harness(){
  const states:unknown[]=[],effects:{deps:unknown[];cleanup?:()=>void}[]=[],timers=new Map<number,()=>void>(),pending:(()=>void)[]=[],requests:{url:URL;signal:AbortSignal;response:ReturnType<typeof deferred<Reply>>}[]=[],opened:unknown[]=[],mutation=deferred<unknown>();let cursor=0,id=0,tree:Element;
  const element=(type:unknown,props:Element['props'])=>({type,props});
- const react={useState:(initial:unknown)=>{const i=cursor++;if(!(i in states))states[i]=initial;return [states[i],(v:unknown)=>{states[i]=typeof v==='function'?v(states[i]):v;}];},useEffect:(effect:()=>void|(()=>void),deps:unknown[])=>{const i=cursor++,old=effects[i];if(!old||deps.some((v,j)=>!Object.is(v,old.deps[j]))){old?.cleanup?.();effects[i]={deps};pending.push(()=>{effects[i].cleanup=effect()||undefined;});}}};
+ const react={useRef:(value:unknown)=>({current:value}),useState:(initial:unknown)=>{const i=cursor++;if(!(i in states))states[i]=initial;return [states[i],(v:unknown)=>{states[i]=typeof v==='function'?v(states[i]):v;}];},useEffect:(effect:()=>void|(()=>void),deps:unknown[])=>{const i=cursor++,old=effects[i];if(!old||deps.some((v,j)=>!Object.is(v,old.deps[j]))){old?.cleanup?.();effects[i]={deps};pending.push(()=>{effects[i].cleanup=effect()||undefined;});}}};
  const component=moduleAt<{default:(p:Record<string,unknown>)=>Element}>('components/TrackerBrowser.tsx',{
   react,'react/jsx-runtime':{jsx:element,jsxs:element},'./OrbitSelect':{default:'select'},'lucide-react':Object.fromEntries(['ArrowUpRight','Search','SlidersHorizontal','RefreshCw','Bookmark'].map(k=>[k,k])),
   '@/lib/domain/problem-metadata':{problemTopics:()=>['Array'],platformProblem:()=>true},'@/lib/domain/revision-lists':{listMembership:()=>[]},'./PlatformIcon':{default:'icon'},'@/lib/domain/personal-difficulty':{personalDifficulty:()=> 'Medium'},
@@ -58,4 +58,36 @@ test('metadata refresh errors from an old filter are not shown under a new searc
 test('returning to an earlier filter cannot resurrect its previous page offset',async()=>{
  const h=harness();h.tick();await h.answer(0,page());h.button('Next').props.onClick!();h.render();h.tick();await h.answer(1,page('Last page',{next:null}));
  h.change('Search tracker','other');h.tick();await h.answer(2,page('Other'));h.change('Search tracker','');h.tick();assert.equal(h.requests[3].url.searchParams.get('offset'),'0');await h.answer(3,page());assert.match(h.text(),/1–1 of 41/);h.dispose();
+});
+
+test('active filters can be removed separately or cleared without resetting search and sort',async()=>{
+ const h=harness();
+ assert.equal(h.nodes().some(e=>e.props['aria-label']==='Active filters'),false);
+ h.change('Search tracker','two sum');
+ h.change('Order','title');
+ h.change('Platform','leetcode');
+ h.change('Topic','Array');
+ h.button('Solved').props.onClick!();h.render();h.tick();
+ await h.answer(0,page());
+ h.button('Next').props.onClick!();h.render();h.tick();
+ await h.answer(1,page('Later result',{next:null}));
+ const removeTopic=h.find(e=>e.props['aria-label']==='Remove topic filter: Array');
+ let focused=false;
+ const summary=h.find(e=>e.type==='summary');
+ (summary.props.ref as {current:unknown}).current={focus:()=>{focused=true;}};
+ removeTopic.props.onClick!();h.render();h.tick();
+ assert.equal(focused,true);
+ assert.equal(h.nodes().some(e=>e.props['aria-label']==='Remove topic filter: Array'),false);
+ assert.equal(h.find(e=>e.props['aria-label']==='Remove platform filter: LeetCode').type,'button');
+ assert.equal(h.requests[2].url.searchParams.get('offset'),'0');
+ assert.equal(h.requests[2].url.searchParams.get('topic'),'');
+ assert.equal(h.requests[2].url.searchParams.get('status'),'solved');
+ h.button('Clear filters').props.onClick!();h.render();h.tick();
+ const params=h.requests[3].url.searchParams;
+ assert.equal(params.get('platform'),'all');
+ assert.equal(params.get('status'),'all');
+ assert.equal(params.get('query'),'two sum');
+ assert.equal(params.get('sort'),'title');
+ assert.equal(h.nodes().some(e=>e.props['aria-label']==='Active filters'),false);
+ h.dispose();
 });
