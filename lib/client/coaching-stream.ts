@@ -1,3 +1,12 @@
+import type {ConversationReset} from '../domain/conversation-context';
+
+export class CoachingContextChanged extends Error {
+ readonly contextReset?:ConversationReset|null;
+ readonly revision?:number;
+ constructor(message:string,contextReset?:ConversationReset|null,revision?:number){
+  super(message);this.contextReset=contextReset;this.revision=revision;
+ }
+}
 export type CoachingProgress={onText:(text:string)=>void};
 
 // A preview is never a saved message. Only a complete result event acknowledges
@@ -8,9 +17,13 @@ export async function readCoachingResponse(response:Response,progress?:CoachingP
  const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='',text='',result:Record<string,unknown>|undefined,timer:ReturnType<typeof setTimeout>|undefined;
  const flush=()=>{timer=undefined;if(text)progress?.onText(text);};
  function event(line:string){
-  const value=JSON.parse(line) as {type:string;text?:unknown;data?:unknown;error?:unknown};
+  const value=JSON.parse(line) as {type:string;text?:unknown;data?:unknown;error?:unknown;code?:string};
   if(result)throw new Error('Invalid coaching response.');
-  if(value.type==='error')throw new Error(typeof value.error==='string'?value.error:'The answer could not be saved.');
+  if(value.type==='error'){
+   const message=typeof value.error==='string'?value.error:'The answer could not be saved.';
+   if(value.code==='conversation_context_changed')throw new CoachingContextChanged(message);
+   throw new Error(message);
+  }
   if(value.type==='delta'){
    if(typeof value.text!=='string'||text.length+value.text.length>32000)throw new Error('Invalid coaching response.');
    text+=value.text;if(!timer)timer=setTimeout(flush,80);

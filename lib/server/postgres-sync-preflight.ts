@@ -30,9 +30,12 @@ export async function postgresSyncPreflight(db:TransactionalSql,owner:string,now
   const active=root.activeUntil&&Date.parse(root.activeUntil)>now;
   let reason:SyncPreflight['reason']=changed?'changed':providerDue?'due_provider':daily?'daily':'idle';
   if(reason==='idle'&&root.consent&&root.hasModelKey&&!active&&root.usage){
-   const due=(await tx.query<{kind:'analysis'|'coaching'}>(`SELECT DISTINCT data->>'kind' AS kind FROM orbit_runtime.records
-    WHERE owner=$1 AND kind='jobs' AND data->>'kind' IN ('analysis','coaching')
-    AND data#>'{payload,attachment}' IS NULL
+   const due=(await tx.query<{kind:'analysis'|'coaching'}>(`SELECT DISTINCT j.data->>'kind' AS kind FROM orbit_runtime.records j
+    JOIN orbit_runtime.workspaces w ON w.owner=j.owner
+    WHERE j.owner=$1 AND j.kind='jobs' AND j.data->>'kind' IN ('analysis','coaching')
+    AND (j.data->>'kind'<>'coaching' OR j.data#>>'{payload,contextSegmentId}' IS NOT DISTINCT FROM
+      (w.metadata->'chatContextResets'->(j.data#>>'{payload,conversationId}')->>'id'))
+    AND data#>>'{payload,attachment}' IS NULL
     AND data->>'status' IN ('failed','pending','running','needs_setup') AND (data->>'attempts')::int<5
     AND (data->>'nextAt')::timestamptz<=$2::timestamptz`,[owner,new Date(now).toISOString()])).rows;
    if(due.some(row=>aiAvailable(root.usage,row.kind,today(new Date(now)))))reason='due_ai';

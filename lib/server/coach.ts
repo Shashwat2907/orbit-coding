@@ -1,7 +1,8 @@
 import type {AttachmentInfo} from '../domain/chat-attachment';
 import {readCoachingStream} from './coaching-stream';
 import type {AiRequestLifecycle} from './ai-request';
-import {threadKey,threadMessages,modelHistory,coachingInteraction,coachingStyle,type CoachContext,type CoachInputSource} from '../domain/coaching-thread';
+import {messageThreadKey,threadKey,threadMessages,modelHistory,coachingInteraction,coachingStyle,type CoachContext,type CoachInputSource} from '../domain/coaching-thread';
+import {activeContextMessages,contextChangedMessage,conversationReset} from '../domain/conversation-context';
 import {recentCoachingSolve,topicCoachingAttempts} from '../domain/coaching-attempts';
 import {MissingCodeError} from './code-unavailable';
 import {coachingChanges} from '../domain/coaching-changes';
@@ -11,7 +12,7 @@ import {editorContext} from '../domain/editor-context';
 import {coachingModel} from './gemini';
 import type {Attempt,Workspace} from '../domain/types';
 import {config} from './credentials';
-import {readCode} from './store';
+import {Conflict,readCode} from './store';
 import {DeferredAiError} from '../domain/ai-queue';
 import {aiAvailable,useAi as reserveAiAllowance} from '../domain/ai-budget.mjs';
 const displayVerdict=(attempt:Attempt)=>attempt.verdict.replace(/_/g,' ').toLowerCase().replace(/^ok$/,'accepted');
@@ -22,27 +23,37 @@ const styleInstruction={
  question:'For coding guidance, start with one focused question that helps the learner work out the next step.',
 };
 
-export async function reply(s:Workspace,owner:string,input:{text:string;excerpt?:string;attachment?:AttachmentInfo;filePart?:{text?:string;inlineData?:{mimeType:string;data:string}};intent:string;taskId?:string;conversationId?:string;context?:CoachContext;fullSolution:boolean;interactionMode?:'text'|'voice';inputSource?:CoachInputSource;userMessageId?:string},lifecycle:AiRequestLifecycle={}){
+export type CoachingInput={text:string;excerpt?:string;attachment?:AttachmentInfo;filePart?:{text?:string;inlineData?:{mimeType:string;data:string}};intent:string;taskId?:string;conversationId?:string;context?:CoachContext;fullSolution:boolean;interactionMode?:'text'|'voice';inputSource?:CoachInputSource;userMessageId?:string;contextSegmentId?:string;textOnly?:boolean};
+export async function reply(s:Workspace,owner:string,input:CoachingInput,lifecycle:AiRequestLifecycle={}){
  if(input.intent==='solution'&&!input.fullSolution)throw new Error('Confirm that you want a complete solution before requesting it.');
- const archive=archivedEvidence(s),key=threadKey(input);
- const archivedTask=archive.tasks.has(input.taskId||'')||key.startsWith('task:')&&archive.tasks.has(key.slice(5));
- const task=s.tasks.find(t=>t.id===input.taskId&&t.track==='dsa');
- const messages=dsaCoachingMessages(s),dsaAttempts=s.attempts.filter(a=>!archive.tasks.has(a.taskId||'')&&!archive.sessions.has(a.sessionId||''));
+ const question=s.messages.find(m=>m.id===input.userMessageId);
+ const key=question?messageThreadKey(question):input.contextSegmentId&&input.conversationId?input.conversationId:threadKey(input);
+ const archive=archivedEvidence(s);
+ const reset=conversationReset(s,key);
+ if(input.contextSegmentId!==reset?.id||question&&question.contextSegmentId!==input.contextSegmentId)throw new Conflict(contextChangedMessage);
+ const messages=input.textOnly?[]:activeContextMessages(dsaCoachingMessages(s),reset);
+ const earlier=threadMessages(messages,key,input.userMessageId);
+ const selected=reset&&!input.context?earlier.findLast(m=>m.role==='user'&&m.context?.problemUrl):undefined;
+ const selectedTaskId=reset&&!input.taskId?earlier.findLast(m=>m.role==='user'&&m.taskId)?.taskId:undefined;
+ const taskId=input.taskId??selectedTaskId;
+ const archivedTask=archive.tasks.has(taskId||'')||key.startsWith('task:')&&archive.tasks.has(key.slice(5));
+ const task=s.tasks.find(t=>t.id===taskId&&t.track==='dsa');
+ const dsaAttempts=s.attempts.filter(a=>!archive.tasks.has(a.taskId||'')&&!archive.sessions.has(a.sessionId||''));
  const practice={...s,attempts:dsaAttempts};
  const focused=Boolean(input.excerpt||input.attachment);
- const canLookUp=!focused&&(!input.context?.problemUrl||archivedTask)&&!task&&input.intent!=='solution';
+ const canLookUp=!input.textOnly&&!focused&&(reset||(!input.context?.problemUrl||archivedTask)&&!task)&&input.intent!=='solution';
  const recent=canLookUp?recentCoachingSolve(practice,input.text):undefined;
  const topic=canLookUp&&!recent?topicCoachingAttempts(practice,input.text):undefined;
- const context:CoachContext|undefined=recent?.context??(archivedTask?undefined:input.context);
- const previousQuestion=recent?undefined:threadMessages(messages,key,input.userMessageId).filter(m=>m.role==='user'&&m.context?.codeKey).at(-1);
- const savedStatement=recent?undefined:threadMessages(messages,key,input.userMessageId).filter(m=>m.context?.statement).at(-1)?.context?.statement;
- const attempts=focused?[]:recent?.attempts??dsaAttempts.filter(a=>context?.problemUrl?problemIdentity(a.problemUrl)===problemIdentity(context.problemUrl):task&&a.taskId===task.id).sort((a,b)=>a.timestamp.localeCompare(b.timestamp)).slice(-3);
+ let context:CoachContext|undefined=recent?.context??(archivedTask?undefined:input.context??selected?.context);
+ const previousQuestion=recent?undefined:earlier.findLast(m=>m.role==='user'&&m.context?.codeKey&&(!reset||!context?.problemUrl||problemIdentity(m.context.problemUrl||'')===problemIdentity(context.problemUrl)));
+ const savedStatement=recent?undefined:earlier.findLast(m=>m.context?.statement&&(!reset||!context?.problemUrl||problemIdentity(m.context.problemUrl||'')===problemIdentity(context.problemUrl)))?.context?.statement;
+ const attempts=focused?[]:recent?.attempts??(reset?[]:dsaAttempts.filter(a=>context?.problemUrl?problemIdentity(a.problemUrl)===problemIdentity(context.problemUrl):task&&a.taskId===task.id).sort((a,b)=>a.timestamp.localeCompare(b.timestamp)).slice(-3));
  const interaction=coachingInteraction(input);
  function finish(text:string,usedProvider:boolean,records=attempts){
   const timestamp=new Date().toISOString(),evidenceIds=records.map(a=>a.id);
-  let message=s.messages.find(m=>m.id===input.userMessageId);
-  if(!message){message={id:crypto.randomUUID(),role:'user',...interaction,text:input.text,excerpt:input.excerpt,timestamp,taskId:input.taskId,conversationId:key,intent:input.intent,evidenceIds};s.messages.push(message);}else{message.pending=false;Object.assign(message,interaction);if(recent||topic)message.evidenceIds=evidenceIds;}
-  s.messages.push({id:crypto.randomUUID(),role:'assistant',...interaction,text,timestamp,taskId:input.taskId,conversationId:key,context:message.context,intent:input.intent,evidenceIds,assistance:input.intent==='solution'?'solution':input.intent==='hint'?'hint':'discussion'});
+  let message=question;
+  if(!message){message={id:crypto.randomUUID(),role:'user',...interaction,text:input.text,excerpt:input.excerpt,timestamp,taskId:input.taskId,conversationId:key,contextSegmentId:reset?.id,intent:input.intent,evidenceIds};s.messages.push(message);}else{message.pending=false;Object.assign(message,interaction);if(recent||topic)message.evidenceIds=evidenceIds;}
+  s.messages.push({id:crypto.randomUUID(),role:'assistant',...interaction,text,timestamp,taskId:input.taskId,conversationId:key,contextSegmentId:message.contextSegmentId,context:message.context,intent:input.intent,evidenceIds,assistance:input.intent==='solution'?'solution':input.intent==='hint'?'hint':'discussion'});
   if(usedProvider)s.connections.find(c=>c.id==='gemini')!.status='synced';
   return text;
  }
@@ -63,10 +74,12 @@ export async function reply(s:Workspace,owner:string,input:{text:string;excerpt?
   lifecycle.signal?.throwIfAborted();
   return finish('Orbit has no saved accepted '+recent.label+' submission to compare. Check the platform connection in your profile if the solve is missing from Tracker.',false);
  }
- const [previousCode,codes]=await Promise.all([
+ const [previousCode,codes,selectedCode]=await Promise.all([
   !focused&&previousQuestion?.context?.codeKey&&typeof context?.code==='string'?source(previousQuestion.context.codeKey):Promise.resolve(null),
   Promise.all(attempts.map(async a=>({id:a.id,code:(await source(a.codeKey)).slice(0,6000)}))),
+  !focused&&!archivedTask&&!recent&&selected&&previousQuestion?.context?.codeKey?source(previousQuestion.context.codeKey):Promise.resolve(undefined),
  ]);
+ if(selectedCode!==undefined&&context)context={...context,code:selectedCode,line:previousQuestion?.context?.line,column:previousQuestion?.context?.column};
  if(recent&&(!codes.at(-1)?.code||!codes.slice(0,-1).some(a=>a.code))){
   lifecycle.signal?.throwIfAborted();
   const title=displayTitle(recent.context?.title||'Untitled problem');

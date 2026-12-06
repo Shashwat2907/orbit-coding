@@ -1,8 +1,9 @@
+import {conversationReset,type ConversationReset} from './conversation-context.ts';
 import type {Attempt,Message} from './types.ts';
-import {threadKey,threadMessages} from './coaching-thread.ts';
-export function conversationKey(message:Message){return message.conversationId||threadKey({taskId:message.taskId,context:message.context});}
+import {messageThreadKey,threadMessages} from './coaching-thread.ts';
+export const conversationKey=messageThreadKey;
 export function orderedMessages(messages:Message[]){return messages.slice().sort((a,b)=>a.timestamp.localeCompare(b.timestamp));}
-export function chatLibrary(messages:Message[],query='',titles:Record<string,string>={}){
+export function chatLibrary(messages:Message[],query='',titles:Record<string,string>={},resets?:Record<string,ConversationReset>){
  const savedTitle=(key:string)=>Object.hasOwn(titles,key)&&typeof titles[key]==='string'?titles[key]:'';
  const excerpt=(text:string)=>text.replace(/```[\s\S]*?(?:```|$)/g,' ').replace(/\[line:(\d+)\]/g,'line $1').replace(/[#*_`]/g,'').replace(/\s+/g,' ').slice(0,150);
  const groups=new Map<string,Message[]>();
@@ -14,7 +15,8 @@ export function chatLibrary(messages:Message[],query='',titles:Record<string,str
   const testMarker=/^(Validation only, not a learning solve:|Synthetic voice QA only, not a practice solve\.|QA fixture|QA only[ —:-])/;
   const startsAsTest=testMarker.test(first.text)||testMarker.test(first.context?.title||'');
   const realContextFollowup=items.some(m=>m!==first&&m.role==='user'&&m.context?.problemUrl&&!testMarker.test(m.text)&&!testMarker.test(m.context.title||''));
-  return {id,title:savedTitle(id)||first.context?.title||first.text.replace(/\s+/g,' ').slice(0,90),preview:excerpt(latest.text),updatedAt:latest.timestamp,count:items.length,pending:items.some(m=>m.pending),problemUrl:items.find(m=>m.context?.problemUrl)?.context?.problemUrl,isTest:startsAsTest&&!realContextFollowup};
+  const reset=conversationReset({chatContextResets:resets},id);
+  return {id,title:savedTitle(id)||first.context?.title||first.text.replace(/\s+/g,' ').slice(0,90),preview:excerpt(latest.text),updatedAt:latest.timestamp,count:items.length,pending:items.some(m=>m.pending&&(!reset||m.contextSegmentId===reset.id)),problemUrl:items.find(m=>m.context?.problemUrl)?.context?.problemUrl,isTest:startsAsTest&&!realContextFollowup};
  }).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)||a.id.localeCompare(b.id));
 }
 export function conversationPage(messages:Message[],key:string,before?:string,limit=40){

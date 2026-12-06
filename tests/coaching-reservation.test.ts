@@ -1,3 +1,4 @@
+import * as contexts from '../lib/domain/conversation-context.ts';
 import * as dsaWorkspace from '../lib/domain/dsa-workspace.ts';
 import * as attachments from '../lib/server/chat-attachments.ts';
 import {test} from 'node:test';
@@ -16,7 +17,7 @@ async function fixture() {
  let authorizations=0,projections=0;
  const state=workerState(false);state.jobs=[];state.messages=[];const f=await workerStorage(state);
  const dependencies={
-  '@/lib/domain/ai-budget.mjs':budget,'@/lib/domain/ai-queue':queue,'@/lib/domain/coaching-thread':threads,
+  '../domain/conversation-context':contexts,'@/lib/domain/ai-budget.mjs':budget,'@/lib/domain/ai-queue':queue,'@/lib/domain/coaching-thread':threads,
   '@/lib/server/store':f.store,'@/lib/server/credentials':{publicState:(s:Workspace)=>{projections++;const copy=structuredClone(s);delete copy._credentials;return copy;}},
   '@/lib/server/coach':f.coach,'./chat-attachments':attachments,'@/lib/server/synchronization':f.sync,'zod':{z},
   '@/lib/server/http':{version:z.number().int().positive(),owner:async()=>{authorizations++;return alice;},body:(r:Request)=>r.json(),json:(v:unknown)=>Response.json(v),endpoint:async(run:()=>Promise<Response>)=>{try{return await run();}catch(error){return Response.json({error:String(error)},{status:error instanceof f.store.Conflict?409:422});}}},
@@ -131,10 +132,10 @@ test('saved coaching previews and Chats preserve the thread when the referenced 
    if(missing)throw new MissingCodeError();
    throw new Error('Storage temporarily offline');
   }},
-  '@/lib/domain/coaching-thread':threads,'@/lib/server/code-unavailable':{MissingCodeError},
+  '@/lib/domain/conversation-context':contexts,'@/lib/domain/coaching-thread':threads,'@/lib/server/code-unavailable':{MissingCodeError},
  };
  const coach=moduleAt<typeof import('../app/api/coach/route.ts')>('app/api/coach/route.ts',{...shared,'@/lib/server/coaching-request':{}});
- const chat=moduleAt<typeof import('../app/api/chats/route.ts')>('app/api/chats/route.ts',{...shared,'@/lib/domain/dsa-workspace':dsaWorkspace,'@/lib/domain/chat-library':chats,'@/lib/server/credentials':{},'zod':{z}});
+ const chat=moduleAt<typeof import('../app/api/chats/route.ts')>('app/api/chats/route.ts',{...shared,'@/lib/domain/conversation-context':contexts,'@/lib/domain/dsa-workspace':dsaWorkspace,'@/lib/domain/chat-library':chats,'@/lib/server/credentials':{},'zod':{z}});
  const preview=await (await coach.GET(new Request('https://orbit.invalid/api/coach?message=question&snapshot=omit'))).json() as {conversationId:string;context:{id:string}[]};
  assert.equal(reads,0);
  assert.equal(preview.conversationId,conversationId);
@@ -172,7 +173,7 @@ test('Chats returns only saved attempt metadata referenced by assistant messages
  const chat=moduleAt<typeof import('../app/api/chats/route.ts')>('app/api/chats/route.ts',{
   '@/lib/server/http':{owner:async()=>alice,json:Response.json,endpoint:(run:()=>Promise<Response>)=>run()},
   '@/lib/server/store':{load:async(owner:string)=>{assert.equal(owner,alice);return s;},readCode:()=>{throw new Error('Evidence must not read source code');}},
-  '@/lib/domain/coaching-thread':threads,'@/lib/domain/dsa-workspace':dsaWorkspace,'@/lib/domain/chat-library':chats,'@/lib/server/code-unavailable':{MissingCodeError},'@/lib/server/credentials':{},'zod':{z},
+  '@/lib/domain/coaching-thread':threads,'@/lib/domain/conversation-context':contexts,'@/lib/domain/dsa-workspace':dsaWorkspace,'@/lib/domain/chat-library':chats,'@/lib/server/code-unavailable':{MissingCodeError},'@/lib/server/credentials':{},'zod':{z},
  });
  async function page(before=''){
   const response=await chat.GET(new Request('https://orbit.invalid/api/chats?thread=general&attempt=unrelated-attempt'+before));

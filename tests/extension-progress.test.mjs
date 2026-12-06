@@ -44,22 +44,22 @@ test('a saved capture arriving during an edit refreshes when the edit finishes',
  const file=ts.createSourceFile('WorkspaceApp.tsx',source,ts.ScriptTarget.ES2022,true,ts.ScriptKind.TSX);
  const declarations=[],effects=[];
  function visit(node){
-  if(ts.isFunctionDeclaration(node)&&node.name?.text==='reload')declarations.push(node.getText(file));
+  if(ts.isFunctionDeclaration(node)&&['reload','preserveContextResets'].includes(node.name?.text))declarations.push(node.getText(file));
   if(ts.isCallExpression(node)&&node.expression.getText(file)==='useEffect'&&node.arguments[1]?.getText(file)==='[busy]')effects.push(node.arguments[0].getText(file));
   ts.forEachChild(node,visit);
  }
  visit(file);
- assert.equal(declarations.length,1);
+ assert.equal(declarations.length,2);
  const requests=[],shown=[];
  let busy=true;
  const context=vm.createContext({
-  coalescedRefresh,refreshWorkspace:{current:null},readTag:{current:null},sRef:{current:{revision:4}},
+  coalescedRefresh,refreshWorkspace:{current:null},readTag:{current:null},sRef:{current:{revision:4}},localContextResets:{current:new Map()},
   captureRefreshPending:{current:false},busyRef:{get current(){return busy;}},
   document:{hidden:false},get busy(){return busy;},AbortController,setTimeout,clearTimeout,
   fetch:async(url)=>{requests.push(url);return {ok:true,json:async()=>({revision:5}),headers:new Headers()};},
   setS:value=>shown.push(value.revision)
  });
- vm.runInContext(ts.transpileModule(declarations[0],{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,context);
+ vm.runInContext(ts.transpileModule(declarations.join('\n'),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,context);
  const handler=source.match(/const handler=async\(e:MessageEvent\)=>\{(.*?)\};window.addEventListener\('message',handler\)/s)?.[1];
  assert.ok(handler);
  const window={};

@@ -1,3 +1,6 @@
+import {CoachingContextChanged} from './coaching-stream.ts';
+import type {ConversationReset} from '../domain/conversation-context';
+
 // Only actions with server-checked field/version preconditions can be replayed
 // after a rejected workspace commit. Never retry ambiguous network failures,
 // an actual field conflict, payments/provider work, or unguarded state changes.
@@ -26,6 +29,8 @@ export async function workspaceMutation<T extends {revision:number}>(options:{
  for(let attempt=0;attempt<3;attempt++){
   const revision=options.current().revision,result=await options.request(revision);
   if(result.ok)return result.data;
+  if(options.path==='coach'&&result.status===409&&result.data.code==='conversation_context_changed')
+   throw new CoachingContextChanged(String(result.data.error),result.data.contextReset as ConversationReset|null,typeof result.data.revision==='number'?result.data.revision:undefined);
   if(result.status===409&&result.data.code==='workspace_conflict'){
    await options.refresh();
    if(attempt<2&&options.current().revision!==revision&&guardedWorkspaceEdit(options.path,options.payload,options.method))continue;

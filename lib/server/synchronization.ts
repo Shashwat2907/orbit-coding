@@ -14,7 +14,8 @@ import {runAnalysis} from './analysis-jobs';
 import {providerRefreshDue,providerRefreshInterval} from './postgres-sync-preflight';
 import {sendNotifications} from './notifications';
 import {today,weekday,createProposal,planningFingerprint,planningCandidate,changesArchivedSchedule} from '../domain/planning';
-import type {Workspace} from '../domain/types';
+import {coachingJobInContext,contextChangedMessage} from '../domain/conversation-context';
+import type {Workspace,Job} from '../domain/types';
 import {usingSyncLease,withSyncDeadline,SyncPassTimeout,type SyncGuard} from './sync-runner';
 import {DeferredAiError,sameAiJob} from '../domain/ai-queue';
 import {aiAvailable} from '../domain/ai-budget.mjs';
@@ -26,6 +27,7 @@ export async function persistObservation(owner:string,base:Workspace,observed:Wo
  }
  throw new Conflict('Progress is safe. Sync could not settle during simultaneous changes; it will retry.');
 }
+class CoachingContextConflict extends Conflict {}
 export type SyncResult={revision?:number;activityVersion?:string;running:false;changed:boolean;pending:number;connections:{id:string;status:string;lastSync?:string;nextSync?:string}[]};
 export type SyncFailure={stage:string;code:string};
 export function syncFailureCode(error:unknown){const code=(error as {code?:unknown})?.code;return error instanceof SyncPassTimeout?'timeout':typeof code==='string'&&/^[0-9A-Z]{5}$/.test(code)?code:error instanceof Conflict?'conflict':error instanceof DeferredAiError?'deferred':'unavailable';}
@@ -85,10 +87,20 @@ export async function synchronize(owner:string,options:SyncOptions={}) {
     // A follow-up job needs room for source, the model request and commit.
     if(index>0&&timeoutMs-(performance.now()-started)<60_000)break;
     if(index>0&&(await databaseTransferStatus(owner)).optionalWorkPaused)break;
-    stage='analysis';const more=await runAnalysis(s,owner,undefined,{signal:guard.signal,checkpoint:async(kind,job)=>{
+    let coaching:Job|undefined,reserved=false;
+    function validateCoaching(current:Workspace,job:Job){
+     if(!coachingJobInContext(current,job))throw new CoachingContextConflict(contextChangedMessage);
+     const latest=current.jobs.find(j=>j.id===job.id);
+     if(!latest||!sameAiJob(base.jobs.find(j=>j.id===job.id),latest))throw new CoachingContextConflict('This coaching request changed while processing.');
+     const claim=current.activeCoachRequest;
+     if(reserved&&(claim?.id!==job.id||claim.expiresAt!==base.activeCoachRequest?.expiresAt||Date.parse(claim.expiresAt)<=Date.now()))
+      throw new CoachingContextConflict('This coaching reservation expired or was resumed elsewhere.');
+    }
+    stage='analysis';const more=await runAnalysis(s,owner,undefined,{signal:guard.signal,onCoaching:job=>{coaching=job;},checkpoint:async(kind,job)=>{
      guard.check();
      await persistObservation(owner,base,s,'Reserve background '+kind,guard.token,current=>{
       guard.check();
+      if(kind==='coaching')validateCoaching(current,job);
       if(current.activeCoachRequest&&Date.parse(current.activeCoachRequest.expiresAt)>Date.now())throw new DeferredAiError('Interactive coaching is active. Background work will retry.','quota');
       if(!aiAvailable(current.aiUsage,kind,today()))throw new DeferredAiError('Daily '+kind+' allowance is used. Background work will resume tomorrow.','budget');
       if(!current.settings.aiConsent||JSON.stringify(current._credentials)!==JSON.stringify(base._credentials))throw new DeferredAiError('Coaching settings changed. Reconnect or enable coaching before retrying.','setup');
@@ -97,9 +109,13 @@ export async function synchronize(owner:string,options:SyncOptions={}) {
      });
      // Keep in-flight object references intact. The final three-way merge keeps
      // concurrent user edits and charges this already-persisted reservation once.
-     base=structuredClone(s);changed=true;guard.check();
+     base=structuredClone(s);reserved=kind==='coaching';changed=true;guard.check();
     }});
-    await checkpoint('Save automatic coaching or editorial result');
+    try{await checkpoint('Save automatic coaching or editorial result',coaching?current=>validateCoaching(current,coaching!):undefined);}
+    catch(error){
+     if(!(error instanceof CoachingContextConflict))throw error;
+     s=await load(owner);base=structuredClone(s);
+    }
     if(!more)break;
    }
    guard.check();await processReminders(s,guard.signal);await checkpoint('Automatic reminders');

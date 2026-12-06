@@ -1,6 +1,7 @@
 import {z} from 'zod';
 import {syncFence} from './sync-fence.ts';
 import {lockSyncFence} from './postgres-sync-fence.ts';
+import {checkConversationReset,type ResetContextResult,type ResetConversation,type ConversationReset} from '../domain/conversation-context.ts';
 import type {Workspace} from '../domain/types';
 import {collections, splitWorkspace, joinWorkspace, type Collection, type RecordRow} from './records.ts';
 import {editingActivityRestore, type EditingActivityRow, type ActivityVersion} from './editing-restore.ts';
@@ -67,6 +68,40 @@ export class PostgresWorkspaceRepository {
       const {rows} = await tx.query<{revision: number}>('SELECT revision FROM orbit_runtime.workspaces WHERE owner=$1', [owner]);
       return rows[0]?.revision ?? null;
     });
+  }
+
+  async resetConversationContext(owner:string,input:ResetConversation):Promise<ResetContextResult>{
+    for(let attempt=0;attempt<3;attempt++){
+      try{
+        const result=await this.owned(owner,async tx=>{
+          const row=(await tx.query<NonNullable<Parameters<typeof checkConversationReset>[0]>>(
+            `SELECT w.revision,w.metadata->'chatContextResets'->$2::text AS "contextReset",
+              m.id AS "anchorId",m.data->>'conversationId' AS "conversationId",
+              m.data->>'taskId' AS "taskId",m.data#>>'{context,problemUrl}' AS "problemUrl",
+              w.metadata#>>'{activeCoachRequest,expiresAt}' AS "expiresAt",
+              coalesce(w.metadata#>>'{activeCoachRequest,conversationId}',
+                CASE WHEN j.data->>'kind'='coaching' THEN j.data#>>'{payload,conversationId}' END) AS "reservedConversationId"
+            FROM orbit_runtime.workspaces w
+            LEFT JOIN orbit_runtime.records m ON m.owner=w.owner AND m.kind='messages' AND m.id=$3
+            LEFT JOIN orbit_runtime.records j ON j.owner=w.owner AND j.kind='jobs' AND j.id=w.metadata#>>'{activeCoachRequest,id}'
+            WHERE w.owner=$1`,[owner,input.conversationId,input.anchorMessageId])).rows[0];
+          const status=checkConversationReset(row,input);
+          if(status)return status;
+          const contextReset:ConversationReset={id:crypto.randomUUID(),at:new Date().toISOString(),requestId:input.requestId};
+          const written=(await tx.query<{revision:number}>(`UPDATE orbit_runtime.workspaces
+            SET revision=revision+1,updated_at=now(),metadata=jsonb_set(
+             metadata||jsonb_build_object('revision',revision+1),'{chatContextResets}',
+             coalesce(metadata->'chatContextResets','{}'::jsonb)||jsonb_build_object($3::text,$4::jsonb))
+            WHERE owner=$1 AND revision=$2 RETURNING revision`,
+            [owner,row.revision,input.conversationId,JSON.stringify(contextReset)])).rows[0];
+          if(written)return {status:'saved' as const,revision:written.revision,contextReset};
+        });
+        if(result)return result;
+      }catch(error){
+        if(!['40001','55P03'].includes((error as {code?:string}).code||''))throw error;
+      }
+    }
+    return {status:'busy'};
   }
 
   private async upsert(tx: SqlTransaction, owner: string, records: ReturnType<typeof splitWorkspace>['records']) {

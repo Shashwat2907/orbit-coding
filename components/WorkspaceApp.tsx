@@ -2,11 +2,12 @@
 import {createWorkspaceDraftStore,hasWorkspaceDrafts} from '@/lib/client/workspace-drafts';
 import OrbitSelect from './OrbitSelect';
 import {handleProvider,providerProfileUrl} from '@/lib/domain/provider-handle';
+import {conversationReset,type ConversationReset} from '@/lib/domain/conversation-context';
 import {threadKey,type CoachContext} from '@/lib/domain/coaching-thread';
 import {problemIdentity,taskForSubmission} from '@/lib/domain/problem-history';
 import SelectionIndicator from './SelectionIndicator';
 import {coalescedRefresh} from '@/lib/client/coalesced-refresh';
-import {readCoachingResponse,type CoachingProgress} from '@/lib/client/coaching-stream';
+import {CoachingContextChanged,readCoachingResponse,type CoachingProgress} from '@/lib/client/coaching-stream';
 import {workspaceMutation} from '@/lib/client/workspace-mutation';
 import {resolveWorkspaceRoute} from '@/lib/client/workspace-route';
 import {BACKUP_GZIP_TYPE,compressBackup,readBackupTransfer} from '@/lib/domain/backup-transport';
@@ -109,8 +110,16 @@ export default function WorkspaceApp({initial,attachmentOwner}:{initial:Workspac
  },undefined):undefined;
  const selectedCheck=detail?.kind==='check'?s.checks.find(c=>c.id===detail.id):undefined;
  const [savedCoach,setSavedCoach]=useState<{conversationId?:string;context?:CoachContext}>(),[coachTaskId,setCoachTaskId]=useState<string>(),[externalCoach,setExternalCoach]=useState(false);const taskForCoach=externalCoach?s.tasks.find(t=>t.id===coachTaskId&&t.track==='dsa'):(selectedTask?.track==='dsa'?selectedTask:undefined)||s.tasks.find(t=>t.id===coachTaskId&&t.track==='dsa')||(activeTask?.track==='dsa'?activeTask:undefined);
- const [commandDrafts,setCommandDrafts]=useState<Record<string,string>>({});const commandDraftKey=threadKey({taskId:taskForCoach?.id,context:savedCoach?.context,conversationId:savedCoach?.conversationId});const saveCommandDraft=useCallback((text:string)=>{setCommandDrafts(previous=>(previous[commandDraftKey]||'')===text?previous:{...previous,[commandDraftKey]:text});},[commandDraftKey]);
+ const [commandDrafts,setCommandDrafts]=useState<Record<string,string>>({});const commandDraftKey=savedCoach?.conversationId&&conversationReset(s,savedCoach.conversationId)?savedCoach.conversationId:threadKey({taskId:taskForCoach?.id,context:savedCoach?.context,conversationId:savedCoach?.conversationId});const saveCommandDraft=useCallback((text:string)=>{setCommandDrafts(previous=>(previous[commandDraftKey]||'')===text?previous:{...previous,[commandDraftKey]:text});},[commandDraftKey]);
  const readTag=useRef<{value:string;revision:number}|null>(null);
+ const localContextResets=useRef(new Map<string,{reset:ConversationReset;revision:number}>());
+ function preserveContextResets(fresh:Workspace){
+  for(const [key,{reset,revision}] of localContextResets.current){
+   if(fresh.revision>=revision){localContextResets.current.delete(key);continue;}
+   fresh.chatContextResets={...fresh.chatContextResets,[key]:reset};
+  }
+  return fresh;
+ }
  const refreshWorkspace=useRef<ReturnType<typeof coalescedRefresh>|null>(null);
  const captureRefreshPending=useRef(false);
  async function reload(force=false){
@@ -124,7 +133,7 @@ export default function WorkspaceApp({initial,attachmentOwner}:{initial:Workspac
    const fresh:Workspace=await response.json();
    if(sRef.current!==observed&&fresh.revision<=sRef.current.revision)return;
    const value=response.headers.get('ETag');readTag.current=value?{value,revision:fresh.revision}:null;
-   sRef.current=fresh;setS(fresh);
+   sRef.current=preserveContextResets(fresh);setS(sRef.current);
   }catch{/* Existing data and drafts remain available while offline. */}finally{clearTimeout(timeout);}
  });
  await refreshWorkspace.current();
@@ -132,7 +141,15 @@ export default function WorkspaceApp({initial,attachmentOwner}:{initial:Workspac
  useEffect(()=>{
   if(!busy&&captureRefreshPending.current&&!document.hidden)void reload();
  },[busy]);
- const mutate=useStableAction(async (path:string,payload:Record<string,unknown>,method:string='POST',progress?:CoachingProgress)=>{busyRef.current=true;setBusy(true);setError('');try{const data:any=await workspaceMutation({path,payload,method,current:()=>sRef.current,refresh:()=>reload(true),request:async revision=>{const body=path==='restore'?await compressBackup({...payload,revision}):JSON.stringify({...payload,revision});const r=await fetch('/api/'+path,{method,headers:{'Content-Type':path==='restore'?BACKUP_GZIP_TYPE:'application/json',...(path==='coach'&&progress?{Accept:'application/x-ndjson'}:{})},body});return {ok:r.ok,status:r.status,data:path==='coach'?await readCoachingResponse(r,progress):await r.json()};}});if(data.tasks){sRef.current=data;setS(data);}setNotice('Saved to your workspace');setTimeout(()=>setNotice(''),2500);return data as Workspace;}catch(e){setError(e instanceof Error?e.message:'Unable to save.');if(/changed|refresh/i.test(String(e)))await reload(true);return null;}finally{busyRef.current=false;setBusy(false);}});
+ const applyConversationReset=useStableAction((key:string,reset:ConversationReset,revision?:number)=>{
+  const current=sRef.current;
+  if(revision!==undefined&&revision<current.revision)return;
+  if(revision!==undefined)localContextResets.current.set(key,{reset,revision});
+  if(conversationReset(current,key)?.id===reset.id)return;
+  const next={...current,chatContextResets:{...current.chatContextResets,[key]:reset}};
+  sRef.current=next;setS(next);
+ });
+ const mutate=useStableAction(async (path:string,payload:Record<string,unknown>,method:string='POST',progress?:CoachingProgress)=>{busyRef.current=true;setBusy(true);setError('');try{const data:any=await workspaceMutation({path,payload,method,current:()=>sRef.current,refresh:()=>reload(true),request:async revision=>{const body=path==='restore'?await compressBackup({...payload,revision}):JSON.stringify({...payload,revision});const r=await fetch('/api/'+path,{method,headers:{'Content-Type':path==='restore'?BACKUP_GZIP_TYPE:'application/json',...(path==='coach'&&progress?{Accept:'application/x-ndjson'}:{})},body});return {ok:r.ok,status:r.status,data:path==='coach'?await readCoachingResponse(r,progress):await r.json()};}});if(data.tasks){sRef.current=preserveContextResets(data);setS(sRef.current);}setNotice('Saved to your workspace');setTimeout(()=>setNotice(''),2500);return data as Workspace;}catch(e){if(e instanceof CoachingContextChanged){if(e.contextReset&&typeof payload.conversationId==='string')applyConversationReset(payload.conversationId,e.contextReset,e.revision);else await reload(true);throw e;}setError(e instanceof Error?e.message:'Unable to save.');if(/changed|refresh/i.test(String(e)))await reload(true);return null;}finally{busyRef.current=false;setBusy(false);}});
  const navigate=useStableAction((name:string,chat?:string,showWeek:boolean=false)=>{
   if(listDirty){setError('Save or discard your unfinished revision-list reminder before leaving.');return false;}
   ++recordRequest.current;
@@ -346,7 +363,7 @@ export default function WorkspaceApp({initial,attachmentOwner}:{initial:Workspac
  <main id="main-workspace" tabIndex={-1}>
  {error&&<div className="alert error" role="alert"><AlertCircle size={18}/><span>{error}</span><button aria-label="Dismiss error" onClick={()=>setError('')}><X size={16}/></button></div>}
  {notice&&<div className="save-toast" role="status"><CheckCircle2 size={16}/>{notice}</div>}
- {view==='Chats'&&<ChatsWorkspace attachmentOwner={attachmentOwner} handoffs={chatHandoffs} resolveDraft={(handoff,keepChat)=>{
+ {view==='Chats'&&<ChatsWorkspace onContextReset={applyConversationReset} attachmentOwner={attachmentOwner} handoffs={chatHandoffs} resolveDraft={(handoff,keepChat)=>{
    setChatHandoffs(previous=>{
     if(previous.get(handoff.key)!==handoff)return previous;
     const next=new Map(previous);
@@ -421,10 +438,10 @@ export default function WorkspaceApp({initial,attachmentOwner}:{initial:Workspac
   const context={problemUrl:problem.url,title:problem.title};
   const key=threadKey({context});
   if(!navigate('Chats',key))return;
-  setChatHandoffs(previous=>{
-   if(previous.has(key))return previous;
-   return new Map(previous).set(key,{key,draft:'',source:'typed',includeContext:true,preferSavedContext:true,context});
-  });
+  setChatHandoffs(previous=>new Map(previous).set(key,{
+   key,draft:previous.get(key)?.draft||'',source:previous.get(key)?.source||'typed',
+   includeContext:true,preferSavedContext:true,context:{...context,title:context.title.slice(0,200),statement:problem.statement?.slice(0,6000)},
+  }));
  }} busy={busy} mutate={mutate} close={closeDetail}/>}
  {revisionExercise&&revisionProblem&&<RevisionExerciseDialog key={revisionProblem.id} problem={revisionProblem} workspace={s} calendarTaskId={revisionExercise.calendarTaskId} busy={busy} mutate={mutate} onClose={closeRevision}
   openCalendar={id=>{setRevisionExercise(null);open('task',id);}}

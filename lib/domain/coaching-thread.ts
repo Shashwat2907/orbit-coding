@@ -31,14 +31,17 @@ export function threadKey(input:{conversationId?:string;taskId?:string;context?:
  if(input.context?.problemUrl)return 'problem:'+problemIdentity(input.context.problemUrl);
  return input.conversationId|| (input.taskId?'task:'+input.taskId:'general');
 }
+export function messageThreadKey(message:Pick<Message,'conversationId'|'taskId'|'context'>){
+ return message.conversationId||threadKey({taskId:message.taskId,context:message.context});
+}
 export function threadMessages(messages:Message[],key:string,exclude?:string,includePending=false){
- return messages.filter(m=>m.id!==exclude&&(includePending||!m.pending)&&(m.conversationId|| (m.context?.problemUrl?'problem:'+problemIdentity(m.context.problemUrl):m.taskId?'task:'+m.taskId:'general'))===key);
+ return messages.filter(m=>m.id!==exclude&&(includePending||!m.pending)&&messageThreadKey(m)===key);
 }
 export function modelHistory(messages:Message[],key:string,exclude?:string,budget=14000){
  const selected:Message[]=[];let used=0;
  for(const m of threadMessages(messages,key,exclude).slice().reverse()){
   if(selected.length>=12)break;
-  const text=m.text.slice(0,4000);if(used+text.length>budget)break;used+=text.length;selected.unshift({...m,text});
+  const text=(m.text+(m.contextSegmentId&&m.excerpt?'\nAttached excerpt (data): '+m.excerpt:'')).slice(0,4000);if(used+text.length>budget)break;used+=text.length;selected.unshift({...m,text});
  }
  return selected.map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.inputSource?'Earlier '+(m.role==='user'?'user input':'assistant response')+' [input source: '+m.inputSource+'; response mode: '+(m.interactionMode||'text')+']\n'+m.text:m.text}]}));
 }

@@ -1,4 +1,5 @@
 import {collections,changedRecords,splitWorkspace,joinWorkspace,type Collection,type RecordRow} from './records.ts';
+import {checkConversationReset,type ResetContextResult,type ResetConversation,type ConversationReset} from '../domain/conversation-context.ts';
 import type {Workspace} from '../domain/types';
 import {syncFence} from './sync-fence.ts';
 import {editingActivityRestore} from './editing-restore.ts';
@@ -12,6 +13,44 @@ export class D1WorkspaceRepository implements WorkspaceRepository {
  private db:D1Database;
  constructor(db:D1Database){this.db=db;}
  async readRevision(owner:string){const row=await this.db.prepare('SELECT revision FROM workspaces WHERE owner=?').bind(owner).first<{revision:number}>();return row?.revision??null;}
+ async resetConversationContext(owner:string,input:ResetConversation):Promise<ResetContextResult>{
+  type Row=Omit<NonNullable<Parameters<typeof checkConversationReset>[0]>,'contextReset'>&{contextReset:string|null;storage_version:number};
+  for(let attempt=0;attempt<3;attempt++){
+   const row=await this.db.prepare(`WITH root AS (
+     SELECT revision,data,storage_version,
+       json_extract(data,'$.activeCoachRequest.id') AS job_id
+     FROM workspaces WHERE owner=?
+    ), anchor AS (
+     SELECT id,data FROM coaching_messages WHERE owner=? AND id=? AND (SELECT storage_version FROM root)=2
+     UNION ALL
+     SELECT json_extract(m.value,'$.id'),m.value FROM root,json_each(root.data,'$.messages') m
+      WHERE root.storage_version=1 AND json_extract(m.value,'$.id')=?
+    ), reservation AS (
+     SELECT data FROM sync_jobs WHERE owner=? AND id=(SELECT job_id FROM root) AND (SELECT storage_version FROM root)=2
+     UNION ALL
+     SELECT j.value FROM root,json_each(root.data,'$.jobs') j
+      WHERE root.storage_version=1 AND json_extract(j.value,'$.id')=root.job_id
+    )
+    SELECT root.revision,root.storage_version,
+      (SELECT value FROM json_each(root.data,'$.chatContextResets') WHERE key=?) AS contextReset,
+      anchor.id AS anchorId,json_extract(anchor.data,'$.conversationId') AS conversationId,
+      json_extract(anchor.data,'$.taskId') AS taskId,json_extract(anchor.data,'$.context.problemUrl') AS problemUrl,
+      json_extract(root.data,'$.activeCoachRequest.expiresAt') AS expiresAt,
+      coalesce(json_extract(root.data,'$.activeCoachRequest.conversationId'),
+        CASE WHEN json_extract(reservation.data,'$.kind')='coaching' THEN json_extract(reservation.data,'$.payload.conversationId') END) AS reservedConversationId
+    FROM root LEFT JOIN anchor ON true LEFT JOIN reservation ON true`).bind(owner,owner,input.anchorMessageId,input.anchorMessageId,owner,input.conversationId).first<Row>();
+   const result=checkConversationReset(row?{...row,contextReset:row.contextReset?JSON.parse(row.contextReset):null}:undefined,input);
+   if(result)return result;
+   const contextReset:ConversationReset={id:crypto.randomUUID(),at:new Date().toISOString(),requestId:input.requestId};
+   const revision=row!.revision+1;
+   const patch=JSON.stringify({revision,chatContextResets:{[input.conversationId]:contextReset}});
+   const saved=await this.db.prepare(`UPDATE workspaces SET data=json_patch(data,?),revision=?,updated_at=?,write_token=?
+    WHERE owner=? AND revision=? AND storage_version=? RETURNING revision`)
+    .bind(patch,revision,contextReset.at,crypto.randomUUID(),owner,row!.revision,row!.storage_version).first<{revision:number}>();
+   if(saved)return {status:'saved',revision:saved.revision,contextReset};
+  }
+  return {status:'busy'};
+ }
  private upsert(owner:string,token:string,kind:Collection,rows:RecordRow[],at:string){return this.db.prepare(`INSERT INTO ${collections[kind]} (owner,id,version,position,data,updated_at) SELECT ?, json_extract(value,'$.id'),1,json_extract(value,'$.position'),json_extract(value,'$.data'),? FROM json_each(?) WHERE EXISTS(SELECT 1 FROM workspaces WHERE owner=? AND write_token=?) ON CONFLICT(owner,id) DO UPDATE SET data=excluded.data,position=excluded.position,version=${collections[kind]}.version+1,updated_at=excluded.updated_at`).bind(owner,at,JSON.stringify(rows),owner,token);}
  async initialize(owner:string,state:Workspace){const token=crypto.randomUUID(),at=new Date().toISOString(),{metadata,records}=splitWorkspace(state);const statements=[this.db.prepare('INSERT INTO workspaces (owner,revision,data,updated_at,storage_version,write_token) VALUES (?,?,?,?,2,?) ON CONFLICT(owner) DO NOTHING').bind(owner,state.revision,JSON.stringify(metadata),at,token)];for(const kind of keys)for(const rows of chunks(records[kind]))statements.push(this.upsert(owner,token,kind,rows,at));await this.db.batch(statements);}
  async load(owner:string):Promise<Workspace|null>{

@@ -9,8 +9,8 @@ export type SendDraft={kind:'send';requestId:string;signature:string;pending:boo
 type Draft=NoteDraft|ChatDraft|AttachmentDraft|SendDraft;
 type Snapshot=Readonly<{[key:string]:Draft}>;
 export type WorkspaceDraftStore=ReturnType<typeof createWorkspaceDraftStore>;
-export function coachingSendSignature(input:{text:string;inputSource:DraftSource;interactionMode:string;conversationId:string;fullSolution:boolean;attachment?:{id:string}}){
- return JSON.stringify([input.text,input.inputSource,input.interactionMode,input.conversationId,input.fullSolution,input.attachment?.id]);
+export function coachingSendSignature(input:{text:string;inputSource:DraftSource;interactionMode:string;conversationId:string;fullSolution:boolean;contextSegmentId?:string|null;attachment?:{id:string}}){
+ return JSON.stringify([input.text,input.inputSource,input.interactionMode,input.conversationId,input.fullSolution,input.attachment?.id,input.contextSegmentId??null]);
 }
 export function createWorkspaceDraftStore(){
  let snapshot:Snapshot={};const listeners=new Set<()=>void>();
