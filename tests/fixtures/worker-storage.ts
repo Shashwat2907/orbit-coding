@@ -52,7 +52,7 @@ export async function workerStorage(state=workerState()) {
  const store=moduleAt<typeof import('../../lib/server/store.ts')>('lib/server/store.ts',{'@/lib/server/runtime':{environment:()=>({})},'@/lib/server/storage-services':storage,'../domain/retired-integrations':{retireSheets},'./sync-fence':fence,
   '../domain/search':{indexWorkspace},'../domain/review':{deriveInsights},'@/lib/server/initial-workspace':{initialWorkspace},'../domain/company-tags':{enrichCompanies}});
  const requests:string[]=[],providers:string[]=[];let requestStatus=200,failTiming=false;
- const stateControl:{preflight?:boolean;usage?:DatabaseUsage;retentionRuns?:number;onRequest?:(kind:string,signal?:AbortSignal)=>Promise<void>;response?:()=>Response;onProvider?:(provider:string,signal?:AbortSignal)=>Promise<void>}={};
+ const stateControl:{preflight?:boolean;usage?:DatabaseUsage;retentionRuns?:number;onRequest?:(kind:string,signal?:AbortSignal,body?:{contents:{parts:unknown[]}[]})=>Promise<void>;response?:()=>Response;onProvider?:(provider:string,signal?:AbortSignal)=>Promise<void>}={};
  const readCode=async()=>source;
  const fetch=async(url:string,options:RequestInit)=>{
   assert.match(url,/generativelanguage.googleapis.com/);
@@ -60,7 +60,7 @@ export async function workerStorage(state=workerState()) {
   const saved=(await f.repository.load(alice))!,job=saved.jobs.find(j=>j.kind===kind&&j.status==='running');
   assert(job,'Request claim must be committed before inference');assert(saved.activeCoachRequest);assert.equal(saved.activeCoachRequest.id,job.id);
   assert((saved.aiUsage.operations?.[kind as 'analysis'|'coaching']||0)>0,'Request allowance must be durable before inference');
-  requests.push(kind);await stateControl.onRequest?.(kind,options.signal||undefined);
+  requests.push(kind);await stateControl.onRequest?.(kind,options.signal||undefined,body);
   if(stateControl.response)return stateControl.response();
   return Response.json({modelVersion:'fixture-returned-model',responseId:'fixture-response',usageMetadata:{promptTokenCount:42,candidatesTokenCount:58,totalTokenCount:100},candidates:[{content:{parts:[{text:kind==='analysis'?JSON.stringify(generated()):'Try the empty input first.'}]}}]},{status:requestStatus});
  };

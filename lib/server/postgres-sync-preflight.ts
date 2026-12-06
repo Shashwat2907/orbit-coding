@@ -32,6 +32,7 @@ export async function postgresSyncPreflight(db:TransactionalSql,owner:string,now
   if(reason==='idle'&&root.consent&&root.hasModelKey&&!active&&root.usage){
    const due=(await tx.query<{kind:'analysis'|'coaching'}>(`SELECT DISTINCT data->>'kind' AS kind FROM orbit_runtime.records
     WHERE owner=$1 AND kind='jobs' AND data->>'kind' IN ('analysis','coaching')
+    AND data#>'{payload,attachment}' IS NULL
     AND data->>'status' IN ('failed','pending','running','needs_setup') AND (data->>'attempts')::int<5
     AND (data->>'nextAt')::timestamptz<=$2::timestamptz`,[owner,new Date(now).toISOString()])).rows;
    if(due.some(row=>aiAvailable(root.usage,row.kind,today(new Date(now)))))reason='due_ai';

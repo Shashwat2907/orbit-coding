@@ -12,8 +12,8 @@ export async function GET(request:Request){return endpoint(async()=>{
  const all=orderedMessages(threadMessages(s.messages,key,undefined,true));if(!all.length)throw new HttpError(404,'This saved conversation was not found.');
  const contextual=all.filter(m=>m.role==='user'&&m.context);
  const latest=contextual.at(-1);
- const savedSource=latest?.excerpt&&latest.context?.problemUrl
-  ?contextual.findLast(message=>!message.excerpt&&message.context?.problemUrl===latest.context?.problemUrl)
+ const savedSource=(latest?.excerpt||latest?.attachment)&&latest.context?.problemUrl
+  ?contextual.findLast(message=>!message.excerpt&&!message.attachment&&message.context?.problemUrl===latest.context?.problemUrl)
   :latest;
  let code:string|undefined;
  if(savedSource?.context?.codeKey){

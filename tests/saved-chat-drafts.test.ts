@@ -1,3 +1,4 @@
+import * as attachments from '../lib/client/chat-attachments.ts';
 import * as chatLibrary from '../lib/domain/chat-library.ts';
 import * as coaching from '../lib/domain/coaching-thread.ts';
 import test from 'node:test';
@@ -16,7 +17,7 @@ function harness(store=drafts.createWorkspaceDraftStore(),thread='chat:a',networ
  const react={useSyncExternalStore:(_s:unknown,get:()=>unknown)=>get(),useState:(initial:unknown)=>{const i=cursor++;if(!(i in slots))slots[i]=typeof initial==='function'?initial():initial;return [slots[i],(v:unknown)=>{const next=typeof v==='function'?v(slots[i]):v;if(!Object.is(next,slots[i])){slots[i]=next;dirty=true;}}];},useRef:(initial:unknown)=>{const i=cursor++;if(!(i in slots))slots[i]={current:initial};return slots[i];},useEffect:(effect:()=>void|(()=>void),deps?:unknown[])=>{const i=cursor++,old=effects[i];if(!old||!deps||!old.deps||deps.some((v,j)=>!Object.is(v,old.deps![j]))){old?.cleanup?.();effects[i]={deps};pending.set(i,()=>{effects[i].cleanup=effect()||undefined;});}}};
  const reactHooks={...react,useLayoutEffect:react.useEffect};
  const jsx=(type:unknown,props:Props)=>({type,props});
- const component=moduleAt<{default:(p:Record<string,unknown>)=>Element}>('components/ChatsWorkspace.tsx',{react:reactHooks,'react/jsx-runtime':{jsx,jsxs:jsx},'@base-ui/react/collapsible':{Collapsible:{Root:'details',Trigger:'summary',Panel:'section'}},'lucide-react':Object.fromEntries(['ArrowUp','ArrowUpRight','MessageSquare','Mic','AudioLines','Plus','Pencil','Search','ChevronLeft','ChevronDown','ArrowDown','Code2','RefreshCw','FlaskConical','Check','ShieldCheck'].map(k=>[k,k])),'@/lib/client/workspace-drafts':drafts,'@/lib/domain/coaching-thread':coaching,'@/lib/domain/chat-library':chatLibrary,'./LearningResponse':{default:'response'},'./Orby':{default:'orby',OrbyMark:'mark'},'./PlatformIcon':{default:'icon'},'@/shared/voice-call.mjs':{voiceCall:()=>{}},'@/shared/natural-voice.mjs':{},'@/shared/voice-feedback.mjs':{voiceFeedback:()=>{}},'@/shared/voice-session.mjs':{},'@/shared/learning-response.mjs':{spokenResponse:(s:string)=>s}},{AbortController,location,history:{replaceState:(_a:unknown,_b:unknown,url:URL)=>{location.href=String(url);}},requestAnimationFrame:()=>1,matchMedia:()=>({matches:false,addEventListener:()=>{},removeEventListener:()=>{}}),ResizeObserver:class{observe(){}disconnect(){}},setTimeout:(fn:()=>void)=>{timers.set(++timer,fn);return timer;},clearTimeout:(id:number)=>timers.delete(id),fetch:async(input:string)=>{if(network)return network(input);const q=new URL(input,'https://orbit.invalid').searchParams,key=q.get('thread');if(key)return {ok:true,json:async()=>({title:key==='chat:a'?'Alpha':'Beta',messages:[],before:null})};return {ok:true,json:async()=>({chats:[{id:'chat:a',title:'Alpha',preview:'A message',updatedAt:'2026-11-05T10:00:00Z',count:1},{id:'chat:b',title:'Beta',preview:'B message',updatedAt:'2026-11-05T10:00:00Z',count:1}],next:null})};}}).default;
+ const component=moduleAt<{default:(p:Record<string,unknown>)=>Element}>('components/ChatsWorkspace.tsx',{react:reactHooks,'react/jsx-runtime':{jsx,jsxs:jsx},'@base-ui/react/collapsible':{Collapsible:{Root:'details',Trigger:'summary',Panel:'section'}},'lucide-react':Object.fromEntries(['ArrowUp','ArrowUpRight','MessageSquare','Mic','AudioLines','Plus','Pencil','Search','ChevronLeft','ChevronDown','ArrowDown','Code2','RefreshCw','FlaskConical','Check','ShieldCheck'].map(k=>[k,k])),'@/lib/client/workspace-drafts':drafts,'@/lib/domain/coaching-thread':coaching,'@/lib/domain/chat-library':chatLibrary,'./LearningResponse':{default:'response'},'@/lib/client/chat-attachments':attachments,'./ChatAttachment':{AttachmentPreview:'preview',SavedAttachment:'attachment'},'./Orby':{default:'orby',OrbyMark:'mark'},'./PlatformIcon':{default:'icon'},'@/shared/voice-call.mjs':{voiceCall:()=>{}},'@/shared/natural-voice.mjs':{},'@/shared/voice-feedback.mjs':{voiceFeedback:()=>{}},'@/shared/voice-session.mjs':{},'@/shared/learning-response.mjs':{spokenResponse:(s:string)=>s}},{AbortController,location,history:{replaceState:(_a:unknown,_b:unknown,url:URL)=>{location.href=String(url);}},requestAnimationFrame:()=>1,matchMedia:()=>({matches:false,addEventListener:()=>{},removeEventListener:()=>{}}),ResizeObserver:class{observe(){}disconnect(){}},setTimeout:(fn:()=>void)=>{timers.set(++timer,fn);return timer;},clearTimeout:(id:number)=>timers.delete(id),fetch:async(input:string)=>{if(network)return network(input);const q=new URL(input,'https://orbit.invalid').searchParams,key=q.get('thread');if(key)return {ok:true,json:async()=>({title:key==='chat:a'?'Alpha':'Beta',messages:[],before:null})};return {ok:true,json:async()=>({chats:[{id:'chat:a',title:'Alpha',preview:'A message',updatedAt:'2026-11-05T10:00:00Z',count:1},{id:'chat:b',title:'Beta',preview:'B message',updatedAt:'2026-11-05T10:00:00Z',count:1}],next:null})};}}).default;
  const s=initialWorkspace();s.settings.aiConsent=true;s.connections.find(c=>c.id==='gemini')!.lastSync='2026-11-05T10:00:00Z';
  const props={s,draftStore:store,handoffs:undefined as ReadonlyMap<string,ChatHandoff>|undefined,configure:()=>{},mutate:async(_path:string,payload:Record<string,unknown>,_method?:string,progress?:{onText:(text:string)=>void})=>{const reply=deferred<Workspace|null>();sends.push({payload,reply,progress});return reply.promise;}};
  const render=()=>{let cycles=0;do{dirty=false;cursor=0;tree=component(props);const run=[...pending.values()];pending.clear();run.forEach(fn=>fn());if(++cycles>20)throw Error('Unstable render');}while(dirty);};
@@ -128,27 +129,24 @@ test('prepending history restores the reading anchor after the messages commit',
  h.find(e=>e.props.className==='room-earlier').props.onClick!();h.render();await h.settle();assert.equal(node.scrollTop,720);h.dispose();
 });
 
-test('an excerpt stays with its draft and an edited retry gets a new request',async()=>{
+test('a file draft survives a failed send and a replacement gets a new request',async()=>{
  const store=drafts.createWorkspaceDraftStore();
  const h=harness(store);
+ const file=(name:string)=>{const blob=new Blob([name],{type:'text/plain'});return {id:crypto.randomUUID(),name,type:'text/plain' as const,size:blob.size,blob};};
+ const first=file('first.txt'),second=file('second.txt');
  await h.settle();
- const attach=h.find(e=>e.type==='button'&&h.text(e)==='Attach excerpt');
- attach.props.onClick!();h.render();
- const edit=(value:string)=>{h.find(e=>e.type==='textarea'&&e.props.id==='orby-excerpt').props.onChange!({target:{value}});h.render();};
- edit('first excerpt');h.edit('Trace this case');h.send();
- assert.equal(h.sends[0].payload.excerpt,'first excerpt');
+ store.setAttachment('chat:a',first);h.edit('Trace this case');h.send();await h.settle();
+ assert.equal((h.sends[0].payload.attachment as {id:string}).id,first.id);
  h.sends[0].reply.resolve(null);await h.settle();
- h.choose('Beta');await h.settle();assert.equal(store.excerpt('chat:b'),'');
- h.choose('Alpha');await h.settle();assert.equal(store.excerpt('chat:a'),'first excerpt');
- edit('second excerpt');h.send();
+ h.choose('Beta');await h.settle();assert.equal(store.attachment('chat:b'),undefined);
+ h.choose('Alpha');await h.settle();assert.equal(store.attachment('chat:a'),first);
+ store.setAttachment('chat:a',second);h.render();h.send();await h.settle();
  assert.notEqual(h.sends[0].payload.requestId,h.sends[1].payload.requestId);
- assert.equal(h.sends[1].payload.excerpt,'second excerpt');
- edit('newer draft excerpt');await h.ack(1);
- assert.equal(store.excerpt('chat:a'),'newer draft excerpt');
- h.edit('Another question');h.send();await h.ack(2);
- assert.equal(store.excerpt('chat:a'),'');
- h.edit('What comes next?');h.send();
- assert.equal(h.sends[3].payload.excerpt,undefined);
- await h.ack(3);
+ assert.equal((h.sends[1].payload.attachment as {id:string}).id,second.id);
+ h.sends[1].reply.resolve({...h.props.s,messages:[],coachingResult:{replyId:'reply'}} as Workspace);await h.settle();
+ assert.equal(store.attachment('chat:a'),undefined);
+ h.edit('What comes next?');h.send();await h.settle();
+ assert.equal(h.sends[2].payload.attachment,undefined);
+ await h.ack(2);
  h.dispose();
 });

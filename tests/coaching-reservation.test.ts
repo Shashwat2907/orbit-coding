@@ -1,3 +1,4 @@
+import * as attachments from '../lib/server/chat-attachments.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {z} from 'zod';
@@ -16,7 +17,7 @@ async function fixture() {
  const dependencies={
   '@/lib/domain/ai-budget.mjs':budget,'@/lib/domain/ai-queue':queue,'@/lib/domain/coaching-thread':threads,
   '@/lib/server/store':f.store,'@/lib/server/credentials':{publicState:(s:Workspace)=>{projections++;const copy=structuredClone(s);delete copy._credentials;return copy;}},
-  '@/lib/server/coach':f.coach,'@/lib/server/synchronization':f.sync,'zod':{z},
+  '@/lib/server/coach':f.coach,'./chat-attachments':attachments,'@/lib/server/synchronization':f.sync,'zod':{z},
   '@/lib/server/http':{version:z.number().int().positive(),owner:async()=>{authorizations++;return alice;},body:(r:Request)=>r.json(),json:(v:unknown)=>Response.json(v),endpoint:async(run:()=>Promise<Response>)=>{try{return await run();}catch(error){return Response.json({error:String(error)},{status:error instanceof f.store.Conflict?409:422});}}},
  };
  const service=moduleAt<typeof import('../lib/server/coaching-request.ts')>('lib/server/coaching-request.ts',dependencies,{AbortController,AbortSignal,ReadableStream});
@@ -201,5 +202,37 @@ test('coaching saves the excerpt once and excludes automatic source from the exc
   assert.equal((await f.send({requestId,excerpt,context})).status,200);
   assert.equal(f.requests.length,1);
   assert.equal((await f.send({excerpt:'x'.repeat(threads.coachingExcerptLimit+1)})).status,422);
+ }finally{await f.close();}
+});
+
+test('a screenshot reaches Gemini, stays out of stored records, and retries without duplicating the question',async()=>{
+ const f=await fixture();
+ try{
+  const image=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jB0sAAAAASUVORK5CYII=','base64');
+  const attachment={id:crypto.randomUUID(),name:'example.png',type:'image/png',size:image.length,data:image.toString('base64')};
+  const requestId=crypto.randomUUID();
+  const context={problemUrl:'https://leetcode.com/problems/two-sum/',title:'Two Sum',code:'unselected source'};
+  const payload={requestId,attachment,context};
+  f.stateControl.onRequest=async(_kind,_signal,body)=>{
+   assert.deepEqual(body?.contents.at(-1)?.parts.at(-1),{inlineData:{mimeType:'image/png',data:attachment.data}});
+   assert.doesNotMatch(JSON.stringify(body),/unselected source/);
+  };
+  f.quota();
+  assert.equal((await f.send(payload)).status,200);
+  let saved=(await f.repository.load(alice))!;
+  assert.equal(saved.messages.length,1);
+  assert.equal(saved.messages[0].attachment?.id,attachment.id);
+  assert(!JSON.stringify(saved).includes(attachment.data));
+  assert(!JSON.stringify(saved).includes('unselected source'));
+  f.stateControl.response=()=>Response.json({candidates:[{content:{parts:[{text:'Recovered reply.'}]}}]});
+  assert.equal((await f.send(payload)).status,200);
+  saved=(await f.repository.load(alice))!;
+  assert.equal(saved.messages.length,2);
+  assert.equal(saved.messages[1].text,'Recovered reply.');
+  assert.equal(saved.jobs[0].status,'done');
+  assert.equal(f.requests.length,2);
+  assert.equal((await f.send(payload)).status,200);
+  assert.equal(f.requests.length,2);
+  assert.equal((await f.send({attachment:{...attachment,type:'application/pdf'}})).status,422);
  }finally{await f.close();}
 });

@@ -64,7 +64,7 @@ const views=[['Dashboard',LayoutDashboard],['Roadmap',Route],['Review',ChartNoAx
 const dateLabel=(date:string,format:Intl.DateTimeFormatOptions={weekday:'long',day:'numeric',month:'long'})=>formatCalendarDay(date,format);
 const duration=(minutes:number)=>minutes>=60?`${Math.floor(minutes/60)}h${minutes%60?' '+Math.round(minutes%60)+'m':''}`:`${Math.round(minutes)}m`;
 const statusLabel=(s:string)=>s.replace(/_/g,' ').replace(/^./,c=>c.toUpperCase());
-export default function WorkspaceApp({initial}:{initial:Workspace}){
+export default function WorkspaceApp({initial,attachmentOwner}:{initial:Workspace;attachmentOwner?:string}){
  const [draftStore]=useState(createWorkspaceDraftStore);
  useEffect(()=>{let listening=false;const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};const update=()=>{const dirty=hasWorkspaceDrafts(draftStore.getSnapshot());if(dirty===listening)return;listening=dirty;if(dirty)window.addEventListener('beforeunload',warn);else window.removeEventListener('beforeunload',warn);};update();const stop=draftStore.subscribe(update);return()=>{stop();window.removeEventListener('beforeunload',warn);};},[draftStore]);
  const [selectedListId,setSelectedListId]=useState(''),[listDirty,setListDirty]=useState(false);
@@ -202,7 +202,7 @@ export default function WorkspaceApp({initial}:{initial:Workspace}){
  <main id="main-workspace" tabIndex={-1}>
  {error&&<div className="alert error" role="alert"><AlertCircle size={18}/><span>{error}</span><button aria-label="Dismiss error" onClick={()=>setError('')}><X size={16}/></button></div>}
  {notice&&<div className="save-toast" role="status"><CheckCircle2 size={16}/>{notice}</div>}
- {view==='Chats'&&<ChatsWorkspace handoffs={chatHandoffs} resolveDraft={(handoff,keepChat)=>{
+ {view==='Chats'&&<ChatsWorkspace attachmentOwner={attachmentOwner} handoffs={chatHandoffs} resolveDraft={(handoff,keepChat)=>{
    setChatHandoffs(previous=>{
     if(previous.get(handoff.key)!==handoff)return previous;
     const next=new Map(previous);

@@ -6,9 +6,11 @@ import type {CoachingProgress} from '@/lib/client/coaching-stream';
 import type {Message,Workspace} from '@/lib/domain/types';
 import type {CoachContext} from '@/lib/domain/coaching-thread';
 import type {ChatHandoff} from './CommandWorkspace';
-import {coachingExcerptLimit,coachingStyle,coachingStyles,inferHelpIntent,type CoachingStyle} from '@/lib/domain/coaching-thread';
+import {coachingStyle,coachingStyles,inferHelpIntent,type CoachingStyle} from '@/lib/domain/coaching-thread';
 import {coachingSendSignature,createWorkspaceDraftStore,type WorkspaceDraftStore} from '@/lib/client/workspace-drafts';
 import {chatAttemptEvidenceIds,chatLibrary,type ChatAttemptEvidence} from '@/lib/domain/chat-library';
+import {attachmentInput,prepareAttachment,rememberAttachment} from '@/lib/client/chat-attachments';
+import {AttachmentPreview,SavedAttachment} from './ChatAttachment';
 import LearningResponse from './LearningResponse';
 import Orby,{OrbyMark} from './Orby';
 import PlatformIcon from './PlatformIcon';
@@ -19,8 +21,8 @@ import {voiceSession} from '@/shared/voice-session.mjs';
 import {spokenResponse} from '@/shared/learning-response.mjs';
 type Chat=ReturnType<typeof chatLibrary>[number];
 type ChatRecord={messages:Message[];before:string|null;title:string;taskId?:string;snapshot?:CoachContext&{capturedAt?:string};attemptEvidence?:Record<string,ChatAttemptEvidence|null>};
-type Props={handoffs?:ReadonlyMap<string,ChatHandoff>;resolveDraft?:(handoff:ChatHandoff,keepChat:boolean)=>void;draftStore?:WorkspaceDraftStore;s:Workspace;mutate:(path:string,payload:{[key:string]:unknown},method?:string,progress?:CoachingProgress)=>Promise<Workspace|null>;configure:()=>void};
-export default function ChatsWorkspace({s,mutate,configure,draftStore,handoffs,resolveDraft}:Props){
+type Props={attachmentOwner?:string;handoffs?:ReadonlyMap<string,ChatHandoff>;resolveDraft?:(handoff:ChatHandoff,keepChat:boolean)=>void;draftStore?:WorkspaceDraftStore;s:Workspace;mutate:(path:string,payload:{[key:string]:unknown},method?:string,progress?:CoachingProgress)=>Promise<Workspace|null>;configure:()=>void};
+export default function ChatsWorkspace({s,mutate,configure,draftStore,handoffs,resolveDraft,attachmentOwner}:Props){
  const [localDraftStore]=useState(createWorkspaceDraftStore),store=draftStore||localDraftStore;
  const snapshot=useSyncExternalStore(store.subscribe,store.getSnapshot,store.getServerSnapshot);
  const drafts=Object.fromEntries(Object.entries(snapshot).filter(([,d])=>d.kind==='chat').map(([key,d])=>[key.slice(5),'text' in d?d.text:'']));
@@ -46,11 +48,28 @@ export default function ChatsWorkspace({s,mutate,configure,draftStore,handoffs,r
  useLayoutEffect(()=>{active.current=id;},[id]);
  const dictation=useRef<ReturnType<typeof voiceSession>|null>(null),[dictationPhase,setDictationPhase]=useState('idle'),[dictationPreview,setDictationPreview]=useState('');
  const draft=drafts[id]||'',carried=handoffs?.get(id);
- const [excerptEditor,setExcerptEditor]=useState('');
- const excerptRef=useRef<HTMLTextAreaElement>(null);
- const excerpt=store.excerpt(id);
- const showExcerpt=Boolean(excerpt)||Boolean(id&&excerptEditor===id);
- useEffect(()=>{if(id&&excerptEditor===id)excerptRef.current?.focus();},[id,excerptEditor]);
+ const attachment=store.attachment(id);
+ const fileInput=useRef<HTMLInputElement>(null);
+ const preparing=useRef(new Map<string,symbol>());
+ const [preparingThread,setPreparingThread]=useState('');
+ async function addAttachment(file:File){
+  const key=id,operation=Symbol();
+  if(!key||store.pending()||carried?.draft)return;
+  preparing.current.set(key,operation);
+  setPreparingThread(key);
+  setError('');
+  try{
+   const prepared=await prepareAttachment(file);
+   if(preparing.current.get(key)===operation)store.setAttachment(key,prepared);
+  }catch(error){
+   if(mounted.current&&active.current===key&&preparing.current.get(key)===operation)setError(error instanceof Error?error.message:'Couldn’t prepare the file.');
+  }finally{
+   if(preparing.current.get(key)===operation){
+    preparing.current.delete(key);
+    setPreparingThread(current=>current===key?'':current);
+   }
+  }
+ }
  const incoming=carried?.draft?carried:undefined;
  const activeHandoff=incoming?undefined:carried;
  const savedContext=activeHandoff?.includeContext===false?undefined:record?.snapshot;
@@ -110,12 +129,37 @@ export default function ChatsWorkspace({s,mutate,configure,draftStore,handoffs,r
  useLayoutEffect(()=>{const anchor=historyAnchor.current,node=scroll.current;if(!anchor||!node||anchor.key!==id||active.current!==id)return;historyAnchor.current=null;node.scrollTop=anchor.top+node.scrollHeight-anchor.height;setAtBottom(node.scrollHeight-node.scrollTop-node.clientHeight<80);},[record?.messages,id]);
  useEffect(()=>{if(stick.current&&scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight;},[record?.messages.length,sending]);
  useEffect(()=>{const node=scroll.current;if(!node)return;const observer=new ResizeObserver(()=>{if(stick.current){node.scrollTop=node.scrollHeight;setAtBottom(true);}});observer.observe(node);if(node.firstElementChild)observer.observe(node.firstElementChild);return()=>observer.disconnect();},[id,voiceMode]);
- async function send(allowSolution=false,spoken?:string){const inputSource=spoken!==undefined?'voice':store.chat(id)?.source||'typed';const text=(spoken??draft).trim();if(!text||store.pending()||loading||unavailableThread||incoming)return;if(text.length>6000){setError('Messages can contain up to 6,000 characters. Shorten your draft to send it.');return;}if(inferHelpIntent(text)==='solution'&&!allowSolution){setConfirmed(true);if(spoken){store.setChat(id,text,'voice');}return;}setError('');stick.current=true;const key=id,rawDraft=draft;const {capturedAt,...savedContextPayload}=savedContext||{};
+ async function send(allowSolution=false,spoken?:string){const inputSource=spoken!==undefined?'voice':store.chat(id)?.source||'typed';const text=(spoken??draft).trim();if(!text||store.pending()||loading||unavailableThread||incoming||preparing.current.has(id))return;if(text.length>6000){setError('Messages can contain up to 6,000 characters. Shorten your draft to send it.');return;}if(inferHelpIntent(text)==='solution'&&!allowSolution){setConfirmed(true);if(spoken){store.setChat(id,text,'voice');}return;}setError('');stick.current=true;const key=id,rawDraft=draft;const {capturedAt,...savedContextPayload}=savedContext||{};
   const context=selectedContext===savedContext&&savedContext?savedContextPayload:selectedContext;
-  const attached=spoken===undefined&&excerpt.trim()?excerpt:undefined;
+  const attached=spoken===undefined?attachment:undefined;
+  if(attached&&!ready){setError('Set up Orby intelligence to send an attachment.');return;}
   const {code,visibleCode,line,column,...problemContext}=context||{};
-  const payload={text,excerpt:attached,intent:'auto',inputSource,interactionMode:inputSource==='voice'&&voiceMode?'voice':'text',conversationId:key,taskId:activeHandoff?.includeContext===false?undefined:activeHandoff?.taskId??record?.taskId,context:attached&&context?problemContext:context,fullSolution:allowSolution};const requestId=store.beginSend(key,coachingSendSignature(payload));if(!requestId)return;let acknowledged=false,receivedPreview=false;
-  try{const result=await mutate('coach',{...payload,requestId},'POST',{onText:text=>{receivedPreview=true;if(mounted.current)setPreview({key,text});}});if(!result)throw new Error('We could not confirm this send. Your draft is preserved. Retry the same question to check it safely.');acknowledged=true;if(spoken===undefined){store.sentChat(key,rawDraft,inputSource);if(attached){store.sentExcerpt(key,attached);setExcerptEditor(open=>open===key&&!store.excerpt(key)?'':open);}}if(active.current===key)setConfirmed(false);const outcome=(result as Workspace&{coachingResult?:{replyId?:string;pendingReason?:string}}).coachingResult,reply=result.messages.find(m=>m.id===outcome?.replyId);if(mounted.current&&active.current===key){setLatestReply(receivedPreview?'':reply?.id||'');await read(key).catch(e=>{if(mounted.current&&active.current===key)setError(e instanceof Error?e.message:'Saved messages could not refresh.');});}if(mounted.current)void list().catch(()=>{});if(!reply){if(mounted.current&&active.current===key)setError(outcome?.pendingReason||'Question saved. The answer is queued.');return;}return reply.text;
+  const payload={text,attachment:attached?{id:attached.id}:undefined,intent:'auto',inputSource,interactionMode:inputSource==='voice'&&voiceMode?'voice':'text',conversationId:key,taskId:activeHandoff?.includeContext===false?undefined:activeHandoff?.taskId??record?.taskId,context:attached&&context?problemContext:context,fullSolution:allowSolution};const requestId=store.beginSend(key,coachingSendSignature(payload));if(!requestId)return;let acknowledged=false,receivedPreview=false;
+  try{
+   const wireAttachment=attached?await attachmentInput(attached):undefined;
+   const localSave=attached&&attachmentOwner?rememberAttachment(attachmentOwner,attached).then(()=>true,()=>false):undefined;
+   const result=await mutate('coach',{...payload,attachment:wireAttachment,requestId},'POST',{onText:text=>{receivedPreview=true;if(mounted.current)setPreview({key,text});}});
+   if(!result)throw new Error('We could not confirm this send. Your draft is preserved. Retry the same question to check it safely.');
+   const outcome=(result as Workspace&{coachingResult?:{replyId?:string;pendingReason?:string}}).coachingResult;
+   const reply=result.messages.find(m=>m.id===outcome?.replyId);
+   acknowledged=!attached||Boolean(outcome?.replyId);
+   if(spoken===undefined&&acknowledged){
+    store.sentChat(key,rawDraft,inputSource);
+    if(attached)store.sentAttachment(key,attached.id);
+   }
+   if(active.current===key)setConfirmed(false);
+   if(mounted.current&&active.current===key){
+    setLatestReply(receivedPreview?'':reply?.id||'');
+    await read(key).catch(e=>{if(mounted.current&&active.current===key)setError(e instanceof Error?e.message:'Saved messages could not refresh.');});
+   }
+   if(mounted.current)void list().catch(()=>{});
+   const cached=localSave?await localSave:true;
+   if(!reply){
+    if(mounted.current&&active.current===key)setError(attached?(outcome?.pendingReason||'Orby did not finish answering.')+' Your file is still attached. Send again to retry.':outcome?.pendingReason||'Question saved. The answer is queued.');
+    return;
+   }
+   if(!cached&&mounted.current&&active.current===key)setError('The reply was saved. This browser couldn’t keep a local copy of the attachment.');
+   return reply.text;
   }catch(e){if(mounted.current&&active.current===key)setError(e instanceof Error?e.message:'Connection interrupted. Your draft is preserved.');}finally{if(mounted.current)setPreview(null);store.finishSend(key,requestId,acknowledged);}}
  useLayoutEffect(()=>{respond.current=async q=>{const text=await send(false,q);return text?spokenResponse(text):undefined;};});
  function call(){dictation.current?.dispose();setDictationPhase('idle');setVoiceMode(true);setError('');voice.current?.dispose();voice.current=voiceCall({onNotice:setError,...naturalVoice({request:requestSpeech,warmup:signal=>requestSpeech({prepare:true},signal),onNotice:setError}),respond:q=>respond.current(q),onState:(p,l)=>{setPhase(p);voiceFeedback(audioHost.current,p,l);},onTranscript:(final,partial)=>setTranscript(final+(partial?' '+partial:'')),onError:setError,transcribe:async payload=>{const r=await fetch('/api/voice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}),data=await r.json() as {ok?:boolean;text?:string;error?:string};return r.ok?data:{ok:false,error:data.error};}});void voice.current.start(true);}
@@ -211,8 +255,8 @@ export default function ChatsWorkspace({s,mutate,configure,draftStore,handoffs,r
       {!loading&&!threadError&&!hasMessages&&<div className="room-welcome"><div className="room-welcome-character">{threadVisible&&<Orby state={character}/>}</div><span className="room-welcome-kicker">A little clarity, beside your code.</span><h2>What are we working on?</h2><p>Talk through an idea, untangle a bug, or pick up where you left off.</p><div className="room-starters"><button onClick={()=>prompt('Help me reason through my approach.')}><Code2 size={16}/>Think through an approach <ArrowUpRight size={15}/></button><button onClick={()=>prompt('Help me understand what changed between my attempts.')}><RefreshCw size={16}/>Review my attempts <ArrowUpRight size={15}/></button></div></div>}
       {record?.messages.map(message=><article key={message.id} className={'room-message '+message.role} aria-label={message.role==='user'?'Your message':'Orby’s response'}>
        <div className="room-message-label">{message.role==='assistant'&&<OrbyMark state="attentive"/>}{message.role==='user'?'You':'Orby'}</div>
-       <div className="room-message-body">{message.role==='assistant'?<><LearningResponse text={message.text} animate={message.id===latestReply&&!sending}/><SavedAttempts message={message} evidence={record.attemptEvidence}/></>:<><p>{message.text}</p>{message.excerpt&&<details className="room-saved-excerpt"><summary>Attached excerpt</summary><pre>{message.excerpt}</pre></details>}</>}</div>
-       {message.pending&&<small className="room-message-pending">Saved · waiting for a response</small>}
+       <div className="room-message-body">{message.role==='assistant'?<><LearningResponse text={message.text} animate={message.id===latestReply&&!sending}/><SavedAttempts message={message} evidence={record.attemptEvidence}/></>:<><p>{message.text}</p>{message.excerpt&&<details className="room-saved-excerpt"><summary>Attached excerpt</summary><pre>{message.excerpt}</pre></details>}{message.attachment&&<SavedAttachment owner={attachmentOwner} file={message.attachment}/>}</>}</div>
+       {message.pending&&<small className="room-message-pending">Saved · {message.attachment?'attachment replies can be retried from the composer':'waiting for a response'}</small>}
       </article>)}
       {sending&&partial&&<article className="room-message assistant" aria-label="Orby’s answer in progress"><div className="room-message-label"><OrbyMark state="attentive"/>Orby <small role="status">Receiving answer…</small></div><div className="room-message-body orby-stream-preview" aria-live="off">{partial}</div></article>}
       {sending&&!partial&&<div className="room-thinking" role="status"><OrbyMark state="thinking"/><span>Thinking with your context<span className="room-thinking-dots" aria-hidden="true">…</span></span></div>}
@@ -232,13 +276,19 @@ export default function ChatsWorkspace({s,mutate,configure,draftStore,handoffs,r
     {anySending&&!sending&&<p className="room-dictation" role="status">Another conversation is sending. Your draft stays here.</p>}
     {!ready&&<button className="room-link room-setup" onClick={configure}>Set up Orby intelligence <ArrowUpRight size={14}/></button>}
     {!voiceMode&&dictationPhase!=='idle'&&<p className="room-dictation" role="status">{dictationPreview||(dictationPhase==='calibrating'?'Getting your microphone ready…':dictationPhase==='transcribing'?'Transcribing your words…':dictationPhase==='error'?'Dictation paused':'Listening — words appear after a pause.')}</p>}
-    {!voiceMode&&(showExcerpt?<div className="room-excerpt">
-     <label htmlFor="orby-excerpt">Excerpt for this question</label>
-     <button className="room-link" type="button" onClick={()=>{store.setExcerpt(id,'');setExcerptEditor('');input.current?.focus();}}>Remove excerpt</button>
-     <textarea id="orby-excerpt" ref={excerptRef} rows={3} maxLength={coachingExcerptLimit} value={excerpt} onChange={event=>store.setExcerpt(id,event.target.value)} aria-describedby="orby-excerpt-help"/>
-     <p id="orby-excerpt-help">Uses this excerpt in place of saved source code. Up to {coachingExcerptLimit.toLocaleString('en-IN')} characters.</p>
-    </div>:<button className="room-link room-add-excerpt" type="button" disabled={!id||Boolean(incoming)} onClick={()=>setExcerptEditor(id)}>Attach excerpt</button>)}
-    {!voiceMode&&<form className="room-compose" onSubmit={e=>{e.preventDefault();void send();}}><textarea ref={input} rows={1} aria-label="Message Orby" maxLength={6000} placeholder="What’s on your mind?" value={draft} onChange={e=>{if(incoming)resolveDraft?.(incoming,true);store.setChat(id,e.target.value);setConfirmed(false);}} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send();}}}/><div className="room-compose-tools"><button className="room-icon" type="button" aria-label={['listening','calibrating'].includes(dictationPhase)?'Finish dictation':'Dictate message'} title="Dictate a message" aria-pressed={['listening','calibrating'].includes(dictationPhase)} onClick={dictateMessage} disabled={Boolean(incoming)||!ready||loading||unavailableThread||anySending||dictationPhase==='transcribing'}>{['listening','calibrating'].includes(dictationPhase)?<span className="voice-input-wave">{Array.from({length:5},(_,i)=><i key={i}/>)}</span>:<Mic size={18}/>}</button><button className="room-icon" type="button" aria-label="Start voice call" title="Talk with Orby" onClick={call} disabled={Boolean(incoming)||!ready||loading||unavailableThread||anySending||dictationPhase==='transcribing'}><AudioLines size={18}/></button><button className="room-send" aria-label="Send message" disabled={Boolean(incoming)||!draft.trim()||anySending||loading||unavailableThread}><ArrowUp size={20}/></button></div></form>}
+    {!voiceMode&&<div className="room-attachment">
+     <input ref={fileInput} type="file" aria-label="Choose attachment" hidden onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file)void addAttachment(file);}}/>
+     <button className="room-link" type="button" disabled={!id||Boolean(incoming)||anySending||preparingThread===id} onClick={()=>fileInput.current?.click()}>{preparingThread===id?'Preparing file…':attachment?'Replace file':'Attach file'}</button>
+     {attachment&&<div className="room-file-card">
+      <div className="room-file-heading"><strong>{attachment.name}</strong><button className="room-link" type="button" disabled={anySending} onClick={()=>{store.setAttachment(id);input.current?.focus();}}>Remove file</button></div>
+      <AttachmentPreview blob={attachment.blob} name={attachment.name}/>
+      <p>Sending shares this file with Gemini. Your copy stays in this browser.</p>
+     </div>}
+    </div>}
+    {!voiceMode&&<form className="room-compose" onSubmit={e=>{e.preventDefault();void send();}}><textarea ref={input} rows={1} aria-label="Message Orby" maxLength={6000} placeholder="What’s on your mind?" value={draft} onChange={e=>{if(incoming)resolveDraft?.(incoming,true);store.setChat(id,e.target.value);setConfirmed(false);}} onPaste={event=>{
+     const screenshot=Array.from(event.clipboardData.files).find(file=>file.type.startsWith('image/'));
+     if(screenshot&&!anySending&&!incoming){event.preventDefault();void addAttachment(screenshot);}
+    }} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send();}}}/><div className="room-compose-tools"><button className="room-icon" type="button" aria-label={['listening','calibrating'].includes(dictationPhase)?'Finish dictation':'Dictate message'} title="Dictate a message" aria-pressed={['listening','calibrating'].includes(dictationPhase)} onClick={dictateMessage} disabled={Boolean(incoming)||!ready||loading||unavailableThread||anySending||dictationPhase==='transcribing'}>{['listening','calibrating'].includes(dictationPhase)?<span className="voice-input-wave">{Array.from({length:5},(_,i)=><i key={i}/>)}</span>:<Mic size={18}/>}</button><button className="room-icon" type="button" aria-label="Start voice call" title="Talk with Orby" onClick={call} disabled={Boolean(incoming)||!ready||loading||unavailableThread||anySending||dictationPhase==='transcribing'}><AudioLines size={18}/></button><button className="room-send" aria-label="Send message" disabled={Boolean(incoming)||!draft.trim()||anySending||loading||unavailableThread||preparingThread===id}><ArrowUp size={20}/></button></div></form>}
     <div className="room-composer-note"><span>Conversations are saved. Drafts stay as you navigate.</span><span>{voiceMode?'A pause sends your turn automatically':'Enter to send · Shift + Enter for a new line'}</span></div>
    </div></footer>
   </div>

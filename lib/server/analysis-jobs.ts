@@ -11,7 +11,7 @@ export async function runAnalysis(s:Workspace,owner:string,attemptId?:string,lif
   delete s.activeCoachRequest;
   for(const job of s.jobs)if(job.status==='running'&&Date.parse(job.nextAt)<=Date.now()&&job.attempts>=5){job.status='failed';job.error='Background request was interrupted repeatedly. Review it before retrying.';}
   const due=(j:Job)=>['failed','pending','running','needs_setup'].includes(j.status)&&j.attempts<5&&Date.parse(j.nextAt)<=Date.now();
-  const coaching=attemptId?undefined:s.jobs.find(j=>j.kind==='coaching'&&due(j));
+  const coaching=attemptId?undefined:s.jobs.find(j=>j.kind==='coaching'&&!j.payload.attachment&&due(j));
   const job=coaching||s.jobs.find(j=>j.kind==='analysis'&&(!attemptId||j.payload.attemptId===attemptId)&&due(j));
   if(!job)return false;
   const kind=coaching?'coaching':'analysis';
