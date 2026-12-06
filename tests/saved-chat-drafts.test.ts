@@ -23,13 +23,13 @@ function harness(store=drafts.createWorkspaceDraftStore(),thread='chat:a',networ
  const nodes=(v:unknown=tree):Element[]=>Array.isArray(v)?v.flatMap(x=>nodes(x??null)):v&&typeof v==='object'&&'props' in v?[v as Element,...nodes((v as Element).props.children??null)]:[];
  const text=(v:unknown=tree):string=>Array.isArray(v)?v.map(x=>text(x??null)).join(' '):v&&typeof v==='object'&&'props' in v?text((v as Element).props.children??null):typeof v==='string'||typeof v==='number'?String(v):'';
  const find=(fn:(e:Element)=>boolean)=>{const e=nodes().find(fn);assert.ok(e,'Expected chat control');return e;};
- const edit=(value:string)=>{find(e=>e.type==='textarea').props.onChange!({target:{value}});render();};
+ const edit=(value:string)=>{find(e=>e.type==='textarea'&&e.props['aria-label']==='Message Orby').props.onChange!({target:{value}});render();};
  const settle=async()=>{for(let i=0;i<10;i++)await Promise.resolve();render();};
  const tick=()=>{const run=[...timers.values()];timers.clear();run.forEach(fn=>fn());render();};
  const choose=(name:string)=>{find(e=>e.type==='button'&&e.props.className==='room-chat-row'&&text(e).includes(name)).props.onClick!({currentTarget:{focus:()=>{}}});render();};
  const send=()=>{find(e=>e.type==='form'&&e.props.className==='room-compose').props.onSubmit!({preventDefault:()=>{}});render();};
  const ack=async(index=0)=>{sends[index].reply.resolve({...s,messages:[],coachingResult:{pendingReason:'Question saved; answer pending'}} as Workspace);await settle();};
- render();tick();return {store,props,render,settle,tick,edit,choose,send,sends,ack,text,find,location,draft:()=>find(e=>e.type==='textarea').props.value,dispose:()=>effects.forEach(e=>e?.cleanup?.())};
+ render();tick();return {store,props,render,settle,tick,edit,choose,send,sends,ack,text,find,location,draft:()=>find(e=>e.type==='textarea'&&e.props['aria-label']==='Message Orby').props.value,dispose:()=>effects.forEach(e=>e?.cleanup?.())};
 }
 test('chat drafts stay with their thread across selection and component unmount',async()=>{
  const store=drafts.createWorkspaceDraftStore(),h=harness(store);await h.settle();h.edit('Alpha draft');h.choose('Beta');await h.settle();h.edit('Beta draft');h.choose('Alpha');await h.settle();assert.equal(h.draft(),'Alpha draft');h.dispose();const reopened=harness(store,'chat:b');await reopened.settle();assert.equal(reopened.draft(),'Beta draft');reopened.dispose();
@@ -92,7 +92,7 @@ test('a failed saved-thread load keeps its draft, blocks contextless sends and r
   if(q.has('thread')){reads++;return fail?{ok:false,status:503,json:async()=>({error:'Temporarily offline.'})}:{ok:true,json:async()=>({title:'Recovered Alpha',messages:[],before:null,snapshot:{code:'saved source'}})};}
   return {ok:true,json:async()=>({chats:[],next:null})};
  });await h.settle();h.edit('Keep this draft');assert.match(h.text(),/Conversation could not open/);assert.doesNotMatch(h.text(),/What are we working on/);assert.equal(h.find(e=>e.props['aria-label']==='Send message').props.disabled,true);h.send();assert.equal(h.sends.length,0);
- let focused=0;(h.find(e=>e.type==='textarea').props.ref as {current:unknown}).current={focus:()=>focused++};fail=false;h.find(e=>e.type==='button'&&h.text(e).includes('Retry conversation')).props.onClick!();h.render();await h.settle();assert.equal(focused,1);assert.equal(reads,2);assert.equal(h.draft(),'Keep this draft');assert.doesNotMatch(h.text(),/Conversation could not open/);assert.equal(h.find(e=>e.props['aria-label']==='Send message').props.disabled,false);h.send();assert.equal((h.sends[0].payload.context as {code:string}).code,'saved source');h.dispose();
+ let focused=0;(h.find(e=>e.type==='textarea'&&e.props['aria-label']==='Message Orby').props.ref as {current:unknown}).current={focus:()=>focused++};fail=false;h.find(e=>e.type==='button'&&h.text(e).includes('Retry conversation')).props.onClick!();h.render();await h.settle();assert.equal(focused,1);assert.equal(reads,2);assert.equal(h.draft(),'Keep this draft');assert.doesNotMatch(h.text(),/Conversation could not open/);assert.equal(h.find(e=>e.props['aria-label']==='Send message').props.disabled,false);h.send();assert.equal((h.sends[0].payload.context as {code:string}).code,'saved source');h.dispose();
 });
 test('earlier-message clicks share one request and a late failure cannot enter a different thread',async()=>{
  const page=deferred<Reply>();let pageReads=0;const h=harness(undefined,'chat:a',async input=>{
@@ -126,4 +126,29 @@ test('prepending history restores the reading anchor after the messages commit',
  });await h.settle();const node={get scrollHeight(){return h.text().includes('Earlier anchor question')?1600:1000;},scrollTop:120,clientHeight:400};
  (h.find(e=>e.props.className==='room-transcript').props.ref as {current:unknown}).current=node;
  h.find(e=>e.props.className==='room-earlier').props.onClick!();h.render();await h.settle();assert.equal(node.scrollTop,720);h.dispose();
+});
+
+test('an excerpt stays with its draft and an edited retry gets a new request',async()=>{
+ const store=drafts.createWorkspaceDraftStore();
+ const h=harness(store);
+ await h.settle();
+ const attach=h.find(e=>e.type==='button'&&h.text(e)==='Attach excerpt');
+ attach.props.onClick!();h.render();
+ const edit=(value:string)=>{h.find(e=>e.type==='textarea'&&e.props.id==='orby-excerpt').props.onChange!({target:{value}});h.render();};
+ edit('first excerpt');h.edit('Trace this case');h.send();
+ assert.equal(h.sends[0].payload.excerpt,'first excerpt');
+ h.sends[0].reply.resolve(null);await h.settle();
+ h.choose('Beta');await h.settle();assert.equal(store.excerpt('chat:b'),'');
+ h.choose('Alpha');await h.settle();assert.equal(store.excerpt('chat:a'),'first excerpt');
+ edit('second excerpt');h.send();
+ assert.notEqual(h.sends[0].payload.requestId,h.sends[1].payload.requestId);
+ assert.equal(h.sends[1].payload.excerpt,'second excerpt');
+ edit('newer draft excerpt');await h.ack(1);
+ assert.equal(store.excerpt('chat:a'),'newer draft excerpt');
+ h.edit('Another question');h.send();await h.ack(2);
+ assert.equal(store.excerpt('chat:a'),'');
+ h.edit('What comes next?');h.send();
+ assert.equal(h.sends[3].payload.excerpt,undefined);
+ await h.ack(3);
+ h.dispose();
 });

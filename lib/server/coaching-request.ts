@@ -2,7 +2,7 @@ import {aiAvailable} from '@/lib/domain/ai-budget.mjs';
 import {DeferredAiError} from '@/lib/domain/ai-queue';
 import {deferAiJob} from '@/lib/domain/ai-queue';
 import {json,body,version} from '@/lib/server/http';
-import {threadKey,inferHelpIntent,coachingInteraction} from '@/lib/domain/coaching-thread';
+import {threadKey,inferHelpIntent,coachingInteraction,coachingExcerptLimit} from '@/lib/domain/coaching-thread';
 import {load,save,Conflict,snapshot} from '@/lib/server/store';
 import {publicState} from '@/lib/server/credentials';
 import {reply} from '@/lib/server/coach';
@@ -16,16 +16,20 @@ function response(s:Workspace,result:CoachingResult,compact:boolean){
  return json({ok:true,text:latest?.text,messageId:result.messageId,replyId:result.replyId,pendingReason:result.pendingReason,conversationId:latest?.conversationId});
 }
 export async function coachingRequest(r:Request,id:string,compact=false){
- const b=z.object({revision:version.optional(),requestId:z.string().guid().optional(),text:z.string().min(1).max(6000),conversationId:z.string().max(180).optional(),interactionMode:z.enum(['text','voice']).default('text'),inputSource:z.enum(['typed','dictation','voice']).optional(),context:z.object({problemUrl:z.string().url().max(1000).optional(),title:z.string().max(200).optional(),statement:z.string().max(6000).optional(),code:z.string().max(100000).nullable().optional(),visibleCode:z.string().max(10000).optional(),line:z.number().int().positive().optional(),column:z.number().int().positive().optional(),language:z.string().max(100).optional()}).optional(),intent:z.enum(['auto','discuss','debug','reasoning','complexity','hint','solution','review']),taskId:z.string().optional(),fullSolution:z.boolean().default(false)}).parse(await body(r));
+ const b=z.object({revision:version.optional(),requestId:z.string().guid().optional(),text:z.string().min(1).max(6000),excerpt:z.string().max(coachingExcerptLimit).refine(value=>Boolean(value.trim())).optional(),conversationId:z.string().max(180).optional(),interactionMode:z.enum(['text','voice']).default('text'),inputSource:z.enum(['typed','dictation','voice']).optional(),context:z.object({problemUrl:z.string().url().max(1000).optional(),title:z.string().max(200).optional(),statement:z.string().max(6000).optional(),code:z.string().max(100000).nullable().optional(),visibleCode:z.string().max(10000).optional(),line:z.number().int().positive().optional(),column:z.number().int().positive().optional(),language:z.string().max(100).optional()}).optional(),intent:z.enum(['auto','discuss','debug','reasoning','complexity','hint','solution','review']),taskId:z.string().optional(),fullSolution:z.boolean().default(false)}).parse(await body(r));
  if(r.headers.has('X-Orbit-Owner')&&r.headers.get('X-Orbit-Owner')!==id)throw new Error('The paired workspace changed. Reconnect the extension.');
  if(b.intent==='solution'&&!b.fullSolution)throw new Error('Confirm before revealing a full solution.');
- const intent=b.intent==='auto'?inferHelpIntent(b.text):b.intent;if(intent==='solution'&&!b.fullSolution)throw new Error('Confirm before revealing a full solution.');const messageId=crypto.randomUUID(),jobId=b.requestId||crypto.randomUUID(),conversationId=threadKey(b),payload={...b,...coachingInteraction(b),intent,conversationId,userMessageId:messageId};const {code,...context}=b.context||{};let codeKey:string|undefined;
+ const intent=b.intent==='auto'?inferHelpIntent(b.text):b.intent;if(intent==='solution'&&!b.fullSolution)throw new Error('Confirm before revealing a full solution.');const messageId=crypto.randomUUID(),jobId=b.requestId||crypto.randomUUID(),conversationId=threadKey(b);
+ const {code,visibleCode,line,column,...problem}=b.context||{};
+ const context=b.excerpt?problem:{...problem,visibleCode,line,column};
+ const payload={...b,context:b.excerpt&&b.context?problem:b.context,...coachingInteraction(b),intent,conversationId,userMessageId:messageId};
+ let codeKey:string|undefined;
  let s=await load(id),queued=false;
  for(let retry=0;retry<3;retry++){
   const existing=s.jobs.find(j=>j.id===jobId);if(existing)return response(s,{messageId:existing.payload.userMessageId,replyId:existing.payload.replyId,duplicate:true,pendingReason:existing.error},compact);
   if(s.activeCoachRequest&&Date.parse(s.activeCoachRequest.expiresAt)>Date.now())throw new Error('Orby is answering another question. Your draft is preserved; send it when the response finishes.');
-  if(code&&!codeKey)codeKey=await snapshot(id,'coach-'+messageId,code);const revision=s.revision;
-  s.messages.push({id:messageId,role:'user',inputSource:payload.inputSource,interactionMode:payload.interactionMode,text:b.text,timestamp:new Date().toISOString(),taskId:b.taskId,conversationId,context:b.context?{...context,codeKey}:undefined,intent,evidenceIds:[],pending:true});
+  if(!b.excerpt&&code&&!codeKey)codeKey=await snapshot(id,'coach-'+messageId,code);const revision=s.revision;
+  s.messages.push({id:messageId,role:'user',inputSource:payload.inputSource,interactionMode:payload.interactionMode,text:b.text,excerpt:b.excerpt,timestamp:new Date().toISOString(),taskId:b.taskId,conversationId,context:b.context?{...context,codeKey}:undefined,intent,evidenceIds:[],pending:true});
   s.jobs.push({id:jobId,kind:'coaching',payload,status:'running',attempts:1,nextAt:new Date(Date.now()+120000).toISOString()});
   s.activeCoachRequest={id:jobId,expiresAt:new Date(Date.now()+120000).toISOString()};
   try{s=await save(id,s,revision,'Queue coaching request');queued=true;break;}catch(e){if(!(e instanceof Conflict))throw e;s=await load(id);}

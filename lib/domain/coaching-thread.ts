@@ -8,6 +8,7 @@ export function coachingStyle(settings:Pick<Settings,'coachingStyle'>):CoachingS
 
 export type CoachContext={problemUrl?:string;title?:string;statement?:string;code?:string|null;visibleCode?:string;line?:number;column?:number;language?:string};
 export type CoachInputSource='typed'|'dictation'|'voice';
+export const coachingExcerptLimit=2000;
 export function coachingInteraction(input:{inputSource?:CoachInputSource;interactionMode?:'text'|'voice'}){
  const inputSource=input.inputSource||(input.interactionMode==='voice'?'voice':'typed');
  return {inputSource,interactionMode:inputSource==='voice'&&input.interactionMode==='voice'?'voice' as const:'text' as const};

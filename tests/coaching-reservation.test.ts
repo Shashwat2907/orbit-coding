@@ -120,11 +120,12 @@ test('saved coaching previews and Chats preserve the thread when the referenced 
   {id:'question',role:'user',timestamp:'2026-12-01T07:00:00Z',text:'Why did this fail?',intent:'debug',evidenceIds:[],context:{title:'Example Window',problemUrl,codeKey:'owner/old-snapshot'}},
   {id:'reply',role:'assistant',timestamp:'2026-12-01T07:00:01Z',text:'Trace an empty window.',intent:'debug',evidenceIds:[],conversationId},
  ];
- let reads=0,missing=true;
+ let reads=0,missing=true,recovered=false;
  const shared={
   '@/lib/server/http':{owner:async()=>alice,json:Response.json,endpoint:(run:()=>Promise<Response>)=>run()},
   '@/lib/server/store':{load:async(owner:string)=>{assert.equal(owner,alice);return s;},readCode:async(owner:string,key:string)=>{
    assert.equal(owner,alice);assert.equal(key,'owner/old-snapshot');reads++;
+   if(recovered)return 'saved source';
    if(missing)throw new MissingCodeError();
    throw new Error('Storage temporarily offline');
   }},
@@ -144,6 +145,12 @@ test('saved coaching previews and Chats preserve the thread when the referenced 
  assert.deepEqual(detail.messages.map((message:{id:string})=>message.id),['question','reply']);
  missing=false;
  await assert.rejects(getChat(),/Storage temporarily offline/);
+ recovered=true;
+ s.messages.push({id:'excerpt-question',role:'user',timestamp:'2026-12-01T08:00:00Z',text:'Trace this instead.',excerpt:'a single step',intent:'debug',evidenceIds:[],conversationId,context:{title:'Example Window',problemUrl}});
+ const afterExcerpt=await (await getChat()).json() as {messages:{excerpt?:string}[];snapshot:{code?:string;capturedAt:string}};
+ assert.equal(afterExcerpt.messages.at(-1)?.excerpt,'a single step');
+ assert.equal(afterExcerpt.snapshot.code,'saved source');
+ assert.equal(afterExcerpt.snapshot.capturedAt,'2026-12-01T07:00:00Z');
 });
 
 test('Chats returns only saved attempt metadata referenced by assistant messages on the requested page',async()=>{
@@ -174,4 +181,25 @@ test('Chats returns only saved attempt metadata referenced by assistant messages
  assert.equal(latest.before,'question-0');
  const previous=await page('&before='+latest.before);
  assert.deepEqual(previous.attemptEvidence,{[older.id]:{title:older.title,verdict:older.verdict,timestamp:older.timestamp},missing:null});
+});
+
+test('coaching saves the excerpt once and excludes automatic source from the excerpt turn',async()=>{
+ const f=await fixture();
+ try{
+  const url='https://leetcode.com/problems/two-sum/';
+  const excerpt='  left += 1;\n  total -= nums[left];';
+  const context={problemUrl:url,title:'Two Sum',statement:'Find two numbers.',code:'unselected full code',visibleCode:'unselected visible code',line:10};
+  const requestId=crypto.randomUUID();
+  assert.equal((await f.send({requestId,excerpt,context})).status,200);
+  const saved=(await f.repository.load(alice))!;
+  assert.equal(saved.messages[0].excerpt,excerpt);
+  assert.equal(saved.messages[0].context?.codeKey,undefined);
+  assert.equal(saved.messages[1].excerpt,undefined);
+  assert.equal(saved.messages[0].context?.problemUrl,url);
+  assert.equal(saved.jobs[0].payload.excerpt,excerpt);
+  assert.deepEqual(saved.jobs[0].payload.context,{problemUrl:url,title:'Two Sum',statement:'Find two numbers.'});
+  assert.equal((await f.send({requestId,excerpt,context})).status,200);
+  assert.equal(f.requests.length,1);
+  assert.equal((await f.send({excerpt:'x'.repeat(threads.coachingExcerptLimit+1)})).status,422);
+ }finally{await f.close();}
 });

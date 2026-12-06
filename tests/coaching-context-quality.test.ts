@@ -182,3 +182,31 @@ test('a saved coaching style travels to fresh threads and gives priority to the 
  assert.match(prompt(2),/start with one focused question/);
  assert.equal(prompt(3),prompt(0));
 });
+
+test('the model receives the attached excerpt for that turn without automatic attempt or editor code',async()=>{
+ const s=initialWorkspace();s.settings.aiConsent=true;
+ const url='https://leetcode.com/problems/two-sum/';
+ s.attempts=[{id:'saved-attempt',provider:'leetcode',providerId:'1',problemUrl:url,title:'Two Sum',verdict:'Accepted',timestamp:'2026-12-01T00:00:00Z',language:'cpp',assistance:'Unknown',codeKey:'unselected'}];
+ const requests:{systemInstruction:{parts:{text:string}[]};contents:{parts:{text:string}[]}[]}[]=[];
+ const coach=moduleAt<typeof import('../lib/server/coach.ts')>('lib/server/coach.ts',{
+  './coaching-stream':streaming,'../domain/coaching-attempts':attemptsLookup,'./code-unavailable':unavailable,
+  '../domain/coaching-thread':threads,'../domain/coaching-changes':changes,'../domain/problem-history':history,
+  '../domain/editor-context':editor,'../domain/ai-queue':queue,'../domain/ai-budget.mjs':budget,
+  './gemini':{coachingModel:()=> 'test-model'},'./credentials':{config:async()=>({GEMINI_API_KEY:'fixture-key'})},
+  './store':{readCode:async()=>{throw new Error('No saved source should be read');}},
+ },{AbortSignal,fetch:async(_url:string,options:RequestInit)=>{
+  requests.push(JSON.parse(String(options.body)));
+  return Response.json({candidates:[{content:{parts:[{text:'Trace one input.'}]}}]});
+ }});
+ const conversationId='chat:00000000-0000-4000-8000-000000000001';
+ const question={text:'Explain this step',intent:'reasoning',conversationId,fullSolution:false};
+ await coach.reply(s,'owner',{...question,excerpt:'left += 1;',context:{problemUrl:url,title:'Two Sum',code:'unselected source'}});
+ const first=requests[0].contents.at(-1)!.parts[0].text;
+ assert.match(first,/"excerpt":"left \+= 1;"/);
+ assert.match(first,/"title":"Two Sum"/);
+ assert.match(first,/"evidence":\[\],"codes":\[\]/);
+ assert.doesNotMatch(first,/unselected source/);
+ assert.deepEqual(Array.from(s.messages.at(-1)!.evidenceIds),[]);
+ await coach.reply(s,'owner',{...question,text:'Give me a general hint.'});
+ assert.doesNotMatch(JSON.stringify(requests[1]),/left \+= 1;/);
+});
