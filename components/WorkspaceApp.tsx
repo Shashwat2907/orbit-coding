@@ -16,7 +16,7 @@ import type {Workspace,Task,Check as LearningCheck,Proposal,Message} from '@/lib
 import {today,complete} from '@/lib/domain/planning';
 import TodayWorkspace from './TodayWorkspace';
 import RoadmapWorkspace from './RoadmapWorkspace';
-import TrackerBrowser from './TrackerBrowser';
+import TrackerBrowser,{defaultTrackerView,type TrackerView} from './TrackerBrowser';
 import TrackerAddProblem from './TrackerAddProblem';
 import TrackerAddResource from './TrackerAddResource';
 import TrackerResources from './TrackerResources';
@@ -66,9 +66,15 @@ const duration=(minutes:number)=>minutes>=60?`${Math.floor(minutes/60)}h${minute
 const statusLabel=(s:string)=>s.replace(/_/g,' ').replace(/^./,c=>c.toUpperCase());
 export default function WorkspaceApp({initial,attachmentOwner}:{initial:Workspace;attachmentOwner?:string}){
  const [draftStore]=useState(createWorkspaceDraftStore);
+ const [trackerViews,setTrackerViews]=useState({problems:defaultTrackerView,attempts:defaultTrackerView});
+
  useEffect(()=>{let listening=false;const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};const update=()=>{const dirty=hasWorkspaceDrafts(draftStore.getSnapshot());if(dirty===listening)return;listening=dirty;if(dirty)window.addEventListener('beforeunload',warn);else window.removeEventListener('beforeunload',warn);};update();const stop=draftStore.subscribe(update);return()=>{stop();window.removeEventListener('beforeunload',warn);};},[draftStore]);
  const [selectedListId,setSelectedListId]=useState(''),[listDirty,setListDirty]=useState(false);
  const [adjustingProposal,setAdjustingProposal]=useState<Proposal|null>(null);const [s,setS]=useState(initial),[view,setView]=useState('Dashboard'),[day,setDay]=useState(today()),[detail,setDetail]=useState<{kind:string;id:string;attemptId?:string;associationWarning?:string}|null>(null),[searchOpen,setSearchOpen]=useState(false),[coachOpen,setCoachOpen]=useState(false),[question,setQuestion]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[settingsOpen,setSettingsOpen]=useState(false),[filter,setFilter]=useState('all'),[trackerQuery,setTrackerQuery]=useState(''),[trackerTab,setTrackerTab]=useState<TrackerTab>('problems'),[proposal,setProposal]=useState<Proposal|null>(null),[connection,setConnection]=useState<string|null>(null),[attemptCodes,setAttemptCodes]=useState<Record<string,string>>({}),[diffOpen,setDiffOpen]=useState(false);
+ const updateTrackerView=useCallback((patch:Partial<TrackerView>)=>{
+  if(trackerTab!=='problems'&&trackerTab!=='attempts')return;
+  setTrackerViews(current=>({...current,[trackerTab]:{...current[trackerTab],...patch}}));
+ },[trackerTab]);
  const [reviewScope,setReviewScope]=useState<'practice'|'contests'>('practice');
  const [practiceOpen,setPracticeOpen]=useState(false),[practiceReturn,setPracticeReturn]=useState<typeof detail>(null);
  const [revisionExercise,setRevisionExercise]=useState<{problemId:string;calendarTaskId?:string;origin:typeof detail}|null>(null);
@@ -231,7 +237,7 @@ export default function WorkspaceApp({initial,attachmentOwner}:{initial:Workspac
    </details>
   </div>
   {nextRevision&&<div className="revision-due-prompt"><span><strong>Revision due</strong> · {nextRevision.title}</span><button type="button" className="button secondary" disabled={busy} onClick={()=>startRevision(nextRevision.id,nextRevision.taskId)}>Revise</button></div>}
-  {(trackerTab==='problems'||trackerTab==='attempts')?<TrackerBrowser kind={trackerTab} revision={s.revision} open={open} mutate={mutate} busy={busy} lists={s.revisionLists||[]} bookmark={id=>setDetail({kind:'bookmark',id})}/>
+  {(trackerTab==='problems'||trackerTab==='attempts')?<TrackerBrowser kind={trackerTab} view={trackerViews[trackerTab]} updateView={updateTrackerView} revision={s.revision} open={open} mutate={mutate} busy={busy} lists={s.revisionLists||[]} bookmark={id=>setDetail({kind:'bookmark',id})}/>
    :trackerTab==='lists'?<RevisionLists s={s} busy={busy} mutate={mutate} open={open} revise={startRevision} selectedId={selectedListId} select={setSelectedListId} onDirty={setListDirty} reviewPlan={setProposal}/>
    :trackerTab==='resources'?<TrackerResources tasks={s.tasks} open={open}/>
    :trackerTab==='development'?<DevelopmentWorkspace s={s} close={closeDetail} open={open} mutate={mutate}/>

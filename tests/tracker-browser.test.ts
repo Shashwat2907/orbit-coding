@@ -5,16 +5,17 @@ type ElementProps=Record<string,unknown>&{children?:unknown;onClick?:()=>unknown
 type Element={type:unknown;props:ElementProps};
 type Reply={ok:boolean;json:()=>Promise<unknown>};
 function deferred<T>(){let resolve!:(value:T)=>void,reject!:(reason:Error)=>void;const promise=new Promise<T>((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject};}
-function harness(){
+function harness(views?:Record<string,Record<string,string|number>>,kind='problems'){
  const states:unknown[]=[],effects:{deps:unknown[];cleanup?:()=>void}[]=[],timers=new Map<number,()=>void>(),pending:(()=>void)[]=[],requests:{url:URL;signal:AbortSignal;response:ReturnType<typeof deferred<Reply>>}[]=[],opened:unknown[]=[],mutation=deferred<unknown>();let cursor=0,id=0,tree:Element;
  const element=(type:unknown,props:Element['props'])=>({type,props});
  const react={useRef:(value:unknown)=>({current:value}),useState:(initial:unknown)=>{const i=cursor++;if(!(i in states))states[i]=initial;return [states[i],(v:unknown)=>{states[i]=typeof v==='function'?v(states[i]):v;}];},useEffect:(effect:()=>void|(()=>void),deps:unknown[])=>{const i=cursor++,old=effects[i];if(!old||deps.some((v,j)=>!Object.is(v,old.deps[j]))){old?.cleanup?.();effects[i]={deps};pending.push(()=>{effects[i].cleanup=effect()||undefined;});}}};
- const component=moduleAt<{default:(p:Record<string,unknown>)=>Element}>('components/TrackerBrowser.tsx',{
+ const {default:component,defaultTrackerView}=moduleAt<{default:(p:Record<string,unknown>)=>Element;defaultTrackerView:Record<string,string|number>}>('components/TrackerBrowser.tsx',{
   react,'react/jsx-runtime':{jsx:element,jsxs:element},'./OrbitSelect':{default:'select'},'lucide-react':Object.fromEntries(['ArrowUpRight','Search','SlidersHorizontal','RefreshCw','Bookmark'].map(k=>[k,k])),
   '@/lib/domain/problem-metadata':{problemTopics:()=>['Array'],platformProblem:()=>true},'@/lib/domain/revision-lists':{listMembership:()=>[]},'./PlatformIcon':{default:'icon'},'@/lib/domain/personal-difficulty':{personalDifficulty:()=> 'Medium'},
- },{URLSearchParams,AbortController,setTimeout:(fn:()=>void)=>{timers.set(++id,fn);return id;},clearTimeout:(key:number)=>timers.delete(key),fetch:(url:string,{signal}:{signal:AbortSignal})=>{const response=deferred<Reply>();requests.push({url:new URL(url,'https://orbit.invalid'),signal,response});return response.promise;}}).default;
- const props={kind:'problems',revision:1,busy:false,open:(...args:unknown[])=>opened.push(args),bookmark:(id:string)=>opened.push(['bookmark',id]),mutate:()=>mutation.promise};
- const render=()=>{cursor=0;tree=component(props);while(pending.length)pending.shift()!();return tree;};
+ },{URLSearchParams,AbortController,setTimeout:(fn:()=>void)=>{timers.set(++id,fn);return id;},clearTimeout:(key:number)=>timers.delete(key),fetch:(url:string,{signal}:{signal:AbortSignal})=>{const response=deferred<Reply>();requests.push({url:new URL(url,'https://orbit.invalid'),signal,response});return response.promise;}});
+ const saved=views??{problems:{...defaultTrackerView},attempts:{...defaultTrackerView}};
+ const props={kind,revision:1,busy:false,open:(...args:unknown[])=>opened.push(args),bookmark:(id:string)=>opened.push(['bookmark',id]),mutate:()=>mutation.promise,view:saved[kind],updateView:(patch:Record<string,string|number>)=>{saved[props.kind]={...saved[props.kind],...patch};}};
+ const render=()=>{cursor=0;props.view=saved[props.kind];tree=component(props);while(pending.length)pending.shift()!();return tree;};
  const nodes=(node:unknown=tree):Element[]=>Array.isArray(node)?node.flatMap(value=>nodes(value??null)):node&&typeof node==='object'&&'props' in node?[node as Element,...nodes((node as Element).props.children??null)]:[];
  const text=(node:unknown=tree):string=>Array.isArray(node)?node.map(value=>text(value??null)).join(' '):node&&typeof node==='object'&&'props' in node?text((node as Element).props.children??null):typeof node==='string'||typeof node==='number'?String(node):'';
  const find=(predicate:(e:Element)=>boolean)=>{const node=nodes().find(predicate);assert.ok(node,'Expected control');return node;};
@@ -89,5 +90,39 @@ test('active filters can be removed separately or cleared without resetting sear
  assert.equal(params.get('query'),'two sum');
  assert.equal(params.get('sort'),'title');
  assert.equal(h.nodes().some(e=>e.props['aria-label']==='Active filters'),false);
+ h.dispose();
+});
+
+test('Problems and Attempts retain independent searches and pages across switching and remounting',async()=>{
+ const defaults={query:'',platform:'all',status:'all',company:'',topic:'',difficulty:'',sort:'recent',offset:0};
+ const views={problems:{...defaults},attempts:{...defaults}};
+ const h=harness(views);
+ h.change('Search tracker','arrays');h.change('Platform','leetcode');h.change('Order','title');h.tick();
+ await h.answer(0,page());h.button('Next').props.onClick!();h.render();h.tick();
+ await h.answer(1,page('Last array',{next:null}));
+ h.props.kind='attempts';h.render();h.tick();
+ assert.equal(h.requests[2].url.searchParams.get('query'),'');
+ h.change('Search tracker','graphs');h.tick();
+ assert.equal(h.requests[3].url.searchParams.get('kind'),'attempts');
+ assert.equal(h.requests[3].url.searchParams.get('query'),'graphs');
+ h.dispose();
+ const reopened=harness(views);reopened.tick();
+ assert.equal(reopened.requests[0].url.searchParams.get('query'),'arrays');
+ assert.equal(reopened.requests[0].url.searchParams.get('platform'),'leetcode');
+ assert.equal(reopened.requests[0].url.searchParams.get('sort'),'title');
+ assert.equal(reopened.requests[0].url.searchParams.get('offset'),'40');
+ assert.equal(views.attempts.query,'graphs');
+ reopened.dispose();
+});
+
+test('a remembered out-of-range page falls back to the last available page',async()=>{
+ const h=harness({problems:{query:'array',platform:'all',status:'all',company:'',topic:'',difficulty:'',sort:'title',offset:120}});
+ h.tick();assert.equal(h.requests[0].url.searchParams.get('offset'),'120');
+ await h.answer(0,page('',{total:41,records:[],next:null}));
+ assert.doesNotMatch(h.text(),/No matching records/);
+ h.tick();assert.equal(h.requests[1].url.searchParams.get('offset'),'40');
+ assert.equal(h.requests[1].url.searchParams.get('query'),'array');
+ await h.answer(1,page('Last available',{next:null}));
+ assert.match(h.text(),/41–41 of 41/);
  h.dispose();
 });
