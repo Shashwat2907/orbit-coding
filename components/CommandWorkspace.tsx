@@ -16,7 +16,7 @@ import Dialog from './Dialog';
 import Orby from './Orby';
 import LearningResponse from './LearningResponse';
 
-export type ChatHandoff={key:string;draft:string;source:DraftSource;includeContext:boolean;taskId?:string;context?:CoachContext};
+export type ChatHandoff={key:string;draft:string;source:DraftSource;includeContext:boolean;preferSavedContext?:boolean;taskId?:string;context?:CoachContext};
 type Props={draftStore?:WorkspaceDraftStore;instant?:boolean;s:Workspace;context?:Task;problemContext?:CoachContext;savedConversationId?:string;initialMode:CommandMode;initialText?:string;onDraftChange:(text:string)=>void;close:()=>void;open:(kind:string,id:string)=>void;mutate:(path:string,payload:Record<string,unknown>,method?:string,progress?:CoachingProgress)=>Promise<Workspace|null>;chats:(handoff:ChatHandoff)=>void;configure:(draft:string)=>void;propose:()=>void};
 export default function CommandWorkspace({draftStore,instant=false,s,context,problemContext,savedConversationId,initialMode,initialText='',onDraftChange,close,open,mutate,configure,propose,chats}:Props){
  const [localDraftStore]=useState(createWorkspaceDraftStore),store=draftStore||localDraftStore;

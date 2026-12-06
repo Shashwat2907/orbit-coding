@@ -15,7 +15,8 @@ function harness(draftStore?:workspaceDrafts.WorkspaceDraftStore,initialAttemptI
  for(const name of ['PracticeReviewControls','ProblemTopics','ProblemBookmarks','ReviewFeedback','OrbitSelect','PersonalEditorial','SelectionIndicator','Dialog','ProblemReplay','LearningResponse','PlatformIcon'])dependencies['./'+name]={default:name};
  const component=moduleAt<{default:(p:Record<string,unknown>)=>Element}>('components/ProblemWorkspace.tsx',dependencies,{AbortController,encodeURIComponent,fetch:(input:string,options?:{signal?:AbortSignal})=>{const reply=deferred<{ok:boolean;json:()=>Promise<unknown>}>();reads.push({url:new URL(input,'https://orbit.test'),signal:options?.signal,reply});return reply.promise;},setInterval:(fn:()=>void)=>{refresh=fn;return 1;},clearInterval:()=>{},window:{addEventListener:(name:string,fn:(e:{preventDefault:()=>void;returnValue:string})=>void)=>{if(name==='beforeunload')unload.add(fn);},removeEventListener:(name:string,fn:(e:{preventDefault:()=>void;returnValue:string})=>void)=>{if(name==='beforeunload')unload.delete(fn);}},document:{addEventListener:()=>{},removeEventListener:()=>{}}}).default;
  const problem={id:'p',title:'Two Sum',notes:'Saved baseline',url:'https://leetcode.com/problems/two-sum/'} as Problem;
- const props={problem,draftStore,initialAttemptId,busy:false,close:()=>{},mutate:async(_path:string,payload:Record<string,unknown>)=>{const reply=deferred<Workspace|null>();mutations.push({payload,reply});return reply.promise;}};
+ const opened:Problem[]=[];
+ const props={problem,continueConversation:(target:Problem)=>opened.push(target),draftStore,initialAttemptId,busy:false,close:()=>{},mutate:async(_path:string,payload:Record<string,unknown>)=>{const reply=deferred<Workspace|null>();mutations.push({payload,reply});return reply.promise;}};
  const render=()=>{let cycles=0;do{dirty=false;cursor=0;tree=component(props);if(++cycles>15)throw Error('Render did not settle');while(pending.length)pending.shift()!();}while(dirty);return tree;};
  const nodes=(v:unknown=tree):Element[]=>Array.isArray(v)?v.flatMap(x=>nodes(x??null)):v&&typeof v==='object'&&'props' in v?[v as Element,...nodes((v as Element).props.children??null)]:[];
  const text=(v:unknown=tree):string=>Array.isArray(v)?v.map(x=>text(x??null)).join(' '):v&&typeof v==='object'&&'props' in v?text((v as Element).props.children??null):typeof v==='string'||typeof v==='number'?String(v):'';
@@ -26,7 +27,7 @@ function harness(draftStore?:workspaceDrafts.WorkspaceDraftStore,initialAttemptI
  const click=(name:string)=>{const result=button(name).props.onClick!();render();return result;};
  const settle=async()=>{for(let i=0;i<8;i++)await Promise.resolve();render();};
  const saved=async(index=0)=>{const notes=mutations[index].payload.notes as string;props.problem={...props.problem,notes};mutations[index].reply.resolve({problems:[props.problem]} as Workspace);await settle();};
- const answer=async(index:number,value:unknown,ok=true)=>{reads[index].reply.resolve({ok,json:async()=>value});await settle();};render();return {renderBeforeEffects:()=>{cursor=0;tree=component(props);},answer,reads,refresh:()=>{refresh();render();},props,render,nodes,text,find,button,edit,incoming,click,settle,saved,mutations,unload,draft:()=>find(e=>e.type==='textarea').props.value,closeAllowed:()=>tree.props.beforeClose as ()=>boolean,dispose:()=>effects.forEach(e=>e?.cleanup?.())};
+ const answer=async(index:number,value:unknown,ok=true)=>{reads[index].reply.resolve({ok,json:async()=>value});await settle();};render();return {opened,renderBeforeEffects:()=>{cursor=0;tree=component(props);},answer,reads,refresh:()=>{refresh();render();},props,render,nodes,text,find,button,edit,incoming,click,settle,saved,mutations,unload,draft:()=>find(e=>e.type==='textarea').props.value,closeAllowed:()=>tree.props.beforeClose as ()=>boolean,dispose:()=>effects.forEach(e=>e?.cleanup?.())};
 }
 
 function attempt(id:string){return {id,verdict:'Accepted',timestamp:'2026-11-07T10:00:00Z',language:'cpp',provider:'leetcode',codeKey:id};}
@@ -75,4 +76,14 @@ test('background refresh prevents mixing an earlier page from the prior snapshot
 test('switching selection hides prior code before the next effect runs',async()=>{
  const h=harness();await h.answer(0,labelled());await h.answer(1,comparison('a'));
  h.find(e=>e.type==='button'&&h.text(e).includes('Accepted b')).props.onClick!();h.renderBeforeEffects();assert.doesNotMatch(code(h),/source_a/);h.render();h.dispose();
+});
+
+test('journal hands off the problem directly and protects unsaved notes',async()=>{
+ const h=harness();
+ await h.answer(0,page([]));
+ h.click('With Orby');h.click('Ask Orby about this problem');
+ assert.equal(h.opened.length,1);assert.equal(h.opened[0].url,'https://leetcode.com/problems/two-sum/');
+ h.click('My notes');h.edit('Unsaved next approach');h.click('With Orby');h.click('Ask Orby about this problem');
+ assert.equal(h.opened.length,1);assert.match(h.text(),/You have unsaved notes/);
+ h.dispose();
 });
