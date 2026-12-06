@@ -12,7 +12,7 @@ import {BACKUP_GZIP_TYPE,compressBackup,readBackupTransfer} from '@/lib/domain/b
 import {dashboardPlanAction} from '@/lib/domain/dashboard';
 import {Profiler,useState,useEffect,useLayoutEffect,useRef,useCallback,type ReactNode} from 'react';
 import {MessagesSquare,LayoutDashboard,Route,ChartNoAxesCombined,ListChecks,UserRound,Search,Sun,Moon,ArrowUpRight,ArrowRight,ChevronRight,CalendarDays,ExternalLink,Settings2,Plus,RefreshCw,Download,X,CheckCircle2,AlertCircle,Code2,Link2,ShieldCheck} from 'lucide-react';
-import type {Workspace,Task,Check as LearningCheck,Proposal} from '@/lib/domain/types';
+import type {Workspace,Task,Check as LearningCheck,Proposal,Message} from '@/lib/domain/types';
 import {today,complete} from '@/lib/domain/planning';
 import TodayWorkspace from './TodayWorkspace';
 import RoadmapWorkspace from './RoadmapWorkspace';
@@ -288,7 +288,7 @@ export default function WorkspaceApp({initial}:{initial:Workspace}){
  {detail?.kind==='add-resource'&&<TrackerAddResource busy={busy} close={closeDetail} open={open} mutate={mutate}/>}
  {detail?.kind==='add-problem'&&<TrackerAddProblem busy={busy} close={closeDetail} open={open} mutate={mutate}/>}
  {detail?.kind==='attempt'&&<AttemptForm mutate={mutate} busy={busy} close={closeDetail}/>}
- {detail?.kind==='conversation'&&<ConversationRecord id={detail.id} close={closeDetail} continueWith={record=>{const url=new URL(location.href);url.searchParams.set('chat',record.selected.conversationId||'general');history.replaceState(null,'',url);closeDetail();navigate('Chats');}}/>}
+ {detail?.kind==='conversation'&&<ConversationRecord key={detail.id} id={detail.id} close={closeDetail} continueWith={key=>navigate('Chats',key)}/>}
  {detail?.kind==='session'&&<SessionRecord id={detail.id} close={closeDetail}/>}
  {detail?.kind==='development'&&<DevelopmentWorkspace s={s} selectedId={detail.id} close={closeDetail} open={open} mutate={mutate} dialogOnly/>}
  {detail?.kind==='attempt-view'&&(()=>{const a=s.attempts.find(a=>a.id===detail.id);if(!a)return null;const prev=s.attempts.filter(x=>x.problemUrl===a.problemUrl&&x.timestamp<a.timestamp).sort((a,b)=>b.timestamp.localeCompare(a.timestamp))[0];return <Dialog title={a.title+' · '+a.verdict} onClose={closeDetail} wide variant="inspector"><p>{a.provider} · {a.language} · {a.runtime||'Runtime unavailable'} · {a.memory||'Memory unavailable'}</p><p className="quiet-note">Submission timing is not active solving time. Assistance: {a.assistance}.</p>{prev&&<button className="button secondary" onClick={()=>{setDiffOpen(!diffOpen);fetch('/api/tracker?attempt='+prev.id).then(r=>r.json()).then((d:any)=>setAttemptCodes(c=>({...c,[prev.id]:d.code||''})));}}>Compare previous attempt</button>}{diffOpen&&prev?<div className="diff-view"><p className="quiet-note">{prev.verdict} → {a.verdict}. Line differences do not establish semantic improvement by themselves.</p>{attemptCodes[prev.id]&&attemptCodes[a.id]?<pre>{diffLines(attemptCodes[prev.id],attemptCodes[a.id]).map((line,i)=><span className={'diff-line '+line.type} key={i}>{line.type==='added'?'+':line.type==='removed'?'-':' '} {line.text}{'\n'}</span>)}</pre>:<p>Both captured sources are needed for an accurate comparison.</p>}</div>:<pre className="source-code">{attemptCodes[a.id]||'Source code was not captured. Use the extension for future attempts.'}</pre>}<a className="text-button" href={a.problemUrl} target="_blank" rel="noreferrer">Open problem<ExternalLink size={14}/></a></Dialog>;})()}
@@ -302,7 +302,29 @@ function AttemptForm({busy,mutate,close}:EditorProps){const [title,setTitle]=use
 
 function SessionRecord({id,close}:{id:string;close:()=>void}){const [session,setSession]=useState<any>(null),[error,setError]=useState('');useEffect(()=>{const controller=new AbortController();fetch('/api/sessions?id='+encodeURIComponent(id),{signal:controller.signal}).then(async r=>{const data:any=await r.json();if(!r.ok)throw new Error(data.error);setSession(data);}).catch(e=>{if(e.name!=='AbortError')setError(e.message);});return()=>controller.abort();},[id]);return <Dialog title={session?.title||'Session record'} onClose={close}>{error?<p role="alert">{error}</p>:session?<><p className="detail-meta">{new Date(session.startedAt).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} · {duration(session.seconds/60)} recorded effort</p><h3>Closing reflection</h3><p>{session.reflection||'No reflection recorded.'}</p><p className="quiet-note">Assistance: {session.assistance||'Unknown'}. Submission timing remains a separate measure.</p></>:<p role="status">Loading session…</p>}</Dialog>;}
 
-function ConversationRecord({id,close,continueWith}:{id:string;close:()=>void;continueWith:(record:any)=>void}){const [record,setRecord]=useState<any>(null),[error,setError]=useState('');useEffect(()=>{const controller=new AbortController();fetch('/api/coach?message='+encodeURIComponent(id),{signal:controller.signal}).then(async r=>{const data:any=await r.json();if(!r.ok)throw new Error(data.error);setRecord(data);}).catch(e=>{if(e.name!=='AbortError')setError(e.message);});return()=>controller.abort();},[id]);return <Dialog title="Coaching context" onClose={close}>{error?<p role="alert">{error}</p>:!record?<p role="status">Loading the saved exchange…</p>:<><p className="quiet-note">{new Date(record.selected.timestamp).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} · {record.selected.intent||'Discussion'}</p><div className="recorded-conversation">{record.context.map((message:any)=><div key={message.id} className={'message '+message.role} data-selected={message.id===id}><strong>{message.role==='user'?'You':'Orby'}</strong>{message.role==='assistant'?<LearningResponse text={message.text}/>:<p>{message.text}</p>}{message.pending&&<small>Response queued · tracking continues</small>}</div>)}</div><div className="dialog-actions"><button className="button primary" onClick={()=>continueWith(record)}>Continue this conversation<ArrowUpRight size={16}/></button></div></>}</Dialog>;}
+type SavedExchange={selected:Message;context:Message[];conversationId:string};
+function ConversationRecord({id,close,continueWith}:{id:string;close:()=>void;continueWith:(key:string)=>void}){
+ const [record,setRecord]=useState<SavedExchange|null>(null),[error,setError]=useState('');
+ useEffect(()=>{
+  const controller=new AbortController();
+  fetch('/api/coach?snapshot=omit&message='+encodeURIComponent(id),{signal:controller.signal}).then(async response=>{
+   if(!response.ok){
+    const data=await response.json() as {error?:string};
+    throw new Error(data.error||'The saved conversation couldn’t load.');
+   }
+   setRecord(await response.json() as SavedExchange);
+  }).catch(e=>{if(e.name!=='AbortError')setError(e.message);});
+  return()=>controller.abort();
+ },[id]);
+ return <Dialog title="Coaching context" onClose={close}>{error?<p role="alert">{error}</p>:!record?<p role="status">Loading the saved exchange…</p>:<>
+  <p className="quiet-note">{new Date(record.selected.timestamp).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} · {record.selected.intent||'Discussion'}</p>
+  <div className="recorded-conversation">{record.context.map(message=><div key={message.id} className={'message '+message.role} data-selected={message.id===id}>
+   <strong>{message.role==='user'?'You':'Orby'}</strong>{message.role==='assistant'?<LearningResponse text={message.text}/>:<p>{message.text}</p>}
+   {message.pending&&<small>Response queued · tracking continues</small>}
+  </div>)}</div>
+  <div className="dialog-actions"><button className="button primary" onClick={()=>continueWith(record.conversationId)}>Continue this conversation<ArrowUpRight size={16}/></button></div>
+ </>}</Dialog>;
+}
 
 function TaskBrowser({tasks,open,close}:{tasks:Task[];open:(kind:string,id:string)=>void;close:()=>void}){const [query,setQuery]=useState(''),[track,setTrack]=useState('all'),[limit,setLimit]=useState(40);const found=tasks.filter(t=>(track==='all'||t.track===track)&&(t.title+' '+t.topic+' '+t.id).toLowerCase().includes(query.toLowerCase()));return <Dialog title="All tasks" onClose={close} wide><div className="tracker-toolbar"><label className="inline-search"><Search size={16}/><input value={query} onChange={e=>{setQuery(e.target.value);setLimit(40);}} aria-label="Find a task, topic or ID" placeholder="Find a task, topic or ID…"/></label><div className="segmented">{[['all','Both'],['dsa','DSA'],['web','Dev']].map(([id,label])=><button key={id} aria-pressed={track===id} className={track===id?'selected':''} onClick={()=>{setTrack(id);setLimit(40);}}>{label}</button>)}</div></div><p className="quiet-note">{found.length} matching tasks</p><div className="task-list">{found.slice(0,limit).map(t=><button className="task-row" key={t.id} onClick={()=>open('task',t.id)}><span className="task-copy"><strong>{t.title}</strong><small>{t.topic} · {dateLabel(t.date,{day:'numeric',month:'short'})}</small></span><span className="status">{statusLabel(t.status)}</span><ChevronRight size={16}/></button>)}</div>{found.length>limit&&<button className="button secondary" onClick={()=>setLimit(n=>n+40)}>Show more tasks</button>}</Dialog>;}
 

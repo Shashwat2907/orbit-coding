@@ -1,33 +1,48 @@
 import {readCoachingStream} from './coaching-stream';
 import type {AiRequestLifecycle} from './ai-request';
 import {threadKey,threadMessages,modelHistory,coachingInteraction,type CoachContext,type CoachInputSource} from '../domain/coaching-thread';
-import {recentCoachingSolve} from '../domain/coaching-attempts';
+import {recentCoachingSolve,topicCoachingAttempts} from '../domain/coaching-attempts';
 import {MissingCodeError} from './code-unavailable';
 import {coachingChanges} from '../domain/coaching-changes';
 import {problemIdentity} from '../domain/problem-history';
 import {editorContext} from '../domain/editor-context';
 import {coachingModel} from './gemini';
-import type {Workspace} from '../domain/types';
+import type {Attempt,Workspace} from '../domain/types';
 import {config} from './credentials';
 import {readCode} from './store';
 import {DeferredAiError} from '../domain/ai-queue';
 import {aiAvailable,useAi as reserveAiAllowance} from '../domain/ai-budget.mjs';
+const displayVerdict=(attempt:Attempt)=>attempt.verdict.replace(/_/g,' ').toLowerCase().replace(/^ok$/,'accepted');
+const displayTitle=(title:string)=>title.replace(/[\r\n\x00-\x1f]/g,' ').replace(/[\\`*_\[\]<>$]/g,'').slice(0,200)||'Untitled problem';
+
 export async function reply(s:Workspace,owner:string,input:{text:string;intent:string;taskId?:string;conversationId?:string;context?:CoachContext;fullSolution:boolean;interactionMode?:'text'|'voice';inputSource?:CoachInputSource;userMessageId?:string},lifecycle:AiRequestLifecycle={}){
  if(input.intent==='solution'&&!input.fullSolution)throw new Error('Confirm that you want a complete solution before requesting it.');
  const task=s.tasks.find(t=>t.id===input.taskId),key=threadKey(input);
- const recent=!input.context?.problemUrl&&!task&&input.intent!=='solution'?recentCoachingSolve(s,input.text):undefined;
+ const canLookUp=!input.context?.problemUrl&&!task&&input.intent!=='solution';
+ const recent=canLookUp?recentCoachingSolve(s,input.text):undefined;
+ const topic=canLookUp&&!recent?topicCoachingAttempts(s,input.text):undefined;
  const context:CoachContext|undefined=recent?.context??input.context;
  const previousQuestion=recent?undefined:threadMessages(s.messages,key,input.userMessageId).filter(m=>m.role==='user'&&m.context?.codeKey).at(-1);
  const savedStatement=recent?undefined:threadMessages(s.messages,key,input.userMessageId).filter(m=>m.context?.statement).at(-1)?.context?.statement;
  const attempts=recent?.attempts??s.attempts.filter(a=>context?.problemUrl?problemIdentity(a.problemUrl)===problemIdentity(context.problemUrl):task&&a.taskId===task.id).sort((a,b)=>a.timestamp.localeCompare(b.timestamp)).slice(-3);
  const interaction=coachingInteraction(input);
- function finish(text:string,usedProvider:boolean){
-  const timestamp=new Date().toISOString(),evidenceIds=attempts.map(a=>a.id);
+ function finish(text:string,usedProvider:boolean,records=attempts){
+  const timestamp=new Date().toISOString(),evidenceIds=records.map(a=>a.id);
   let message=s.messages.find(m=>m.id===input.userMessageId);
-  if(!message){message={id:crypto.randomUUID(),role:'user',...interaction,text:input.text,timestamp,taskId:input.taskId,conversationId:key,intent:input.intent,evidenceIds};s.messages.push(message);}else{message.pending=false;Object.assign(message,interaction);if(recent)message.evidenceIds=evidenceIds;}
+  if(!message){message={id:crypto.randomUUID(),role:'user',...interaction,text:input.text,timestamp,taskId:input.taskId,conversationId:key,intent:input.intent,evidenceIds};s.messages.push(message);}else{message.pending=false;Object.assign(message,interaction);if(recent||topic)message.evidenceIds=evidenceIds;}
   s.messages.push({id:crypto.randomUUID(),role:'assistant',...interaction,text,timestamp,taskId:input.taskId,conversationId:key,context:message.context,intent:input.intent,evidenceIds,assistance:input.intent==='solution'?'solution':input.intent==='hint'?'hint':'discussion'});
   if(usedProvider)s.connections.find(c=>c.id==='gemini')!.status='synced';
   return text;
+ }
+ if(topic){
+  lifecycle.signal?.throwIfAborted();
+  if(!topic.matches.length)return finish('I couldn’t match “'+topic.label+'” to any of your saved attempts using Tracker’s topic tags. Which problem should I look up? You can open its journal and ask from there.',false,[]);
+  const rows=topic.matches.map(({problem,attempts,total})=>{
+   const journal='/?view=tracker&kind=problem&record='+encodeURIComponent(problem.id);
+   const sequence=attempts.map(displayVerdict).join(' → ');
+   return '- ['+displayTitle(problem.title)+']('+journal+') · '+(total>attempts.length?'latest saved verdicts':'saved verdicts')+' '+sequence;
+  });
+  return finish('Here’s what Tracker recorded for your recent attempts tagged **'+topic.label+'**.\n\n'+rows.join('\n')+'\n\nOpen a problem journal to see which submissions have code. The verdicts show what the judge reported. Comparing your approach takes two saved code snapshots from the same problem.',false,topic.matches.flatMap(match=>match.attempts));
  }
  // At most four independent snapshots; keep the cache inside this owner/request.
  const sources=new Map<string,Promise<string>>();
@@ -42,8 +57,8 @@ export async function reply(s:Workspace,owner:string,input:{text:string;intent:s
  ]);
  if(recent&&(!codes.at(-1)?.code||!codes.slice(0,-1).some(a=>a.code))){
   lifecycle.signal?.throwIfAborted();
-  const title=(recent.context?.title||'an untitled problem').replace(/[\\`*_\[\]<>]/g,'').slice(0,200);
-  const verdicts=attempts.map(a=>a.verdict.replace(/_/g,' ').toLowerCase().replace(/^ok$/,'accepted'));
+  const title=displayTitle(recent.context?.title||'Untitled problem');
+  const verdicts=attempts.map(displayVerdict);
   const prefix=recent.total!==undefined&&recent.total>attempts.length?'Latest saved verdicts':'Saved verdicts';
   const recap='Your latest saved '+recent.label+' solve is **'+title+'**. '+prefix+': '+verdicts.join(' → ')+'.';
   const limit=attempts.length<2?'Orbit has only one saved submission in this solve sequence.':'Orbit has too little saved code to tell what changed between those submissions.';

@@ -31,3 +31,11 @@ test('spoken phrasing retains pauses and pronounces code and math without reciti
 test('spoken long replies end at a phrase boundary with a written-reply handoff',()=>{
  const text=spokenResponse('Check the bound carefully. '.repeat(300));assert(text.length<4000);assert.match(text,/The rest is in your written reply\.$/);
 });
+
+test('workspace responses can open a journal while external and unsafe destinations keep their existing behavior',()=>{
+ const reply='[Journal](/?view=tracker&kind=problem&record=problem%201) [Other](/settings) [Invalid](//example.invalid)';
+ assert.doesNotMatch(responseHTML(reply),/<a /);
+ const html=responseHTML(reply,{journalLinks:true});
+ assert.match(html,/href="\/\?view=tracker&amp;kind=problem&amp;record=problem%201" target="_blank" rel="noopener noreferrer"/);
+ assert.equal(html.match(/<a /g)?.length,1);
+});

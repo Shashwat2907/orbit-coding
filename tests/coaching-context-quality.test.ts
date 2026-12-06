@@ -106,3 +106,47 @@ test('recent-solve comparison sends only the resolved problem and its available 
  assert.equal(await coach.reply(s,'owner',{text:'Compare the attempts on my latest LeetCode solve',intent:'review',fullSolution:false}),'The return value changed.');
  assert.deepEqual(reads,['owner/earlier','owner/accepted']);
 });
+
+test('a topic comparison reports the learner’s saved verdicts per problem without calling a model',async()=>{
+ const s=initialWorkspace();
+ const first='https://leetcode.com/problems/example-window/',second='https://leetcode.com/problems/another-window/';
+ const third='https://codeforces.com/contest/200/problem/A',unrelated='https://leetcode.com/problems/unrelated/';
+ const add=(url:string,title:string,tags:string[])=>s.problems.push({
+  id:title.replaceAll(' ','-').toLowerCase(),url,title,platformTags:tags,difficulty:'',topic:'',pattern:'',assistance:'',notes:'',
+  lastSolved:'',submissionUrl:'',timeReported:'',source:'fixture',revision:'',sourceRow:0,
+ });
+ add(first,'Example Window',['Sliding Window']);
+ add(second,'Another Window',['sliding-window']);
+ add(third,'Third Window',['sliding window']);
+ add(unrelated,'Unrelated',['Two Pointers']);
+ add('https://leetcode.com/problems/saved-only/','Saved without attempts',['Sliding Window']);
+ const attempt=(id:string,url:string,verdict:string,day:number):Attempt=>({
+  id,provider:url.includes('codeforces')?'codeforces':'leetcode',providerId:id,title:id,problemUrl:url,verdict,
+  timestamp:`2026-12-0${day}T08:00:00Z`,language:'cpp',assistance:'Unknown',codeKey:'owner/unused',
+ });
+ s.attempts=[
+  attempt('failed',first,'Wrong Answer',3),attempt('passed',first,'Accepted',5),
+  attempt('more',second,'Accepted',2),attempt('third',third,'WRONG_ANSWER',4),
+  attempt('not-a-window',unrelated,'Accepted',5),attempt('pending',first,'Testing',6),
+  attempt('local-test-a',second,'Accepted',6),
+ ];
+ const coach=moduleAt<typeof import('../lib/server/coach.ts')>('lib/server/coach.ts',{
+  './coaching-stream':streaming,'../domain/coaching-attempts':attemptsLookup,'./code-unavailable':unavailable,
+  '../domain/coaching-thread':threads,'../domain/coaching-changes':changes,'../domain/problem-history':history,
+  '../domain/editor-context':editor,'../domain/ai-queue':queue,'../domain/ai-budget.mjs':budget,
+  './gemini':{},'./credentials':{config:()=>{throw Error('No model configuration expected');}},
+  './store':{readCode:()=>{throw Error('No code read expected for topic lookup');}},
+ },{AbortSignal,fetch:()=>{throw Error('No model call expected');}});
+ const conversationId='chat:00000000-0000-4000-8000-000000000001';
+ const ask=(text:string)=>coach.reply(s,'owner',{text,intent:'reasoning',fullSolution:false,conversationId});
+ const text=await ask('Help me understand what changed between my attempts. in sliding window questions');
+ assert.match(text,/\[Example Window\]\(\/\?view=tracker&kind=problem&record=example-window\) · saved verdicts wrong answer → accepted/);
+ assert.match(text,/Another Window/);
+ assert.match(text,/Third Window/);
+ assert.doesNotMatch(text,/Unrelated|Saved without attempts|testing/);
+ assert.deepEqual(Array.from(s.messages.at(-2)!.evidenceIds),['failed','passed','third','more']);
+ assert.equal(s.messages.at(-1)?.conversationId,conversationId);
+ assert.match(await ask('Compare my attempts on dynamic programming problems'),/I couldn’t match “dynamic programming”/);
+ assert.deepEqual(Array.from(s.messages.at(-1)!.evidenceIds),[]);
+ assert.equal(attemptsLookup.topicCoachingAttempts(s,'What changed in the sliding window algorithm?'),undefined);
+});

@@ -2,7 +2,7 @@ import {marked} from 'marked';
 import katex from 'katex';
 const escape=text=>String(text).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // Model HTML is text. Only this renderer and bounded untrusted KaTeX produce markup.
-export function responseHTML(input){
+export function responseHTML(input,{journalLinks=false}={}){
  const text=String(input).slice(0,60000),math=[];let marker='\uE000ORBIT';while(text.includes(marker))marker+='M';
  const prepared=text.replace(/(```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]*`)|\$\$([\s\S]*?)\$\$|\\\[([\s\S]*?)\\\]|\\\(([^\n]*?)\\\)|\$([^$\n]+)\$/g,(raw,code,display,bracket,paren,inline)=>{
   if(code)return code;const source=display??bracket??paren??inline;if(source.length>2048)return raw;
@@ -25,7 +25,13 @@ export function responseHTML(input){
   case 'hr':return '<hr>';
   case 'blockquote':return '<blockquote>'+inside()+'</blockquote>';
   case 'list':{const tag=t.ordered?'ol':'ul';return '<'+tag+(t.ordered?' start="'+Number(t.start||1)+'"':'')+'>'+t.items.map(item=>'<li>'+(item.task?(item.checked?'✓ ':'○ '):'')+render(item.tokens)+'</li>').join('')+'</'+tag+'>';}
-  case 'link':{const href=url(t.href);return href?'<a href="'+href+'" target="_blank" rel="noopener noreferrer">'+inside()+'</a>':inside();}
+  case 'link':{
+   if(journalLinks&&/^\/\?view=tracker&kind=problem&record=(?:[\w.-]|%[a-f0-9]{2})+$/i.test(t.href)){
+    return '<a href="'+escape(t.href)+'" target="_blank" rel="noopener noreferrer">'+inside()+'</a>';
+   }
+   const href=url(t.href);
+   return href?'<a href="'+href+'" target="_blank" rel="noopener noreferrer">'+inside()+'</a>':inside();
+  }
   case 'image':return plain(t.text||'');
   case 'table':return '<div class="response-table"><table><thead><tr>'+t.header.map(c=>'<th>'+render(c.tokens)+'</th>').join('')+'</tr></thead><tbody>'+t.rows.map(row=>'<tr>'+row.map(c=>'<td>'+render(c.tokens)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
   default:return plain(t.text??t.raw??'');

@@ -7,6 +7,8 @@ import {alice} from './fixtures/learning-storage.ts';
 import * as queue from '../lib/domain/ai-queue.ts';
 import * as budget from '../lib/domain/ai-budget.mjs';
 import * as threads from '../lib/domain/coaching-thread.ts';
+import * as chats from '../lib/domain/chat-library.ts';
+import {MissingCodeError} from '../lib/server/code-unavailable.ts';
 import type {Workspace} from '../lib/domain/types';
 async function fixture() {
  let authorizations=0,projections=0;
@@ -18,7 +20,7 @@ async function fixture() {
   '@/lib/server/http':{version:z.number().int().positive(),owner:async()=>{authorizations++;return alice;},body:(r:Request)=>r.json(),json:(v:unknown)=>Response.json(v),endpoint:async(run:()=>Promise<Response>)=>{try{return await run();}catch(error){return Response.json({error:String(error)},{status:error instanceof f.store.Conflict?409:422});}}},
  };
  const service=moduleAt<typeof import('../lib/server/coaching-request.ts')>('lib/server/coaching-request.ts',dependencies,{AbortController,AbortSignal,ReadableStream});
- const route=moduleAt<typeof import('../app/api/coach/route.ts')>('app/api/coach/route.ts',{...dependencies,'@/lib/server/coaching-request':service});
+ const route=moduleAt<typeof import('../app/api/coach/route.ts')>('app/api/coach/route.ts',{...dependencies,'@/lib/server/coaching-request':service,'@/lib/server/code-unavailable':{MissingCodeError}});
  const device=moduleAt<typeof import('../app/api/extension/device/[operation]/route.ts')>('app/api/extension/device/[operation]/route.ts',{...dependencies,'@/lib/server/coaching-request':service,'@/lib/server/capture-request':{},'@/lib/server/voice':{},'@/lib/server/speech':{},'@/app/api/capture/profile/route':{},'@/app/api/editor/route':{},'@/lib/domain/chat-library':{},'@/lib/server/device-access':{corsDeviceResponse:(_r:Request,response:Response)=>response}});
  return {...f,counts:()=>({authorizations,projections}),deviceSend:(input:Record<string,unknown>={},owner=alice)=>device.POST(new Request('http://orbit.invalid/api/extension/device/coaching',{method:'POST',headers:{'X-Orbit-Owner':owner},body:JSON.stringify({text:'Help me reason about the boundary.',intent:'hint',...input})}),{params:Promise.resolve({operation:'coaching'})}),send:(input:Record<string,unknown>={},stream=false)=>route.POST(new Request('http://orbit.invalid/api/coach',{method:'POST',headers:stream?{Accept:'application/x-ndjson'}:{},body:JSON.stringify({text:'Help me reason about the boundary.',intent:'hint',...input})}))};
 }
@@ -109,4 +111,37 @@ test('streaming final-save conflicts emit no acknowledgement and cannot overwrit
   const events=(await (await f.send({},true)).text()).trim().split('\n').map(line=>JSON.parse(line));assert.deepEqual(events.map(e=>e.type),['delta','error']);
   const s=(await f.repository.load(alice))!;assert.equal(s.messages.length,1);assert.equal(s.activeCoachRequest?.id,'replacement');
  }finally{await f.close();}
+});
+
+test('saved coaching previews and Chats preserve the thread when the referenced code is absent',async()=>{
+ const s=workerState(false),problemUrl='https://leetcode.com/problems/example-window/';
+ const conversationId='problem:leetcode:example-window';
+ s.messages=[
+  {id:'question',role:'user',timestamp:'2026-12-01T07:00:00Z',text:'Why did this fail?',intent:'debug',evidenceIds:[],context:{title:'Example Window',problemUrl,codeKey:'owner/old-snapshot'}},
+  {id:'reply',role:'assistant',timestamp:'2026-12-01T07:00:01Z',text:'Trace an empty window.',intent:'debug',evidenceIds:[],conversationId},
+ ];
+ let reads=0,missing=true;
+ const shared={
+  '@/lib/server/http':{owner:async()=>alice,json:Response.json,endpoint:(run:()=>Promise<Response>)=>run()},
+  '@/lib/server/store':{load:async(owner:string)=>{assert.equal(owner,alice);return s;},readCode:async(owner:string,key:string)=>{
+   assert.equal(owner,alice);assert.equal(key,'owner/old-snapshot');reads++;
+   if(missing)throw new MissingCodeError();
+   throw new Error('Storage temporarily offline');
+  }},
+  '@/lib/domain/coaching-thread':threads,'@/lib/server/code-unavailable':{MissingCodeError},
+ };
+ const coach=moduleAt<typeof import('../app/api/coach/route.ts')>('app/api/coach/route.ts',{...shared,'@/lib/server/coaching-request':{}});
+ const chat=moduleAt<typeof import('../app/api/chats/route.ts')>('app/api/chats/route.ts',{...shared,'@/lib/domain/chat-library':chats,'@/lib/server/credentials':{},'zod':{z}});
+ const preview=await (await coach.GET(new Request('https://orbit.invalid/api/coach?message=question&snapshot=omit'))).json() as {conversationId:string;context:{id:string}[]};
+ assert.equal(reads,0);
+ assert.equal(preview.conversationId,conversationId);
+ assert.deepEqual(preview.context.map((message:{id:string})=>message.id),['question','reply']);
+ const getChat=()=>chat.GET(new Request('https://orbit.invalid/api/chats?thread='+encodeURIComponent(conversationId)));
+ const detail=await (await getChat()).json() as {messages:{id:string}[];snapshot:{problemUrl:string;code?:string}};
+ assert.equal(reads,1);
+ assert.equal(detail.snapshot.problemUrl,problemUrl);
+ assert.equal(detail.snapshot.code,undefined);
+ assert.deepEqual(detail.messages.map((message:{id:string})=>message.id),['question','reply']);
+ missing=false;
+ await assert.rejects(getChat(),/Storage temporarily offline/);
 });
