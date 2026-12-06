@@ -1,4 +1,4 @@
-import {addDays,blocks,capacity,complete,planningFingerprint,ready,remaining,today,weekday} from './planning.ts';
+import {addDays,blocks,capacity,changesArchivedSchedule,complete,planningFingerprint,ready,remaining,today,weekday} from './planning.ts';
 import {minute} from './academic.ts';
 import {problemIdentity} from './problem-history.ts';
 import {savedProblem,RevisionListError,revisionTask} from './revision-lists.ts';
@@ -69,6 +69,7 @@ export function createRevisionProposal(s:Workspace,input:RevisionPlanInput,day=t
 export function applyRevisionProposal(s:Workspace,p:Proposal,day=today()){
  const plan=p.revisionPlan;if(!plan||p.status!=='pending')throw new RevisionListError('This recall proposal is no longer pending.',409);
  const list=s.revisionLists?.find(l=>l.id===plan.listId);if(!list||list.archivedAt||list.version!==plan.listVersion||p.planningVersion!==revisionPlanningFingerprint(s,plan.entries))throw new RevisionListError('Your list or schedule changed. Adjust this preview to build a fresh plan.',409);
+ if(changesArchivedSchedule(s,p)||plan.entries.some(entry=>entry.task?.track==='web'))throw new RevisionListError('This preview would change archived work. Adjust it to build a fresh preview.',409);
  if(plan.start<=day)throw new RevisionListError('This start date has passed. Adjust the preview before accepting.',409);
  const changed=plan.entries.filter(e=>e.kind==='new'||e.kind==='reuse');if(!changed.length)throw new RevisionListError('No new allocations fit. Adjust the window or open the existing recalls.');
  p.before={};p.previousBlocks=structuredClone(s.studyBlocks||[]);

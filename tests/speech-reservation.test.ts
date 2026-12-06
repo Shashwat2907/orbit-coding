@@ -1,3 +1,4 @@
+import * as dsaWorkspace from '../lib/domain/dsa-workspace.ts';
 import * as speechStreaming from '../lib/server/speech-stream.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -6,7 +7,7 @@ import {moduleAt} from './fixtures/module-at.ts';
 import {initialWorkspace} from '../lib/server/initial-workspace-node.ts';
 import * as budget from '../lib/domain/ai-budget.mjs';
 import * as audio from '../lib/domain/speech-audio.mjs';
-const {redact}=moduleAt<typeof import('../lib/server/coach.ts')>('lib/server/coach.ts',{'./coaching-stream':{},'../domain/coaching-attempts':{},'./code-unavailable':{},'../domain/coaching-thread':{},'../domain/coaching-changes':{},'../domain/problem-history':{},'../domain/editor-context':{},'./gemini':{},'./credentials':{},'./store':{},'../domain/ai-queue':{},'../domain/ai-budget.mjs':budget});
+const {redact}=moduleAt<typeof import('../lib/server/coach.ts')>('lib/server/coach.ts',{'./coaching-stream':{},'../domain/dsa-workspace':dsaWorkspace,'../domain/coaching-attempts':{},'./code-unavailable':{},'../domain/coaching-thread':{},'../domain/coaching-changes':{},'../domain/problem-history':{},'../domain/editor-context':{},'./gemini':{},'./credentials':{},'./store':{},'../domain/ai-queue':{},'../domain/ai-budget.mjs':budget});
 import type {Workspace} from '../lib/domain/types';
 
 function fixture(options:{conflict?:boolean;revoke?:boolean;quota?:boolean;model?:string;response?:()=>Response}={}){

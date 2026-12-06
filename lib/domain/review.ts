@@ -1,12 +1,16 @@
+import {archivedEvidence,dsaCoachingMessages} from './dsa-workspace.ts';
 import type {Workspace,Insight} from './types';
 import {learningAttempt,learningMessages} from './learning-evidence.ts';
 import {problemIdentity,accepted} from './problem-history.ts';
 import {decorateReview,reviewContext,reviewChanges} from './review-feedback.ts';
 export function deriveInsights(input:Workspace):Insight[]{
- const s={...input,attempts:input.attempts.filter(learningAttempt),messages:learningMessages(input.messages)};
+ const archive=archivedEvidence(input);
+ const s={...input,development:[],tasks:input.tasks.filter(t=>t.track==='dsa'),
+  attempts:input.attempts.filter(a=>learningAttempt(a)&&!archive.tasks.has(a.taskId||'')&&!archive.sessions.has(a.sessionId||'')),
+  messages:learningMessages(dsaCoachingMessages(input)),sessions:input.sessions.filter(x=>!archive.sessions.has(x.id))};
  const context=reviewContext(s),analysisIds=new Set(s.attempts.map(a=>'analysis-'+a.id)),previousInsights=new Map(s.insights.map(i=>[i.id,i]));
  const repeatedText=new Set<string>(),out:Insight[]=[];
- for(const i of s.insights.filter(i=>i.id.startsWith('analysis-')&&analysisIds.has(i.id)).sort((a,b)=>(context.attempts.get(b.id.slice(9))?.timestamp||'').localeCompare(context.attempts.get(a.id.slice(9))?.timestamp||''))){const a=context.attempts.get(i.id.slice(9))!;if(a.review?.classification==='unchanged')continue;const key=problemIdentity(a.problemUrl)+'|'+i.body+'|'+i.action;if(repeatedText.has(key))continue;repeatedText.add(key);out.push(i);}
+ for(const i of s.insights.filter(i=>i.id.startsWith('analysis-')&&analysisIds.has(i.id)&&!i.evidenceIds.some(id=>archive.records.has(id))).sort((a,b)=>(context.attempts.get(b.id.slice(9))?.timestamp||'').localeCompare(context.attempts.get(a.id.slice(9))?.timestamp||''))){const a=context.attempts.get(i.id.slice(9))!;if(a.review?.classification==='unchanged')continue;const key=problemIdentity(a.problemUrl)+'|'+i.body+'|'+i.action;if(repeatedText.has(key))continue;repeatedText.add(key);out.push(i);}
 
  const done=s.tasks.filter(t=>['done','independent','assisted'].includes(t.status));
  const independent=new Map<string,string>();
@@ -16,7 +20,7 @@ export function deriveInsights(input:Workspace):Insight[]{
  const help=s.messages.filter(m=>m.role==='assistant'&&['hint','solution'].includes(m.assistance||''));
  for(const m of help){const key=m.conversationId?.startsWith('problem:')?m.conversationId.slice(8):problemIdentity(m.context?.problemUrl||context.tasks.get(m.taskId||'')?.resource||'');if(m.timestamp>(laterHelp.get(key)||''))laterHelp.set(key,m.timestamp);}
  const needsRecall=(key:string)=>!independent.has(key)||(laterHelp.get(key)||'')>independent.get(key)!;
- if(done.length)out.push({id:'outcomes',kind:'win',title:`${done.length} learning outcome${done.length===1?'':'s'} recorded`,body:`${done.filter(t=>t.track==='web').length} web-dev and ${done.filter(t=>t.track==='dsa').length} DSA tasks have completion evidence or reported outcomes.`,evidenceIds:done.slice(-8).map(t=>t.id),uncertainty:'Completion is not automatically mastery.',action:'Open a completed task and check whether you can still explain its outcome without help.'});
+ if(done.length)out.push({id:'outcomes',kind:'win',title:`${done.length} learning outcome${done.length===1?'':'s'} recorded`,body:`${done.length} DSA tasks have completion evidence or reported outcomes.`,evidenceIds:done.slice(-8).map(t=>t.id),uncertainty:'Completion is not automatically mastery.',action:'Open a completed task and check whether you can still explain its outcome without help.'});
  const assisted=s.problems.filter(p=>['No','Partial','Assisted'].includes(p.assistance)&&needsRecall(problemIdentity(p.url)));
  if(assisted.length)out.push({id:'history-assistance',kind:'focus',title:`${assisted.length} historical solves need independent evidence`,body:'Your imported tracker records partial or external assistance for these problems. This is a revision opportunity, not a claim about your current ability.',evidenceIds:assisted.slice(0,6).map(p=>p.id),uncertainty:'Historical labels are self-reported; current mastery is unknown. A confirmed independent recall can retire this opportunity.',action:'Save one problem to a personal list, then preview a recall that fits your available time.'});
  const latestAccepted=new Map<string,string>();for(const a of s.attempts)if(accepted(a)){const key=problemIdentity(a.problemUrl);if(a.timestamp>(latestAccepted.get(key)||''))latestAccepted.set(key,a.timestamp);}
@@ -30,7 +34,6 @@ export function deriveInsights(input:Workspace):Insight[]{
  const represented=new Set(out.filter(i=>reviewChanges(s,i,context).length).map(i=>i.id.slice(9)));
  const changed=s.attempts.filter(a=>a.changeSummary&&(a.changeSummary.added>0||a.changeSummary.removed>0)&&!(represented.has(a.id)&&a.review?.comparedTo===a.changeSummary.comparedTo)).sort((a,b)=>a.timestamp.localeCompare(b.timestamp));for(const a of changed.slice(-3))out.push({id:'diff-'+a.id,kind:accepted(a)?'win':'focus',title:a.title+': a concrete code change',body:`${a.changeSummary!.added} lines added and ${a.changeSummary!.removed} removed relative to the previous captured attempt. Current verdict: ${a.verdict}.`,evidenceIds:[a.changeSummary!.comparedTo,a.id],uncertainty:'Line counts describe observed edits. They do not identify algorithmic quality or prove mastery.',action:'Compare the captured lines and trace the boundary case they are intended to handle.'});
  const sessions=s.sessions.filter(x=>x.endedAt&&x.reflection);if(sessions.length)out.push({id:'session-reflections',kind:'focus',title:'Your reflections are part of the evidence',body:sessions.slice(-2).map(x=>x.reflection).join('\n'),evidenceIds:sessions.slice(-2).map(x=>x.taskId),uncertainty:'These are your own observations, not an independently assessed learning gain.',action:'Open the related task and turn your reflection into one concrete next experiment.'});
- const github=s.connections.find(c=>c.id==='github')?.data as {evidence?:{message:string;repo:string}[]}|undefined;if(github?.evidence?.length)out.push({id:'github-evidence',kind:'focus',title:'Recent changes ready for a learning review',body:github.evidence.slice(0,3).map(e=>e.repo+': '+e.message).join('\n'),evidenceIds:(s.development||[]).slice(-3).map(c=>c.id),uncertainty:'Commit messages and changed files show activity, not understanding. Confirm against the task criteria.',action:'Attach a relevant commit to the active web-dev task and explain the design choice.'});
  if(!out.length)out.push({id:'baseline',kind:'focus',title:'Build your first current learning baseline',body:'No current comparable evidence is available for a progress claim.',evidenceIds:[],uncertainty:'No improvement claim is made without comparable evidence.',action:'Capture a current attempt or use Tracker to choose practice. Acceptance and understanding stay distinct.'});
  return out.map(i=>decorateReview(s,{...i,correction:previousInsights.get(i.id)?.correction},context));
 }

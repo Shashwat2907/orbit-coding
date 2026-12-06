@@ -1,3 +1,4 @@
+import * as dsaWorkspace from '../lib/domain/dsa-workspace.ts';
 import * as attachments from '../lib/server/chat-attachments.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -133,7 +134,7 @@ test('saved coaching previews and Chats preserve the thread when the referenced 
   '@/lib/domain/coaching-thread':threads,'@/lib/server/code-unavailable':{MissingCodeError},
  };
  const coach=moduleAt<typeof import('../app/api/coach/route.ts')>('app/api/coach/route.ts',{...shared,'@/lib/server/coaching-request':{}});
- const chat=moduleAt<typeof import('../app/api/chats/route.ts')>('app/api/chats/route.ts',{...shared,'@/lib/domain/chat-library':chats,'@/lib/server/credentials':{},'zod':{z}});
+ const chat=moduleAt<typeof import('../app/api/chats/route.ts')>('app/api/chats/route.ts',{...shared,'@/lib/domain/dsa-workspace':dsaWorkspace,'@/lib/domain/chat-library':chats,'@/lib/server/credentials':{},'zod':{z}});
  const preview=await (await coach.GET(new Request('https://orbit.invalid/api/coach?message=question&snapshot=omit'))).json() as {conversationId:string;context:{id:string}[]};
  assert.equal(reads,0);
  assert.equal(preview.conversationId,conversationId);
@@ -171,7 +172,7 @@ test('Chats returns only saved attempt metadata referenced by assistant messages
  const chat=moduleAt<typeof import('../app/api/chats/route.ts')>('app/api/chats/route.ts',{
   '@/lib/server/http':{owner:async()=>alice,json:Response.json,endpoint:(run:()=>Promise<Response>)=>run()},
   '@/lib/server/store':{load:async(owner:string)=>{assert.equal(owner,alice);return s;},readCode:()=>{throw new Error('Evidence must not read source code');}},
-  '@/lib/domain/coaching-thread':threads,'@/lib/domain/chat-library':chats,'@/lib/server/code-unavailable':{MissingCodeError},'@/lib/server/credentials':{},'zod':{z},
+  '@/lib/domain/coaching-thread':threads,'@/lib/domain/dsa-workspace':dsaWorkspace,'@/lib/domain/chat-library':chats,'@/lib/server/code-unavailable':{MissingCodeError},'@/lib/server/credentials':{},'zod':{z},
  });
  async function page(before=''){
   const response=await chat.GET(new Request('https://orbit.invalid/api/chats?thread=general&attempt=unrelated-attempt'+before));

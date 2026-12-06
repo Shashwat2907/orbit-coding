@@ -51,3 +51,24 @@ test('Tracker records retain their exact section and selection without activatin
   assert.deepEqual(revisions.detail,{kind:'revision-list',id,attemptId:undefined});
  }
 });
+
+test('development bookmarks and exact owned records open Profile’s archive',()=>{
+ const legacy=resolve('?view=tracker&tab=development');
+ assert.equal(legacy.view,'profile');
+ assert.equal(legacy.archivedDevelopment,true);
+ assert.equal(legacy.replacement?.searchParams.get('tab'),null);
+ assert.equal(legacy.detail,null);
+ const commit=resolve('?view=tracker&kind=development&record=alice%2Frepo%3Aabc');
+ assert.equal(commit.archivedDevelopment,true);
+ assert.deepEqual(commit.detail,{kind:'development',id:'alice/repo:abc',attemptId:undefined});
+ const task=resolveWorkspaceRoute('https://orbit.example/?view=roadmap&record=W1',id=>id==='W1');
+ assert.equal(task.archivedDevelopment,true);
+ assert.equal(task.weeklyPlan,false);
+ assert.deepEqual(task.detail,{kind:'task',id:'W1',attemptId:undefined});
+ const restored=resolveWorkspaceRoute(task.replacement!.href,id=>id==='W1');
+ assert.equal(restored.replacement,null);
+ assert.deepEqual(restored.detail,task.detail);
+ const importBookmark=resolve('?view=profile&kind=profile&record=github');
+ assert.equal(importBookmark.view,'profile');
+ assert.equal(importBookmark.detail,null);
+});

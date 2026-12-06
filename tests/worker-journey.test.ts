@@ -33,7 +33,7 @@ test('the worker processes saved coaching then a full editable editorial without
   s=(await f.repository.load(alice))!;assert.equal(s.jobs.find(j=>j.kind==='analysis')?.status,'done');assert.equal(s.attempts[0].review?.editorial.length,3);
   assert.equal(s.attempts[0].review?.editorial[2].cpp,source);assert(s.attempts[0].review?.editorial.every(e=>e.intuition&&e.walkthrough&&e.cpp));
   assert.equal(s.problems[0].editorialEdits!.submission.text,'Edited during generation');assert.equal(s.problems[0].notes,'My notes');assert.equal(s.aiUsage.operations?.analysis,1);
-  assert.deepEqual(f.requests,['coaching','analysis']);assert.equal(f.providers.length,3);
+  assert.deepEqual(f.requests,['coaching','analysis']);assert.deepEqual(f.providers,['leetcode','codeforces']);
   assert.equal((await f.values.read(alice,'last-sync'))?.source,'worker');
  }finally{await f.close();}
 });
@@ -66,14 +66,14 @@ test('quota deferral and partial provider results survive a fresh worker pass',a
   f.quota();await workerTick(config,f.deps,signal());
   let s=(await f.repository.load(alice))!;assert.equal(s.jobs[0].status,'pending');assert.equal(s.jobs[0].attempts,0);assert.equal(s.aiUsage.operations?.coaching,1);
   await workerTick(config,{...f.deps,now:()=>Date.now()+16000},signal());assert.equal(f.requests.length,1);
-  s=(await f.repository.load(alice))!;assert.equal(s.messages.length,1);assert(s.connections.slice(0,3).every(c=>c.lastSync));
+  s=(await f.repository.load(alice))!;assert.equal(s.messages.length,1);assert(s.connections.filter(c=>['leetcode','codeforces'].includes(c.id)).every(c=>c.lastSync));assert.equal(s.connections.find(c=>c.id==='github')?.lastSync,undefined);
  }finally{await f.close();}
 });
 
 test('failure in a later stage retains earlier synchronized observations and schedules a retry',async()=>{
  const f=await workerStorage(workerState(false));try {
   f.failTiming();assert.equal((await workerTick(config,f.deps,signal())).failed,1);
-  const s=(await f.repository.load(alice))!;assert(s.connections.slice(0,3).every(c=>c.lastSync));assert.equal(f.requests.length,0);
+  const s=(await f.repository.load(alice))!;assert(s.connections.filter(c=>['leetcode','codeforces'].includes(c.id)).every(c=>c.lastSync));assert.equal(s.connections.find(c=>c.id==='github')?.lastSync,undefined);assert.equal(f.requests.length,0);
   assert.equal((await f.values.read(alice,'worker-status'))?.status,'retrying');
  }finally{await f.close();}
 });

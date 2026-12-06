@@ -1,3 +1,4 @@
+import {workspaceSearchEntries} from '../lib/domain/search.ts';
 import {problemIdentity} from '../lib/domain/problem-history.ts';
 import {learningAttempt} from '../lib/domain/learning-evidence.ts';
 import {retireSheets} from '../lib/domain/retired-integrations.ts';
@@ -45,22 +46,24 @@ function fixture() {
 
 test('unconnected independent accounts never fetch the original owner profiles or use provider keys',async()=>{
   const f=fixture(),state=initialWorkspace();
-  for(const provider of ['leetcode','codeforces','github'])assert.equal((await f.providers.refreshProvider(state,'new-owner',provider)).status,'not_connected');
+  for(const provider of ['leetcode','codeforces'])assert.equal((await f.providers.refreshProvider(state,'new-owner',provider)).status,'not_connected');
   assert.equal(f.requests.length,0);assert.equal(f.configured,0);assert.equal(f.captures.length,0);
 });
 
-test('all provider requests and selected repositories use the current workspace handles',async()=>{
+test('coding provider requests use the current workspace handles and saved GitHub settings stay idle',async()=>{
   const f=fixture(),state=initialWorkspace();state.identity!.handles={leetcode:'AlphaLeet',codeforces:'BetaCoder',github:'AlphaGithub'};
-  state.connections.find(c=>c.id==='github')!.selectedRepos=['AlphaGithub/learning','Shashwat2907/personal'];
-  for(const provider of ['leetcode','codeforces','github'])assert.notEqual((await f.providers.refreshProvider(state,'new-owner',provider)).status,'error');
+  const github=state.connections.find(c=>c.id==='github')!;
+  github.selectedRepos=['AlphaGithub/learning','Shashwat2907/personal'];
+  const saved=structuredClone(github);
+  await assert.rejects(f.providers.refreshProvider(state,'new-owner','github'),/retired/);
+  for(const provider of ['leetcode','codeforces'])assert.notEqual((await f.providers.refreshProvider(state,'new-owner',provider)).status,'error');
   const lc=f.requests.filter(r=>new URL(r.url).hostname==='leetcode.com');assert.equal(lc.length,3);
   for(const r of lc)assert.equal(z.object({variables:z.object({username:z.string()})}).parse(r.body).variables.username,'AlphaLeet');
   const cf=f.requests.filter(r=>new URL(r.url).hostname==='codeforces.com');assert.equal(cf.length,3);
   for(const r of cf){const url=new URL(r.url);assert.equal(url.searchParams.get(url.pathname.endsWith('user.info')?'handles':'handle'),'BetaCoder');}
-  assert(f.requests.some(r=>r.url.includes('/users/AlphaGithub/repos')));
-  assert(f.requests.every(r=>!r.url.includes('Shashwat')));
-  const data=z.object({repos:z.array(z.object({name:z.string()}))}).parse(state.connections.find(c=>c.id==='github')!.data);
-  assert.deepEqual(data.repos.map(repo=>repo.name),['AlphaGithub/learning']);
+  assert(f.requests.every(r=>!r.url.includes('github.com')&&!r.url.includes('Shashwat')));
+  assert.deepEqual(github,saved);
+
 });
 
 test('handle setup cannot silently combine another account with recorded platform history',()=>{
@@ -77,7 +80,7 @@ test('native credentials exclude global personal keys while preserving each user
     CREDENTIAL_KEY:Buffer.alloc(32,1).toString('base64'),ORBIT_DATABASE_URL:'private-database-url'};
   assert.equal(legacyDefaults(env).GITHUB_TOKEN,'global-personal-token');
   const credentials=moduleAt<typeof import('../lib/server/credentials.ts')>('lib/server/credentials.ts',{
-    '../domain/problem-history':{problemIdentity},'../domain/learning-evidence':{learningAttempt},'../domain/retired-integrations':{retireSheets},'../domain/review':{deriveInsights},'../domain/attempt-target':{associatedInsights},'./store':{environment:()=>env},'@/lib/server/provider-defaults':{providerDefaults},
+    '../domain/problem-history':{problemIdentity},'../domain/learning-evidence':{learningAttempt},'../domain/retired-integrations':{retireSheets},'../domain/review':{deriveInsights},'../domain/search':{workspaceSearchEntries},'../domain/attempt-target':{associatedInsights},'./store':{environment:()=>env},'@/lib/server/provider-defaults':{providerDefaults},
   },{atob,btoa});
   const first=initialWorkspace(),second=initialWorkspace();
   assert.deepEqual(JSON.parse(JSON.stringify(await credentials.config(first))),{GEMINI_MODEL:'model-preference'});
@@ -95,11 +98,12 @@ test('profile links use only a validated workspace handle',()=>{
   for(const value of [undefined,'','https://other.invalid','../owner','two users'])assert.equal(providerProfileUrl('github',value),undefined);
 });
 
-test('connection setup saves and refreshes the owner handle, preserves saved keys and rejects foreign repositories',async()=>{
-  let state=initialWorkspace();state._credentials={GITHUB_TOKEN:'already-sealed'};
+test('connection setup still saves owned coding handles and retires GitHub writes before changing saved settings',async()=>{
+  let state=initialWorkspace();state._credentials={GITHUB_TOKEN:'already-sealed'};state.identity!.handles.github='EarlierGitHub';
+  class HttpError extends Error {status:number;constructor(status:number,message:string){super(message);this.status=status;}}
   const refreshed:{owner:string;provider:string;handle:string|undefined}[]=[];
   const route=moduleAt<typeof import('../app/api/integrations/route.ts')>('app/api/integrations/route.ts',{
-    '@/lib/server/http':{owner:async()=> 'account-A',version:z.number().int().positive(),body:(r:Request)=>r.json(),json:(v:unknown)=>Response.json(v),endpoint:async(run:()=>Promise<Response>)=>{try{return await run();}catch(error){return Response.json({error:error instanceof Error?error.message:String(error)},{status:422});}}},
+    '@/lib/server/http':{HttpError,owner:async()=> 'account-A',version:z.number().int().positive(),body:(r:Request)=>r.json(),json:(v:unknown)=>Response.json(v),endpoint:async(run:()=>Promise<Response>)=>{try{return await run();}catch(error){return Response.json({error:error instanceof Error?error.message:String(error)},{status:error instanceof HttpError?error.status:422});}}},
     '@/lib/server/store':{load:async()=>structuredClone(state),save:async(owner:string,next:Workspace,revision:number)=>{assert.equal(owner,'account-A');assert.equal(revision,state.revision);next.revision++;state=next;return next;},environment:()=>({})},
     '@/lib/server/credentials':{credentialKeys:new Set(['GITHUB_TOKEN']),seal:()=>{throw new Error('No replacement key should be sealed.');},publicState:(s:Workspace)=>{const copy=structuredClone(s);delete copy._credentials;return copy;}},
     '@/lib/server/providers':{refreshProvider:async(s:Workspace,owner:string,provider:string)=>{refreshed.push({owner,provider,handle:handleProvider(provider)?s.identity?.handles[provider]:undefined});}},
@@ -107,15 +111,20 @@ test('connection setup saves and refreshes the owner handle, preserves saved key
     '@/lib/domain/provider-handle':{handleProvider,providerHandle,setProviderHandle},'@/lib/server/provider-defaults':{providerDefaults},zod:{z},
   });
   const send=(body:unknown)=>route.POST(new Request('https://orbit.invalid/api/integrations',{method:'POST',body:JSON.stringify(body)}));
-  const response=await send({provider:'github',action:'configure',handle:'AlphaGithub',credentials:{},revision:state.revision});
+  const response=await send({provider:'leetcode',action:'configure',handle:'AlphaLeet',credentials:{},revision:state.revision});
   assert.equal(response.status,200);assert.equal(z.record(z.string(),z.unknown()).parse(await response.json())._credentials,undefined);
-  assert.equal(state.identity?.handles.github,'AlphaGithub');assert.equal(state._credentials?.GITHUB_TOKEN,'already-sealed');
-  assert.deepEqual(refreshed,[{owner:'account-A',provider:'github',handle:'AlphaGithub'}]);
+  assert.equal(state.identity?.handles.leetcode,'AlphaLeet');
+  assert.deepEqual(refreshed,[{owner:'account-A',provider:'leetcode',handle:'AlphaLeet'}]);
   const revision=state.revision;
-  const denied=await send({provider:'github',action:'repositories',repositories:['OtherOwner/repo'],revision});
-  assert.equal(denied.status,422);assert.equal(state.revision,revision);assert.equal(refreshed.length,1);
-  const invalid=await send({provider:'github',action:'configure',handle:'https://github.com/Other',revision});
-  assert.equal(invalid.status,422);assert.equal(state.revision,revision);
+  for(const request of [
+   {provider:'github',action:'configure',handle:'AlphaGithub'},
+   {provider:'github',action:'repositories',repositories:['OtherOwner/repo']},
+   {provider:'github',action:'refresh'},
+   {provider:'leetcode',action:'configure',credentials:{GITHUB_TOKEN:'new-token'}},
+  ])assert.equal((await send({...request,revision})).status,410);
+  assert.equal(state.revision,revision);assert.equal(refreshed.length,1);
+  assert.equal(state.identity?.handles.github,'EarlierGitHub');assert.equal(state._credentials?.GITHUB_TOKEN,'already-sealed');
+
 });
 
 test('failed LeetCode refresh does not advance the last successful refresh time',async()=>{

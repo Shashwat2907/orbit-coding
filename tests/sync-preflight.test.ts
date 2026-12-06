@@ -76,3 +76,21 @@ test('a connected platform becomes due without a capture or a workspace edit',as
   assert.equal((await postgresSyncPreflight(f.sql!,alice,now+15*60_000))?.reason,'due_provider');
  }finally{await f.close();}
 });
+
+test('a saved GitHub handle and stale repository refresh time do not wake synchronization',async()=>{
+ const state=workerState(false);
+ state.jobs=[];
+ state.identity!.handles={github:'fixture'};
+ const github=state.connections.find(connection=>connection.id==='github')!;
+ github.selectedRepos=['fixture/saved'];
+ github.lastSync='2026-11-01T00:00:00Z';
+ const f=await learningStorage('postgres',state,initialWorkspace());
+ try{
+  const values=new PostgresRuntimeValues(f.sql!);
+  await values.write(alice,'last-sync',{lastRun:new Date(now).toISOString(),observedRevision:state.revision,activityVersion:'0'});
+  const status=await postgresSyncPreflight(f.sql!,alice,now);
+  assert.equal(status?.reason,'idle');
+  assert.equal(status?.shouldRun,false);
+  assert.deepEqual((await f.repository.load(alice))?.connections.find(connection=>connection.id==='github')?.selectedRepos,['fixture/saved']);
+ }finally{await f.close();}
+});

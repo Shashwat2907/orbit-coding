@@ -15,7 +15,7 @@ export function completionEvidence(s:Workspace,t:Task){
   return learningAttempt(a)&&accepted(a)&&!alreadyUsed.has(a.id)&&(!a.taskId||a.taskId===t.id)
    &&(at>=start||deliberateEarlyWork)&&(a.taskId===t.id||problemIdentity(a.problemUrl)===problemIdentity(t.resource));
  });
- const changes=(s.development||[]).filter(c=>c.taskIds?.includes(t.id)&&Date.parse(c.timestamp)>=start);
+ const changes=t.track==='dsa'?[]:(s.development||[]).filter(c=>c.taskIds?.includes(t.id)&&Date.parse(c.timestamp)>=start);
  return {attempts,changes,ids:[...attempts.map(a=>a.id),...changes.map(c=>c.id)]};
 }
 export function confirmTaskCompletion(s:Workspace,t:Task,input:{confirmCriteria?:boolean;assistance?:'Independent'|'Assisted';completionMode?:'captured'|'self_reported';revisionExercise?:{method:RevisionMethod;outcome:RecallOutcome}},at=new Date().toISOString()){

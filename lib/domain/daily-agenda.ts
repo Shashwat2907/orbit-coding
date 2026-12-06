@@ -1,5 +1,5 @@
 import type { Workspace, Task } from './types';
-import { blocks, complete, capacity } from './planning.ts';
+import { blocks, complete, dsaCapacity } from './planning.ts';
 import { minute } from './academic.ts';
 
 export type AgendaEntry = { id: string; start: string; end: string; minutes: number; task?: Task; buffer: boolean; continuation: boolean };
@@ -22,14 +22,24 @@ export function dailyAgenda(s: Workspace, day: string) {
     }
     if (cursor < end) entries.push({ id: `free-${day}-${cursor}`, start: clock(cursor), end: clock(end), minutes: end - cursor, buffer: false, continuation: false });
   }
-  entries.push(...allocated);
-  entries.sort((a, b) => a.start.localeCompare(b.start));
+  const visible=allocated.filter(b=>b.task?.track==='dsa'&&!b.task.savedResource);
+  const capacityMinutes=dsaCapacity(s,day);
+  const plannedMinutes=visible.reduce((sum,entry)=>sum+entry.minutes,0);
+  // Untimed work reduces the day’s budget without receiving a clock time.
+  let availableMinutes=Math.max(0,capacityMinutes-plannedMinutes);
+  const available=entries.flatMap(entry=>{
+    const minutes=Math.min(entry.minutes,availableMinutes);
+    availableMinutes-=minutes;
+    return minutes?[{...entry,minutes,end:clock(minute(entry.start)+minutes)}]:[];
+  });
+  const shown=[...available,...visible].sort((a,b)=>a.start.localeCompare(b.start));
   const ids = new Set(allocated.map(b => b.taskId));
   return {
-    entries,
-    capacityMinutes: capacity(s, day),
-    plannedMinutes: allocated.reduce((n, b) => n + b.minutes, 0),
-    remainingMinutes: allocated.filter(b => !complete(b.task!)).reduce((n, b) => n + b.minutes, 0),
-    unallocated: s.tasks.filter(t => t.date === day && !ids.has(t.id)),
+    entries:shown,
+    capacityMinutes,
+    plannedMinutes,
+    availableMinutes:available.reduce((n,b)=>n+b.minutes,0),
+    remainingMinutes: visible.filter(b => !complete(b.task!)).reduce((n, b) => n + b.minutes, 0),
+    unallocated: s.tasks.filter(t => t.track==='dsa'&&!t.savedResource&&t.date===day&&!ids.has(t.id)),
   };
 }

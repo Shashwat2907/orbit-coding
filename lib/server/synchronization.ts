@@ -13,7 +13,7 @@ import {refreshCalendar} from './calendar';
 import {runAnalysis} from './analysis-jobs';
 import {providerRefreshDue,providerRefreshInterval} from './postgres-sync-preflight';
 import {sendNotifications} from './notifications';
-import {today,weekday,complete,remaining,createProposal,planningFingerprint} from '../domain/planning';
+import {today,weekday,createProposal,planningFingerprint,planningCandidate,changesArchivedSchedule} from '../domain/planning';
 import type {Workspace} from '../domain/types';
 import {usingSyncLease,withSyncDeadline,SyncPassTimeout,type SyncGuard} from './sync-runner';
 import {DeferredAiError,sameAiJob} from '../domain/ai-queue';
@@ -54,15 +54,15 @@ export async function synchronize(owner:string,options:SyncOptions={}) {
     else if(await readRevision(owner)!==base.revision)s=await load(owner);
     base=structuredClone(s);guard.check();
    };
-   for(const provider of ['leetcode','codeforces','github'] as const) {
+   for(const provider of ['leetcode','codeforces'] as const) {
     guard.check();const c=s.connections.find(c=>c.id===provider)!,now=Date.now();
     if(!s.identity?.handles[provider]||!providerRefreshDue(c,provider,now))continue;
-    const interval=providerRefreshInterval(provider);
+    const interval=providerRefreshInterval();
     stage='refresh '+provider;await refreshProvider(s,owner,provider,guard.signal);guard.check();
     c.syncFailures=c.status==='error'?(c.syncFailures||0)+1:0;
     c.nextSync=new Date(Date.now()+(c.status==='error'?Math.min(6*3600000,interval*2**Math.min(c.syncFailures,5)):interval)).toISOString();
     await checkpoint('Automatic '+provider+' synchronization',current=>{
-     if(current.identity?.handles[provider]!==base.identity?.handles[provider]||JSON.stringify(current._credentials)!==JSON.stringify(base._credentials)||provider==='github'&&JSON.stringify(current.connections.find(c=>c.id===provider)?.selectedRepos)!==JSON.stringify(base.connections.find(c=>c.id===provider)?.selectedRepos))throw new Conflict('The connected source changed during refresh. New account settings are saved; background refresh will retry.');
+     if(current.identity?.handles[provider]!==base.identity?.handles[provider]||JSON.stringify(current._credentials)!==JSON.stringify(base._credentials))throw new Conflict('The connected source changed during refresh. New account settings are saved; background refresh will retry.');
     });
    }
    if(s.settings.calendars.length) {
@@ -70,8 +70,8 @@ export async function synchronize(owner:string,options:SyncOptions={}) {
     if(!c.lastSync||Date.now()-Date.parse(c.lastSync)>30*60000){guard.check();await refreshCalendar(s,guard.signal);await checkpoint('Automatic availability refresh');}
    }
    const currentDay=today();
-   if(s.setupAcknowledged&&currentDay>=s.settings.startDate&&s.tasks.some(t=>t.date<currentDay&&!complete(t)&&t.scope!=='Optional'&&remaining(t)>0)&&!s.proposals.some(p=>p.status==='pending'&&p.planningVersion===planningFingerprint(s))) {
-    for(const old of s.proposals.filter(p=>p.status==='pending')){old.status='rejected';old.context='Superseded after progress or capacity changed; the latest proposal uses current evidence.';}
+   if(s.setupAcknowledged&&currentDay>=s.settings.startDate&&s.tasks.some(t=>t.date<currentDay&&planningCandidate(t))&&!s.proposals.some(p=>p.status==='pending'&&!p.revisionPlan&&!changesArchivedSchedule(s,p)&&p.planningVersion===planningFingerprint(s))) {
+    for(const old of s.proposals.filter(p=>p.status==='pending'&&!p.revisionPlan)){old.status='rejected';old.context='Superseded after progress or capacity changed; the latest proposal uses current evidence.';}
     s.proposals.push(createProposal(s,currentDay,'Unfinished work detected automatically. Review suitable buffers and continuation blocks before dates change.'));
    }
    for(const a of s.attempts.filter(learningAttempt))registerObservedProblem(s,a);

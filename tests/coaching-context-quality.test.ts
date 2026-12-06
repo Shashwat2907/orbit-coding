@@ -1,3 +1,4 @@
+import * as dsaWorkspace from '../lib/domain/dsa-workspace.ts';
 import * as attemptsLookup from '../lib/domain/coaching-attempts.ts';
 import * as unavailable from '../lib/server/code-unavailable.ts';
 import type {Attempt} from '../lib/domain/types.ts';
@@ -17,7 +18,7 @@ test('coaching follow-ups carry the current source, saved statement and prior co
  s.messages=[{id:'first',role:'user',text:'Give a hint, not a solution.',timestamp:'2026-10-19T00:00:00Z',conversationId:key,intent:'hint',evidenceIds:[],context:{problemUrl:url,statement:'Return the sum.',codeKey:'owner/first.cpp'}},{id:'reply',role:'assistant',text:'Check the accumulator width.',timestamp:'2026-10-19T00:01:00Z',conversationId:key,intent:'hint',evidenceIds:[]},{id:'pending',role:'user',text:'Is this better?',timestamp:'2026-10-19T00:02:00Z',conversationId:key,intent:'review',evidenceIds:[],pending:true}];
  const payloads:Record<string,unknown>[]=[];
  const coach=moduleAt<typeof import('../lib/server/coach.ts')>('lib/server/coach.ts',{
-  './coaching-stream':streaming,'../domain/coaching-attempts':attemptsLookup,'./code-unavailable':unavailable,'../domain/coaching-thread':threads,'../domain/coaching-changes':changes,'../domain/problem-history':history,'../domain/editor-context':editor,'../domain/ai-queue':queue,'../domain/ai-budget.mjs':budget,
+  './coaching-stream':streaming,'../domain/dsa-workspace':dsaWorkspace,'../domain/coaching-attempts':attemptsLookup,'./code-unavailable':unavailable,'../domain/coaching-thread':threads,'../domain/coaching-changes':changes,'../domain/problem-history':history,'../domain/editor-context':editor,'../domain/ai-queue':queue,'../domain/ai-budget.mjs':budget,
   './gemini':{coachingModel:()=> 'test-model'},'./credentials':{config:async()=>({GEMINI_API_KEY:'fixture-key'})},'./store':{readCode:async(owner:string,key:string)=>{assert.equal(owner,'owner');assert.equal(key,'owner/first.cpp');return 'int total=0;';}},
  },{AbortSignal,fetch:async(_url:string,options:RequestInit)=>{payloads.push(JSON.parse(String(options.body)));return Response.json({candidates:[{content:{parts:[{text:'Check the return type too.'}]}}]});}});
  await coach.reply(s,'owner',{text:'Is this better?',intent:'review',context:{problemUrl:url,code:'long long total=0;',line:1,language:'cpp'},fullSolution:false,userMessageId:'pending',interactionMode:'voice'});
@@ -33,7 +34,7 @@ test('a typed coding follow-up after a voice check remains text in the prompt, s
  s.messages=[{id:'check',role:'user',text:'Am I audible?',inputSource:'voice',interactionMode:'voice',timestamp:'2026-10-20T00:00:00Z',conversationId:key,intent:'discuss',evidenceIds:[]},{id:'ack',role:'assistant',text:'Loud and clear on the voice check!',inputSource:'voice',interactionMode:'voice',timestamp:'2026-10-20T00:00:01Z',conversationId:key,intent:'discuss',evidenceIds:[]}];
  const payloads:{systemInstruction:{parts:{text:string}[]};contents:{parts:{text:string}[]}[]}[]=[];
  const coach=moduleAt<typeof import('../lib/server/coach.ts')>('lib/server/coach.ts',{
-  './coaching-stream':streaming,'../domain/coaching-attempts':attemptsLookup,'./code-unavailable':unavailable,'../domain/coaching-thread':threads,'../domain/coaching-changes':changes,'../domain/problem-history':history,'../domain/editor-context':editor,'../domain/ai-queue':queue,'../domain/ai-budget.mjs':budget,
+  './coaching-stream':streaming,'../domain/dsa-workspace':dsaWorkspace,'../domain/coaching-attempts':attemptsLookup,'./code-unavailable':unavailable,'../domain/coaching-thread':threads,'../domain/coaching-changes':changes,'../domain/problem-history':history,'../domain/editor-context':editor,'../domain/ai-queue':queue,'../domain/ai-budget.mjs':budget,
   './gemini':{coachingModel:()=> 'test-model'},'./credentials':{config:async()=>({GEMINI_API_KEY:'fixture-key'})},'./store':{readCode:async()=>''},
  },{AbortSignal,fetch:async(_url:string,options:RequestInit)=>{payloads.push(JSON.parse(String(options.body)));return Response.json({candidates:[{content:{parts:[{text:'Floating-point pow cannot preserve these large modular results exactly.'}]}}]});}});
  await coach.reply(s,'owner',{text:'Why is pow unsuitable here?',intent:'reasoning',conversationId:key,context:{problemUrl:'https://leetcode.com/problems/count-good-numbers/',statement:'Compute the count modulo 1,000,000,007.'},fullSolution:false,inputSource:'typed',interactionMode:'voice'});
@@ -49,7 +50,7 @@ test('coaching starts independent source reads together, deduplicates keys and p
  s.attempts=['third','first','second'].map(id=>({id,provider:'leetcode',providerId:id,title:'Sum',problemUrl:url,language:'cpp',codeKey:id==='second'?'owner/shared.cpp':'owner/'+id+'.cpp',timestamp:'2026-10-19T00:0'+({first:1,second:2,third:3}[id])+':00Z',verdict:'Accepted',assistance:'Unknown'}));
  const waiting=new Map<string,(value:string)=>void>(),calls:string[]=[];let requested=false;
  const coach=moduleAt<typeof import('../lib/server/coach.ts')>('lib/server/coach.ts',{
-  './coaching-stream':streaming,'../domain/coaching-attempts':attemptsLookup,'./code-unavailable':unavailable,'../domain/coaching-thread':threads,'../domain/coaching-changes':changes,'../domain/problem-history':history,'../domain/editor-context':editor,'../domain/ai-queue':queue,'../domain/ai-budget.mjs':budget,
+  './coaching-stream':streaming,'../domain/dsa-workspace':dsaWorkspace,'../domain/coaching-attempts':attemptsLookup,'./code-unavailable':unavailable,'../domain/coaching-thread':threads,'../domain/coaching-changes':changes,'../domain/problem-history':history,'../domain/editor-context':editor,'../domain/ai-queue':queue,'../domain/ai-budget.mjs':budget,
   './gemini':{coachingModel:()=> 'test-model'},'./credentials':{config:async()=>({GEMINI_API_KEY:'fixture-key'})},'./store':{readCode:async(owner:string,key:string)=>{assert.equal(owner,'owner');calls.push(key);return new Promise<string>(resolve=>waiting.set(key,resolve));}},
  },{AbortSignal,fetch:async(_url:string,options:RequestInit)=>{requested=true;const p=JSON.parse(String(options.body)),data=JSON.parse(p.contents.at(-1).parts[0].text.split('Current context (data): ')[1].split('\n\nLatest question: ')[0]);assert.deepEqual(data.codes.map((a:{id:string})=>a.id),['first','second','third']);assert.equal(data.codes[1].code,'int shared=0;');assert.equal(data.editorChange.changed,true);return Response.json({candidates:[{content:{parts:[{text:'Check the boundary.'}]}}]});}});
  const pending=coach.reply(s,'owner',{text:'What changed?',intent:'review',context:{problemUrl:url,code:'long long shared=0;'},fullSolution:false});
@@ -72,7 +73,7 @@ test('a fresh chat answers the recent Codeforces solve from recorded verdicts wh
   attempt('local-test-hidden','codeforces',url,'OK',6),
  ];
  const coach=moduleAt<typeof import('../lib/server/coach.ts')>('lib/server/coach.ts',{
-  './coaching-stream':streaming,'../domain/coaching-attempts':attemptsLookup,'./code-unavailable':unavailable,
+  './coaching-stream':streaming,'../domain/dsa-workspace':dsaWorkspace,'../domain/coaching-attempts':attemptsLookup,'./code-unavailable':unavailable,
   '../domain/coaching-thread':threads,'../domain/coaching-changes':changes,'../domain/problem-history':history,
   '../domain/editor-context':editor,'../domain/ai-queue':queue,'../domain/ai-budget.mjs':budget,
   './gemini':{},'./credentials':{config:()=>{throw Error('No provider configuration is needed for recorded facts');}},
@@ -92,7 +93,7 @@ test('recent-solve comparison sends only the resolved problem and its available 
  s.attempts=['earlier','accepted'].map((id,index)=>({id,provider:'leetcode',providerId:id,title:'Example Window',problemUrl:url,language:'cpp',codeKey:'owner/'+id,timestamp:`2026-12-0${index+1}T08:00:00Z`,verdict:index?'Accepted':'Wrong Answer',assistance:'Unknown'}));
  const reads:string[]=[];
  const coach=moduleAt<typeof import('../lib/server/coach.ts')>('lib/server/coach.ts',{
-  './coaching-stream':streaming,'../domain/coaching-attempts':attemptsLookup,'./code-unavailable':unavailable,
+  './coaching-stream':streaming,'../domain/dsa-workspace':dsaWorkspace,'../domain/coaching-attempts':attemptsLookup,'./code-unavailable':unavailable,
   '../domain/coaching-thread':threads,'../domain/coaching-changes':changes,'../domain/problem-history':history,
   '../domain/editor-context':editor,'../domain/ai-queue':queue,'../domain/ai-budget.mjs':budget,
   './gemini':{coachingModel:()=> 'test-model'},'./credentials':{config:async()=>({GEMINI_API_KEY:'fixture-key'})},
@@ -131,7 +132,7 @@ test('a topic comparison reports the learner’s saved verdicts per problem with
   attempt('local-test-a',second,'Accepted',6),
  ];
  const coach=moduleAt<typeof import('../lib/server/coach.ts')>('lib/server/coach.ts',{
-  './coaching-stream':streaming,'../domain/coaching-attempts':attemptsLookup,'./code-unavailable':unavailable,
+  './coaching-stream':streaming,'../domain/dsa-workspace':dsaWorkspace,'../domain/coaching-attempts':attemptsLookup,'./code-unavailable':unavailable,
   '../domain/coaching-thread':threads,'../domain/coaching-changes':changes,'../domain/problem-history':history,
   '../domain/editor-context':editor,'../domain/ai-queue':queue,'../domain/ai-budget.mjs':budget,
   './gemini':{},'./credentials':{config:()=>{throw Error('No model configuration expected');}},
@@ -155,7 +156,7 @@ test('a saved coaching style travels to fresh threads and gives priority to the 
  const s=initialWorkspace();s.settings.aiConsent=true;
  const requests:{systemInstruction:{parts:{text:string}[]};contents:{parts:{text:string}[]}[]}[]=[];
  const coach=moduleAt<typeof import('../lib/server/coach.ts')>('lib/server/coach.ts',{
-  './coaching-stream':streaming,'../domain/coaching-attempts':attemptsLookup,'./code-unavailable':unavailable,
+  './coaching-stream':streaming,'../domain/dsa-workspace':dsaWorkspace,'../domain/coaching-attempts':attemptsLookup,'./code-unavailable':unavailable,
   '../domain/coaching-thread':threads,'../domain/coaching-changes':changes,'../domain/problem-history':history,
   '../domain/editor-context':editor,'../domain/ai-queue':queue,'../domain/ai-budget.mjs':budget,
   './gemini':{coachingModel:()=> 'test-model'},'./credentials':{config:async()=>({GEMINI_API_KEY:'fixture-key'})},
@@ -189,7 +190,7 @@ test('the model receives the attached excerpt for that turn without automatic at
  s.attempts=[{id:'saved-attempt',provider:'leetcode',providerId:'1',problemUrl:url,title:'Two Sum',verdict:'Accepted',timestamp:'2026-12-01T00:00:00Z',language:'cpp',assistance:'Unknown',codeKey:'unselected'}];
  const requests:{systemInstruction:{parts:{text:string}[]};contents:{parts:{text:string}[]}[]}[]=[];
  const coach=moduleAt<typeof import('../lib/server/coach.ts')>('lib/server/coach.ts',{
-  './coaching-stream':streaming,'../domain/coaching-attempts':attemptsLookup,'./code-unavailable':unavailable,
+  './coaching-stream':streaming,'../domain/dsa-workspace':dsaWorkspace,'../domain/coaching-attempts':attemptsLookup,'./code-unavailable':unavailable,
   '../domain/coaching-thread':threads,'../domain/coaching-changes':changes,'../domain/problem-history':history,
   '../domain/editor-context':editor,'../domain/ai-queue':queue,'../domain/ai-budget.mjs':budget,
   './gemini':{coachingModel:()=> 'test-model'},'./credentials':{config:async()=>({GEMINI_API_KEY:'fixture-key'})},

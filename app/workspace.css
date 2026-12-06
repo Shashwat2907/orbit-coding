@@ -655,3 +655,21 @@ button{transition:background-color 120ms,color 120ms,border-color 120ms;filter:n
 .review-snapshot-metrics dt { font-size:13px; color:var(--muted); }
 .review-snapshot-metrics dd { margin:0; font-size:20px; font-weight:650; }
 .review-findings-disclosure { border-top:1px solid var(--line); }
+
+.profile-projects{margin-block:24px;min-width:0}
+.profile-projects .section-header{flex-wrap:wrap;gap:8px 16px}
+.profile-project-list{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.profile-project-list li{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;padding:12px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.profile-project-list li>div:first-child{flex:1 1 13rem;min-width:0}
+.profile-project-list li a{display:inline-flex;align-items:baseline;gap:5px;font-weight:650}
+.profile-project-list li a svg{flex:none}
+.profile-project-list p{margin:4px 0 0}
+.profile-project-actions{display:flex;gap:12px;flex-wrap:wrap}
+.development-archive .source-code{max-width:100%}
+.archived-note{white-space:pre-wrap;overflow-wrap:anywhere}
+.profile-archive-link{margin-bottom:22px}
+.development-archive>section{margin-block:24px}
+.github-project-field{display:grid;gap:4px;min-width:0}
+.github-project-field .command-error{margin:0}
+.development-archive .commit-row strong,.development-archive .commit-row small,.commit-files summary code{overflow-wrap:anywhere}
+.profile-project-description{white-space:pre-wrap}

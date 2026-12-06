@@ -9,7 +9,7 @@ export async function GET(r:Request){return endpoint(async()=>{
 });}
 export async function PATCH(r:Request){return endpoint(async()=>{
  const account=await owner(r,true),b=z.object({id:z.string().min(1).max(240),revision:version,expectedVersion:z.number().int().positive().nullable(),expectedResource:z.string().max(2000),change:learningUnitAction}).strict().parse(await body(r)),s=await load(account),task=s.tasks.find(t=>t.id===b.id);
- if(!task)throw new HttpError(404,'Resource task not found.');if(b.revision>s.revision||task.resource!==b.expectedResource)throw new HttpError(409,'This task resource changed. Refresh before saving your learning unit.');
+ if(!task)throw new HttpError(404,'Resource task not found.');if(task.track==='web')throw new HttpError(410,'Archived development resources are read-only.');if(b.revision>s.revision||task.resource!==b.expectedResource)throw new HttpError(409,'This task resource changed. Refresh before saving your learning unit.');
 
  try{updateLearningUnit(task,b.change,b.expectedVersion);}catch(e){if(e instanceof Error&&e.message.includes('changed on another device'))throw new HttpError(409,e.message);throw e;}
 
@@ -18,6 +18,7 @@ export async function PATCH(r:Request){return endpoint(async()=>{
 
 export async function POST(r:Request){return endpoint(async()=>{
  const account=await owner(r,true),b=newResourceSchema.extend({revision:version}).strict().parse(await body(r)),s=await load(account);
+ if(b.track!=='dsa')throw new HttpError(410,'Archived development resources are read-only.');
  if(b.revision>s.revision)throw new HttpError(409,'Refresh your workspace before adding a resource.');
  const {revision,...input}=b;void revision;
  const result=addSavedResource(s,input);

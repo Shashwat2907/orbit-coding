@@ -1,3 +1,4 @@
+import * as dsaWorkspace from '../../lib/domain/dsa-workspace.ts';
 import * as attemptsLookup from '../../lib/domain/coaching-attempts.ts';
 import * as unavailable from '../../lib/server/code-unavailable.ts';
 import * as streaming from '../../lib/server/coaching-stream.ts';
@@ -65,7 +66,7 @@ export async function workerStorage(state=workerState()) {
   return Response.json({modelVersion:'fixture-returned-model',responseId:'fixture-response',usageMetadata:{promptTokenCount:42,candidatesTokenCount:58,totalTokenCount:100},candidates:[{content:{parts:[{text:kind==='analysis'?JSON.stringify(generated()):'Try the empty input first.'}]}}]},{status:requestStatus});
  };
  const common={'./coaching-stream':streaming,'./gemini':{coachingModel:()=> 'fixture-model'},'./credentials':{config:async()=>({GEMINI_API_KEY:'fixture-key-no-external-use'})},'./store':{readCode},'../domain/ai-queue':queue,'../domain/ai-budget.mjs':budget};
- const coach=moduleAt<typeof import('../../lib/server/coach.ts')>('lib/server/coach.ts',{...common,'../domain/coaching-attempts':attemptsLookup,'./code-unavailable':unavailable,'../domain/coaching-thread':threads,'../domain/coaching-changes':changes,'../domain/problem-history':history,'../domain/editor-context':editor},{fetch,AbortSignal});
+ const coach=moduleAt<typeof import('../../lib/server/coach.ts')>('lib/server/coach.ts',{...common,'../domain/dsa-workspace':dsaWorkspace,'../domain/coaching-attempts':attemptsLookup,'./code-unavailable':unavailable,'../domain/coaching-thread':threads,'../domain/coaching-changes':changes,'../domain/problem-history':history,'../domain/editor-context':editor},{fetch,AbortSignal});
  const review=moduleAt<typeof import('../../lib/server/submission-review.ts')>('lib/server/submission-review.ts',{...common,'../domain/editorial-generation':generation,'../domain/learning-evidence':evidence,'./capture':{canonical:history.problemIdentity},'./coach':coach,'../domain/planning':planning,'../domain/attempt-review':schema,'../domain/editorial-quality':quality,'../domain/editorial-prompt':{submissionReviewPrompt},'../domain/review-grounding':grounding,'../domain/attempt-target':{attemptTarget},'../domain/editorial-references':references},{fetch,AbortSignal});
  const analysis=moduleAt<typeof import('../../lib/server/analysis-jobs.ts')>('lib/server/analysis-jobs.ts',{'../domain/learning-evidence':evidence,'../domain/ai-queue':queue,'./submission-review':review,'./coach':coach});
  const sync=moduleAt<typeof import('../../lib/server/synchronization.ts')>('lib/server/synchronization.ts',{

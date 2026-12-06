@@ -1,3 +1,5 @@
+import {githubProjectsSchema} from '../lib/domain/github-projects.ts';
+import {workspaceSearchEntries} from '../lib/domain/search.ts';
 import {contestReviewsSchema} from '../lib/domain/contest-review.ts';
 import {changePracticeReview,practiceEditSchema,practiceReview,practiceReviewsSchema} from '../lib/domain/practice-schedule.ts';
 import {problemIdentity} from '../lib/domain/problem-history.ts';
@@ -51,8 +53,8 @@ async function fixture() {
     editingActivityVersions:services.workspace.editingActivityVersions.bind(services.workspace)};
   const store=moduleAt<typeof import('../lib/server/store.ts')>('lib/server/store.ts',{'@/lib/server/runtime':{environment:()=>({})},'@/lib/server/storage-services':storage,
     '../domain/retired-integrations':{retireSheets},'./sync-fence':syncFence,'../domain/search':{indexWorkspace},'../domain/review':{deriveInsights},'@/lib/server/initial-workspace':{initialWorkspace},'../domain/company-tags':{enrichCompanies}});
-  const credentials=moduleAt<typeof import('../lib/server/credentials.ts')>('lib/server/credentials.ts',{'../domain/problem-history':{problemIdentity},'../domain/learning-evidence':{learningAttempt},'../domain/retired-integrations':{retireSheets},'../domain/review':{deriveInsights},'../domain/attempt-target':{associatedInsights},'./store':store,'@/lib/server/provider-defaults':{providerDefaults:()=>({})}});
-  const backup=moduleAt<typeof import('../lib/server/backup.ts')>('lib/server/backup.ts',{'@/lib/domain/development':{developmentLinksSchema,developmentOutcome},'@/lib/domain/resource-learning':{learningUnitSchema,savedResourceSchema,resourceUrl,taskResourceKind},'@/lib/domain/review-feedback':{reviewFeedbackSchema},'@/lib/domain/revision-lists':{revisionListsSchema},'@/lib/domain/practice-schedule':{practiceReviewsSchema},'@/lib/domain/contest-review':{contestReviewsSchema},'zod':{z},'./store':store,'./editing-restore':restore,'@/lib/server/storage-services':storage,'./credentials':credentials,'./code-unavailable.ts':{MissingCodeError}});
+  const credentials=moduleAt<typeof import('../lib/server/credentials.ts')>('lib/server/credentials.ts',{'../domain/problem-history':{problemIdentity},'../domain/learning-evidence':{learningAttempt},'../domain/retired-integrations':{retireSheets},'../domain/review':{deriveInsights},'../domain/search':{workspaceSearchEntries},'../domain/attempt-target':{associatedInsights},'./store':store,'@/lib/server/provider-defaults':{providerDefaults:()=>({})}});
+  const backup=moduleAt<typeof import('../lib/server/backup.ts')>('lib/server/backup.ts',{'@/lib/domain/github-projects':{githubProjectsSchema},'@/lib/domain/development':{developmentLinksSchema,developmentOutcome},'@/lib/domain/resource-learning':{learningUnitSchema,savedResourceSchema,resourceUrl,taskResourceKind},'@/lib/domain/review-feedback':{reviewFeedbackSchema},'@/lib/domain/revision-lists':{revisionListsSchema},'@/lib/domain/practice-schedule':{practiceReviewsSchema},'@/lib/domain/contest-review':{contestReviewsSchema},'zod':{z},'./store':store,'./editing-restore':restore,'@/lib/server/storage-services':storage,'./credentials':credentials,'./code-unavailable.ts':{MissingCodeError}});
   class HttpError extends Error {status:number;constructor(status:number,message:string){super(message);this.status=status;}}
   const history=moduleAt<typeof import('../app/api/history/route.ts')>('app/api/history/route.ts',{'zod':{z},'@/lib/server/storage-services':storage,
     '@/lib/server/http':{owner:async()=>owner,json:(v:unknown)=>Response.json(v),HttpError,endpoint:async(fn:()=>Promise<Response>)=>{
@@ -84,7 +86,7 @@ test('native storage supports save, reopen, paged route history and private code
     assert.equal(current.revision,2);assert.equal(current.attempts.length,2);
     assert.equal(current.chatTitles?.['chat:one'],'Keep this title');
     assert.equal(current._credentials?.GEMINI_API_KEY,'sealed-test-metadata');
-    assert.equal((await f.store.load(other)).attempts.length,0);
+    assert.equal((await f.store.load(other)).attempts.length,0);assert.equal((await f.store.load(other)).githubProjects,undefined);
     const response=await f.history.GET(new Request('http://orbit.invalid/api/history?kind=attempts&limit=1'));
     const pageSchema=z.object({records:z.array(z.object({id:z.string()})),next:z.string().nullable()});
     assert.equal(response.status,200);const page=pageSchema.parse(await response.json());assert.equal(page.records[0].id,'b');assert(page.next);
@@ -124,6 +126,7 @@ test('native backup and restore preserve code, allow empty setup, and retain cur
     // A user without availability configured can still restore their own export.
     const empty=await f.backup.exportBackup(owner,state);
     const candidate=await f.backup.restoreBackup(owner,state,empty);
+    assert.deepEqual(candidate.githubProjects,[]);
     await f.store.save(owner,candidate,1,'Restore empty workspace');
     const current:Workspace=await f.store.load(owner);
     current.attempts=[{id:'a',provider:'leetcode',providerId:'1',problemUrl:'https://leetcode.com/problems/two-sum/',
@@ -135,7 +138,9 @@ test('native backup and restore preserve code, allow empty setup, and retain cur
     current.tasks.push({...resource,id:'build-backup',track:'web',type:'Build',learningUnit:undefined,resource:'https://github.com/sample/learning',evidence:''});
     current.development=[{id:'change-backup',sha:'abc',repo:'sample/learning',url:'https://github.com/sample/learning/commit/abc',message:'Add form validation',timestamp:'2026-10-19T08:00:00.000Z',files:[],taskIds:[]}];
     linkDevelopment(current,{changeId:'change-backup',taskId:'build-backup',reflection:'Preserve the keyboard focus explanation',expectedLink:{linked:false,reflection:''}});
-    current._credentials={GEMINI_API_KEY:'sealed-current'};
+    const projects=[{title:'Keyboard practice',url:'https://github.com/sample/learning',description:'An exercise in focus restoration.'}];
+    current.githubProjects=projects;
+    current._credentials={GEMINI_API_KEY:'sealed-current',GITHUB_TOKEN:'sealed-archived-github'};
     current._extensionDevices=[{id:'current-device',extensionId:'extension',expiresAt:456}];
     const bookmarked=addTrackedProblem(current,{url:'https://leetcode.com/problems/two-sum/',title:'Two Sum'},null).problem;
     changePracticeReview(current,practiceEditSchema.parse({action:'enroll',problemId:bookmarked.id,operationId:crypto.randomUUID(),expectedVersion:0,revision:current.revision}),new Date('2026-10-19T08:00:00.000Z'));
@@ -146,23 +151,28 @@ test('native backup and restore preserve code, allow empty setup, and retain cur
     const archive=await f.backup.exportBackup(owner,await f.store.load(owner));
     assert.equal(archive.workspace._credentials,undefined);assert.equal(archive.workspace._extensionDevices,undefined);
     assert.equal(archive.codes.a,'int answer = 42;');
+    assert.deepEqual(archive.workspace.githubProjects,projects);
     const restored=await f.backup.restoreBackup(owner,await f.store.load(owner),archive);
     assert.equal(restored.tasks[0].learningUnit!.progress.lesson.resume,'Chapter 2');assert.equal(restored.tasks[0].learningUnit!.answers.recall,'The invariant lets the left side shrink');assert.equal(restored.tasks[0].notes,'Keep theory notes');
     await assert.rejects(f.backup.restoreBackup(owner,current,{...archive,workspace:{...archive.workspace,tasks:[{...archive.workspace.tasks[0],learningUnit:{...resource.learningUnit,progress:{missing:{resume:'lost'}}}}]}}),/missing lesson/);
     assert.equal(restored.tasks[1].date,'');assert.equal(restored.tasks[1].savedResource?.kind,'course');assert.equal(restored.tasks[1].notes,'Keep library notes');
     await assert.rejects(f.backup.restoreBackup(owner,current,{...archive,workspace:{...archive.workspace,tasks:[{...archive.workspace.tasks[0],date:''}]}}),/invalid task/);
     await assert.rejects(f.backup.restoreBackup(owner,current,{...archive,workspace:{...archive.workspace,tasks:[{...archive.workspace.tasks[1],sourceRow:5}]}}),/invalid task/);
+    assert.deepEqual(restored.githubProjects,projects);
+    const duplicates=[...projects,{title:'Same repository',url:'https://github.com/SAMPLE/LEARNING/'}];
+    assert(!f.backup.backupSchema.safeParse({...archive,workspace:{...archive.workspace,githubProjects:duplicates}}).success);
+    assert(!f.backup.backupSchema.safeParse({...archive,workspace:{...archive.workspace,githubProjects:[{title:'Wrong host',url:'https://github.com:443/sample/learning'}]}}).success);
     assert.equal(restored.development![0].learningLinks![0].reflection,'Preserve the keyboard focus explanation');
     await assert.rejects(f.backup.restoreBackup(owner,current,{...archive,workspace:{...archive.workspace,development:[{...archive.workspace.development![0],learningLinks:[{taskId:'missing',reflection:'Lost reference',updatedAt:'2026-10-19T08:00:00.000Z'}]}]}}),/unresolved development/);
     assert.equal(restored.revisionLists?.[0].items[0].note,'Preserve my reminder');
     assert.equal(practiceReview(restored,bookmarked)?.due,'2026-10-22');
     await assert.rejects(f.backup.restoreBackup(owner,current,{...archive,workspace:{...archive.workspace,practiceReviews:{[problemIdentity(bookmarked.url)]:{...practiceReview(restored,bookmarked),due:'2026-02-30'}}}}),/date/i);
     assert.equal(Object.values(restored.reviewFeedback||{})[0].correction,'Preserve my review correction');
-    assert.equal(restored._credentials?.GEMINI_API_KEY,'sealed-current');assert.equal(restored._extensionDevices?.[0].id,'current-device');
+    assert.equal(restored._credentials?.GEMINI_API_KEY,'sealed-current');assert.equal(restored._credentials?.GITHUB_TOKEN,'sealed-archived-github');assert.equal(restored._extensionDevices?.[0].id,'current-device');
     await f.store.save(owner,restored,3,'Restore archive');
     const final:Workspace=await f.store.load(owner);
     assert.equal(await f.store.readCode(owner,final.attempts[0].codeKey),'int answer = 42;');
-    assert.equal(final.revision,4);assert.equal((await f.store.load(other)).attempts.length,0);
+    assert.equal(final.revision,4);assert.equal((await f.store.load(other)).attempts.length,0);assert.equal((await f.store.load(other)).githubProjects,undefined);
     f.values.clear();const partial=await f.backup.exportBackup(owner,final);
     assert.equal(partial.sourceFiles.included,0);assert.equal(partial.sourceFiles.missing.length,1);
     assert.equal(partial.sourceFiles.replay,'not_included');assert.equal(partial.codes.a,undefined);

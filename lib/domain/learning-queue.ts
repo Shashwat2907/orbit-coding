@@ -1,3 +1,4 @@
+import {dsaCoachingMessages} from './dsa-workspace.ts';
 import {problemIdentity,accepted} from './problem-history.ts';
 import type {Workspace,Attempt,Task,Message} from './types';
 import {learningAttempt,learningMessages} from './learning-evidence.ts';
@@ -12,9 +13,9 @@ export function practiceKind(a:Attempt,attempts:Attempt[],tasks:Workspace['tasks
 const revisionTask=(task:Task|undefined)=>Boolean(task&&/revision|recall|re-solve/i.test(task.type+' '+task.instructions));
 function group<T>(groups:Map<string,T[]>,key:string,value:T){const items=groups.get(key);if(items)items.push(value);else groups.set(key,[value]);}
 export function learningQueue(s:Workspace,day:string){
- s={...s,attempts:s.attempts.filter(learningAttempt),messages:learningMessages(s.messages)};
- const missed=s.tasks.filter(t=>s.setupAcknowledged&&t.date>=s.settings.startDate&&t.date<day&&!complete(t)&&t.status!=='solved'&&t.scope!=='Optional');
- const checks=s.tasks.filter(t=>t.status==='solved');
+ s={...s,attempts:s.attempts.filter(learningAttempt),messages:learningMessages(dsaCoachingMessages(s))};
+ const missed=s.tasks.filter(t=>t.track==='dsa'&&!t.savedResource&&s.setupAcknowledged&&t.date>=s.settings.startDate&&t.date<day&&!complete(t)&&t.status!=='solved'&&t.scope!=='Optional');
+ const checks=s.tasks.filter(t=>t.track==='dsa'&&!t.savedResource&&t.status==='solved');
  // Normalize each distinct link once. Keep source order inside each group:
  // recall prompts and the latest coaching trigger intentionally use that order.
  const identities=new Map<string,string>();

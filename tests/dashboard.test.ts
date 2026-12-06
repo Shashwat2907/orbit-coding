@@ -10,7 +10,7 @@ function attempt(id:string,timestamp:string,url='https://leetcode.com/problems/t
 test('daily activity uses complete records, not bounded history or preview sizes',()=>{
  const s=state();s.attempts=Array.from({length:241},(_,i)=>attempt(String(i),'2026-10-17T08:00:00Z'));s.attempts.push(attempt('previous','2026-10-16T08:00:00Z'));
  s.development=Array.from({length:7},(_,i)=>({id:String(i),timestamp:'2026-10-17T07:00:00Z',repo:'learning',sha:String(i),url:'https://github.com/example',message:'Build',files:[]}) as DevelopmentChange);
- const before=JSON.stringify(s),summary=dashboardActivity(s,day);assert.equal(summary.submissions,241);assert.equal(summary.solvedProblems,1);assert.equal(summary.commits,7);assert.equal(summary.recentAttempts.length,4);assert.equal(summary.recentCommits.length,2);assert.equal(JSON.stringify(s),before);
+ const before=JSON.stringify(s),summary=dashboardActivity(s,day);assert.equal(summary.submissions,241);assert.equal(summary.solvedProblems,1);assert.equal(summary.recentAttempts.length,4);assert.equal('commits' in summary,false);assert.equal('recentCommits' in summary,false);assert.equal(JSON.stringify(s),before);
 });
 test('day boundaries use India time, exclude fixtures and collapse canonical problem aliases',()=>{
  const s=state();s.attempts=[attempt('before','2026-10-16T18:29:59Z'),attempt('start','2026-10-16T18:30:00Z'),attempt('last','2026-10-17T18:29:59Z','https://leetcode.com/problems/two-sum/description/'),attempt('after','2026-10-17T18:30:00Z'),attempt('local-test-1','2026-10-17T08:00:00Z')];
@@ -28,9 +28,12 @@ test('ready selection respects prerequisites, outcomes, date, optional backlog a
  ready.status='deferred';assert.equal(dashboardNextTask(s,day),undefined);
  const continuation=task('continuation','not_started','2026-10-19');s.tasks.push(continuation);s.studyBlocks=[{id:'slot',taskId:continuation.id,date:day,time:'07:00',minutes:30,buffer:false,continuation:true}];assert.equal(dashboardNextTask(s,day)?.task.id,'continuation');
 });
-test('a single active session remains visible even while filtering another track',()=>{
- const dsa=task('active'),web={...task('web'),track:'web' as const};const s=state([dsa,web]);assert.equal(dashboardNextTask(s,day,'web')?.task.id,'web');
- s.sessions=[{id:'session',taskId:dsa.id,startedAt:day+'T07:00:00Z',resumedAt:null,pausedAt:null,endedAt:null,seconds:10}];assert.equal(dashboardNextTask(s,day,'web')?.task.id,'active');
+test('the DSA task leads even when an earlier development timer is open',()=>{
+ const dsa=task('active'),web={...task('web'),track:'web' as const};const s=state([dsa,web]);assert.equal(dashboardNextTask(s,day)?.task.id,'active');
+ s.sessions=[{id:'session',taskId:web.id,startedAt:day+'T07:00:00Z',resumedAt:null,pausedAt:null,endedAt:null,seconds:10}];
+ assert.equal(dashboardNextTask(s,day)?.kind,'focus');
+ s.sessions[0].taskId=dsa.id;
+ assert.equal(dashboardNextTask(s,day)?.kind,'session');
 });
 test('recovery cannot reinitialize an approved schedule or change dates before acceptance',()=>{
  const missed=task('missed','not_started','2026-10-17'),future=task('future','not_started','2027-05-01'),completed=task('completed','independent','2026-10-17');
@@ -61,4 +64,12 @@ test('review focus retains acceptance, while session and prerequisite guards rem
  session.endedAt=day+'T07:01:00Z';accepted.status='independent';assert.throws(()=>startTaskSession(s,accepted.id,day+'T08:00:00Z'),/complete/);
  const prerequisite=task('prerequisite'),blocked=task('dependent');blocked.prerequisite=prerequisite.id;const other=state([prerequisite,blocked]);assert.throws(()=>startTaskSession(other,blocked.id,day+'T08:00:00Z'),/prerequisite/);
  assert.equal(other.sessions.length,0);startTaskSession(other,prerequisite.id,day+'T08:00:00Z');assert.equal(prerequisite.status,'in_progress');
+});
+
+test('an open archived timer is never selected for an exact DSA submission',async()=>{
+ const {taskForSubmission}=await import('../lib/domain/problem-history.ts');
+ const dsa=task('dsa','in_progress'),dev={...task('dev','in_progress'),track:'web' as const};
+ const s=state([dev,dsa]);
+ s.sessions=[{id:'earlier',taskId:dev.id,startedAt:day+'T07:00:00Z',resumedAt:day+'T07:00:00Z',pausedAt:null,endedAt:null,seconds:0}];
+ assert.equal(taskForSubmission(s.tasks,s.sessions,dsa.resource,day+'T08:00:00Z')?.id,dsa.id);
 });

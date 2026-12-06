@@ -1,40 +1,168 @@
 'use client';
-import OrbitSelect from './OrbitSelect';
-import {useEffect,useState} from 'react';
-import {ArrowUpRight,GitBranch,Code2,Link2,CheckCircle2,Search,RefreshCw} from 'lucide-react';
-import type {DevelopmentChange,Workspace} from '@/lib/domain/types';
-import {complete} from '@/lib/domain/planning';
-import {developmentLink,developmentOutcome,type developmentPage} from '@/lib/domain/development';
+import {useEffect,useRef,useState} from 'react';
+import {ArrowUpRight,ChevronLeft,ChevronRight,GitBranch,Search} from 'lucide-react';
+import type {DevelopmentChange,Session,Task,Workspace} from '@/lib/domain/types';
+import type {developmentPage} from '@/lib/domain/development';
+import {resourceUrl} from '@/lib/domain/resource-learning';
+import {formatCalendarDay} from '@/lib/domain/date-format';
 import Dialog from './Dialog';
-type Props={s:Workspace;selectedId?:string;close:()=>void;open:(kind:string,id:string)=>void;mutate:(path:string,data:Record<string,unknown>)=>Promise<Workspace|null>;dialogOnly?:boolean};
-type Page=ReturnType<typeof developmentPage>&{revision:number};
-type RecordDetail={change:DevelopmentChange;files:(DevelopmentChange['files'][number]&{patch?:string})[];snapshotWarning?:string;suggestions:{taskId:string;title:string;matches:string[]}[]};
-function DevelopmentActivity({revision,open}:{revision:number;open:Props['open']}){
- const [query,setQuery]=useState(''),[repo,setRepo]=useState(''),[status,setStatus]=useState('all'),[offset,setOffset]=useState(0),[retry,setRetry]=useState(0),[read,setRead]=useState<{key:string;page:Page|null;error:string}>({key:'',page:null,error:''});
- const params=new URLSearchParams({query,repo,status,offset:String(offset),limit:'40'}).toString(),requestKey=revision+':'+retry+':'+params,page=read.page,loading=read.key!==requestKey,error=loading?'':read.error;
- useEffect(()=>{const controller=new AbortController();const timer=setTimeout(()=>{fetch('/api/development?'+params,{signal:controller.signal}).then(async r=>{const data=await r.json() as Page&{error?:string};if(!r.ok)throw Error(data.error||'Development activity could not load.');return data;}).then(data=>{if(!controller.signal.aborted)setRead({key:requestKey,page:data,error:''});}).catch(e=>{if(!controller.signal.aborted)setRead(old=>({...old,key:requestKey,error:e instanceof Error?e.message:'Unable to load activity.'}));});},150);return()=>{clearTimeout(timer);controller.abort();};},[params,requestKey]);
- return <section className="development-activity" aria-label="Development activity"><div className="section-header"><h2>Development activity</h2><span className="quiet-note">{page?`${page.retained} recorded commits`:'Saved commit history'}</span></div><div className="development-filters"><label className="inline-search"><Search size={16}/><input maxLength={200} aria-label="Search development activity" placeholder="Commit, file, repository or reflection…" value={query} onChange={e=>{setQuery(e.target.value);setOffset(0);}}/></label><label>Repository<OrbitSelect aria-label="Development repository" value={repo} onChange={e=>{setRepo(e.target.value);setOffset(0);}}><option value="">All repositories</option>{(page?.repos||[]).map(r=><option key={r} value={r}>{r}</option>)}</OrbitSelect></label><label>Evidence<OrbitSelect aria-label="Development evidence status" value={status} onChange={e=>{setStatus(e.target.value);setOffset(0);}}><option value="all">All commits</option><option value="linked">Linked to an outcome</option><option value="unlinked">Not linked yet</option></OrbitSelect></label></div><p className="quiet-note">Only commits already synchronized into Orbit appear here. Commit counts describe activity, not proficiency.</p>
- {loading?<p role="status">Loading development activity…</p>:error?<div role="alert"><p>{error}</p><button className="button secondary" onClick={()=>setRetry(n=>n+1)}><RefreshCw size={15}/>Retry activity</button></div>:page&&<><p className="quiet-note" role="status">{page.total?`${page.offset+1}–${page.offset+page.items.length} of ${page.total} matching commits`:'No matching commits'}</p>{page.items.length?<div className="commit-feed">{page.items.map(c=><button className="commit-row" key={c.id} onClick={()=>open('development',c.id)}><GitBranch size={17}/><span><strong>{c.message.split('\n')[0]}</strong><small>{c.repo} · {new Date(c.timestamp).toLocaleDateString('en-IN')} · {c.files.length} files</small></span><span className="status">{c.taskIds?.length?`${c.taskIds.length} linked outcomes`:'Review change'}</span><code>{c.sha.slice(0,7)}</code><ArrowUpRight size={15}/></button>)}</div>:<div className="dev-empty"><BookEmpty/><div><h3>{page.retained?'No commits match these filters.':'Your synchronized commits will appear here.'}</h3><p>{page.retained?'Try another file or repository, or clear these filters.':'Select learning repositories above, then synchronize GitHub. No activity is inferred from a repository link.'}</p>{page.retained>0&&<button className="button secondary" onClick={()=>{setQuery('');setRepo('');setStatus('all');setOffset(0);}}>Clear activity filters</button>}</div></div>}<div className="development-pagination"><button className="button secondary" disabled={offset===0} onClick={()=>setOffset(Math.max(0,offset-40))}>Previous commits</button><button className="button secondary" disabled={page.next===null} onClick={()=>{if(page.next!==null)setOffset(page.next);}}>Next commits</button></div></>}
+import OrbitSelect from './OrbitSelect';
+
+type Open=(kind:string,id:string)=>void;
+type Page=ReturnType<typeof developmentPage>;
+type Commit={change:DevelopmentChange;files:(DevelopmentChange['files'][number]&{patch?:string})[];snapshotWarning?:string};
+const timestamp=(at:string)=>new Date(at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'});
+const status=(value:string)=>value.replaceAll('_',' ').replace(/^./,letter=>letter.toUpperCase());
+const calendarDate=(day:string)=>formatCalendarDay(day,{day:'numeric',month:'short',year:'numeric'});
+
+function useArchiveRead<T>(url:string,revision:number,delay=0){
+ const [retry,setRetry]=useState(0);
+ const key=url+'|'+revision+'|'+retry;
+ const [read,setRead]=useState<{key:string;value?:T;error?:string}>({key:''});
+ useEffect(()=>{
+  const controller=new AbortController();
+  const timer=setTimeout(async()=>{
+   try{
+    const response=await fetch(url,{signal:controller.signal});
+    const value=await response.json() as T&{error?:string};
+    if(!response.ok)throw new Error(value.error||'The archived record could not load.');
+    if(!controller.signal.aborted)setRead({key,value});
+   }catch(error){
+    if(!controller.signal.aborted)setRead({key,error:error instanceof Error?error.message:'The archived record could not load.'});
+   }
+  },delay);
+  return()=>{clearTimeout(timer);controller.abort();};
+ },[url,key,delay]);
+ return {value:read.key===key?read.value:undefined,error:read.key===key?read.error:undefined,previous:read.value,retry:()=>setRetry(current=>current+1)};
+}
+
+function Paging({offset,next,onPage,label}:{offset:number;next:number|null;onPage:(offset:number)=>void;label:string}){
+ if(!offset&&next===null)return null;
+ return <div className="development-pagination">
+  <button className="button secondary" disabled={offset===0} onClick={()=>onPage(Math.max(0,offset-40))}>Previous {label}</button>
+  <button className="button secondary" disabled={next===null} onClick={()=>{if(next!==null)onPage(next);}}>Next {label}</button>
+ </div>;
+}
+
+function DevelopmentActivity({revision,open,taskId}:{revision:number;open:Open;taskId?:string}){
+ const [query,setQuery]=useState(''),[repo,setRepo]=useState(''),[offset,setOffset]=useState(0);
+ const params=new URLSearchParams({query,repo,offset:String(offset)});
+ if(taskId)params.set('task',taskId);
+ const {value,error,retry,previous}=useArchiveRead<Page>('/api/development?'+params,revision,150);
+ return <section className="development-activity" aria-label="Recorded commits">
+  <div className="section-header"><h2>{taskId?'Linked commits':'Recorded commits'}</h2></div>
+  {!taskId&&<div className="development-filters">
+   <label className="inline-search"><Search size={16}/><input maxLength={200} aria-label="Search recorded commits" placeholder="Commit, file, repository or reflection…" value={query} onChange={e=>{setQuery(e.target.value);setOffset(0);}}/></label>
+   <label>Repository<OrbitSelect aria-label="Recorded repository" value={repo} onChange={e=>{setRepo(e.target.value);setOffset(0);}}>
+    <option value="">All repositories</option>{(value?.repos||previous?.repos||[]).map(name=><option key={name} value={name}>{name}</option>)}
+   </OrbitSelect></label>
+  </div>}
+  {error?<div role="alert"><p>{error}</p><button className="button secondary" onClick={retry}>Retry commits</button></div>:!value?<p role="status">Loading recorded commits…</p>:<>
+   <p className="quiet-note" role="status">{value.total?`${value.offset+1}–${value.offset+value.items.length} of ${value.total} matching commits`:value.retained?'No commits match these filters.':'No commits were saved.'}</p>
+   <div className="commit-feed">{value.items.map(change=><button className="commit-row" key={change.id} onClick={()=>open('development',change.id)}>
+    <GitBranch size={17}/><span><strong>{change.message.split('\n')[0]}</strong><small>{change.repo} · {timestamp(change.timestamp)}</small></span><ChevronRight size={15}/>
+   </button>)}</div>
+   <Paging offset={offset} next={value.next} onPage={setOffset} label="commits"/>
+  </>}
  </section>;
 }
-function BookEmpty(){return <div className="dev-folder"><GitBranch size={26}/><span>git / evidence</span></div>;}
-function DevelopmentReview({s,selectedId,close,open,mutate}:Props&{selectedId:string}){
- const [record,setRecord]=useState<RecordDetail|null>(null),[taskId,setTaskId]=useState(''),[reflection,setReflection]=useState(''),[error,setError]=useState(''),[saving,setSaving]=useState(false),[retry,setRetry]=useState(0),[confirmClose,setConfirmClose]=useState(false),[confirmReload,setConfirmReload]=useState(false),[savedNotice,setSavedNotice]=useState('');
- const tasks=s.tasks.filter(developmentOutcome),base=record?developmentLink(record.change,taskId):{linked:false,reflection:''},dirty=reflection!==base.reflection;
- useEffect(()=>{const controller=new AbortController();fetch('/api/development?id='+encodeURIComponent(selectedId),{signal:controller.signal}).then(async r=>{const data=await r.json() as RecordDetail&{error?:string};if(!r.ok)throw new Error(data.error||'This recorded change could not load.');return data as RecordDetail;}).then(data=>{if(controller.signal.aborted)return;setRecord(data);const id=data.change.taskIds?.[0]||'';setTaskId(id);setReflection(developmentLink(data.change,id).reflection);}).catch(e=>{if(!controller.signal.aborted)setError(e instanceof Error?e.message:'Unable to load evidence.');});return()=>controller.abort();},[selectedId,retry]);
- function reloadChange(){setRecord(null);setError('');setTaskId('');setReflection('');setRetry(n=>n+1);}
- function choose(id:string){if(dirty||saving)return;setTaskId(id);setReflection(record?developmentLink(record.change,id).reflection:'');setSavedNotice('');setError('');}
- const legacy=record&&base.linked&&!record.change.learningLinks?.some(l=>l.taskId===taskId)&&!!record.change.reflection;
- return <Dialog title={record?.change.message.split('\n')[0]||'Development evidence'} onClose={close} beforeClose={()=>{if(saving)return false;if(dirty){setConfirmClose(true);return false;}return true;}} wide>
- {confirmClose&&<div className="unsaved-note-guard" role="alert"><p>Your reflection has not been saved.</p><button className="button secondary" onClick={()=>setConfirmClose(false)}>Keep editing</button><button className="button secondary" onClick={close}>Discard reflection & close</button></div>}
- {confirmReload&&<div className="unsaved-note-guard" role="alert"><p>Load the saved change and replace this unsaved reflection?</p><button className="button secondary" onClick={()=>setConfirmReload(false)}>Keep this draft</button><button className="button secondary" onClick={()=>{setConfirmReload(false);setReflection(base.reflection);reloadChange();}}>Replace draft with saved change</button></div>}
- {!record?(error?<div role="alert"><p>{error}</p><button className="button secondary" onClick={reloadChange}>Retry change</button></div>:<p role="status">Loading the recorded change…</p>):<><div className="detail-meta"><GitBranch size={16}/>{record.change.repo}<code>{record.change.sha.slice(0,7)}</code><span>{record.change.files.length} changed files</span><a className="text-button" href={record.change.url} target="_blank" rel="noreferrer">Open commit<ArrowUpRight size={15}/></a></div><div className="development-review-grid"><section className="commit-files"><h3>Changed files</h3>{record.snapshotWarning&&<div role="status"><p>{record.snapshotWarning}</p><button className="button secondary" disabled={dirty||saving} onClick={reloadChange}>Retry saved snapshot</button></div>}{record.files.map(f=><details key={f.filename}><summary><code>{f.filename}</code><span>+{f.additions} / −{f.deletions}</span></summary>{f.patch?<pre className="source-code">{f.patch}</pre>:<p className="quiet-note">{record.snapshotWarning?'Text snapshot unavailable.':'No text diff was recorded for this file.'}</p>}</details>)}{!record.files.length&&<p className="quiet-note">No changed-file details were recorded for this commit.</p>}<p className="quiet-note">Provider snapshots retain up to 300 files and 12,000 characters per file diff. A diff describes changes; it does not prove understanding.</p></section><section className="learning-link"><h3>What did this change teach you?</h3><p className="quiet-note">Choose an outcome and keep a separate reflection for it. Linking evidence never completes the task automatically.</p>{record.suggestions.length>0&&!taskId&&<div className="development-suggestions"><small>Shared terms suggest possible context; confirm the match yourself.</small>{record.suggestions.filter(x=>tasks.some(t=>t.id===x.taskId)).map(x=><button className="button secondary" key={x.taskId} onClick={()=>choose(x.taskId)}>{x.title}<small>{x.matches.join(', ')}</small></button>)}</div>}
- <label className="credential-field">Related development task<OrbitSelect disabled={dirty||saving} aria-label="Related development task" value={taskId} onChange={e=>choose(e.target.value)}><option value="">Choose an outcome…</option>{tasks.map(t=><option key={t.id} value={t.id}>{t.title}</option>)}</OrbitSelect></label>{!tasks.length&&<p className="quiet-note">No build or exercise tasks are available. Theory resources use their own study journal.</p>}{taskId&&<><p className="learning-criteria">{tasks.find(t=>t.id===taskId)?.criteria}</p>{legacy&&<p className="quiet-note">This earlier reflection was shared across the commit. Saving here keeps a separate copy for this outcome and preserves the earlier text.</p>}<label className="credential-field">What can you explain or reproduce?<textarea rows={5} maxLength={10000} value={reflection} disabled={saving} onChange={e=>{setReflection(e.target.value);setSavedNotice('');}} placeholder="Explain the decision, tradeoff, debugging step or test you understand now."/></label><div className="note-footer"><span>{dirty?'Unsaved reflection':base.linked?'Saved reflection':'No reflection linked yet'}</span>{dirty&&<button className="text-button" disabled={saving} onClick={()=>{setReflection(base.reflection);setError('');}}>Discard reflection edits</button>}</div>
- <button className="button primary" disabled={saving||!tasks.some(t=>t.id===taskId)||(base.linked&&!dirty&&!legacy)} onClick={async()=>{if(!record)return;setSaving(true);setError('');try{const result=await mutate('development',{changeId:record.change.id,taskId,reflection,expectedLink:base}) as (Workspace&{linkedChange:DevelopmentChange})|null;if(!result){setError('Not saved. Your draft stays here. If another device changed this reflection, compare the saved change before replacing it.');return;}setRecord({...record,change:result.linkedChange});setReflection(developmentLink(result.linkedChange,taskId).reflection);setSavedNotice('Evidence and this outcome’s reflection are saved. Task completion stays separate.');}finally{setSaving(false);}}}><CheckCircle2 size={16}/>{saving?'Saving…':base.linked?'Save reflection':'Link evidence'}</button>
- {base.linked&&!dirty&&<button className="button secondary" onClick={()=>open('task',taskId)}>Open learning task<ArrowUpRight size={15}/></button>}</>}
- {dirty&&<p className="quiet-note">Save or discard these edits before choosing another outcome.</p>}{savedNotice&&<p role="status">{savedNotice}</p>}{error&&<div role="alert"><p>{error}</p><button className="button secondary" disabled={saving} onClick={()=>{if(dirty){setConfirmReload(true);return;}reloadChange();}}>Load saved change{dirty?' after discarding edits':''}</button></div>}
- {!!record.change.taskIds?.length&&<div className="development-linked"><h4>Linked outcomes</h4>{record.change.taskIds.map(id=><button className="text-button" disabled={dirty||saving} key={id} onClick={()=>choose(id)}>{tasks.find(t=>t.id===id)?.title||'Earlier outcome (unavailable)'}</button>)}</div>}
- </section></div></>}
+
+function ArchivedSessions({tasks,revision,taskId,open}:{tasks:Task[];revision:number;taskId?:string;open:Open}){
+ const [offset,setOffset]=useState(0);
+ const params=new URLSearchParams({sessions:'1',offset:String(offset)});
+ if(taskId)params.set('task',taskId);
+ const {value,error,retry}=useArchiveRead<{items:Session[];next:number|null}>('/api/development?'+params,revision);
+ return <section aria-label="Archived focus sessions">
+  <h3>Focus sessions</h3>
+  {error?<div role="alert"><p>{error}</p><button className="button secondary" onClick={retry}>Retry sessions</button></div>:!value?<p role="status">Loading sessions…</p>:<>
+   {!value.items.length&&<p className="quiet-note">No sessions were recorded.</p>}
+   <div className="task-list">{value.items.map(session=><button key={session.id} className="task-row" onClick={()=>open('archived-session',session.id)}>
+    <span className="task-copy"><strong>{tasks.find(task=>task.id===session.taskId)?.title||'Development session'}</strong><small>{timestamp(session.startedAt)} · {session.endedAt?`${Math.round(session.seconds/60)}m recorded`:session.resumedAt?'Timer open':'Timer paused'}</small></span><ChevronRight size={16}/>
+   </button>)}</div>
+   <Paging offset={offset} next={value.next} onPage={setOffset} label="sessions"/>
+  </>}
+ </section>;
+}
+
+export function ArchivedCommit({s,id,open,close}:{s:Workspace;id:string;open:Open;close:()=>void}){
+ const {value,error,retry}=useArchiveRead<Commit>('/api/development?id='+encodeURIComponent(id),s.revision);
+ const change=value?.change;
+ const linked=[...new Set([...(change?.taskIds||[]),...(change?.learningLinks||[]).map(link=>link.taskId)])];
+ return <Dialog title={change?.message.split('\n')[0]||'Archived commit'} onClose={close} wide>
+  {error?<div role="alert"><p>{error}</p><button className="button secondary" onClick={retry}>Retry commit</button></div>:!value||!change?<p role="status">Loading the recorded commit…</p>:<>
+   <div className="detail-meta"><GitBranch size={16}/>{change.repo}<code>{change.sha.slice(0,7)}</code><span>{timestamp(change.timestamp)}</span>
+    {resourceUrl.safeParse(change.url).success&&<a className="text-button" href={change.url} target="_blank" rel="noreferrer">Open commit<ArrowUpRight size={14}/></a>}
+   </div>
+   {change.message.includes('\n')&&<p className="archived-note">{change.message.split('\n').slice(1).join('\n').trim()}</p>}
+   <div className="development-review-grid">
+    <section className="commit-files"><h3>Changed files</h3>
+     {value.snapshotWarning&&<div role="status"><p>{value.snapshotWarning}</p><button className="button secondary" onClick={retry}>Retry saved snapshot</button></div>}
+     {value.files.map(file=><details key={file.filename}><summary><code>{file.filename}</code><span>+{file.additions} / −{file.deletions}</span></summary>
+      {file.patch?<pre className="source-code">{file.patch}</pre>:<p className="quiet-note">{value.snapshotWarning?'Text snapshot unavailable.':'No text diff was recorded for this file.'}</p>}
+     </details>)}
+     {!value.files.length&&<p className="quiet-note">No changed-file details were recorded.</p>}
+    </section>
+    <section className="learning-link"><h3>Saved reflections</h3>
+     {change.reflection&&<p className="archived-note">{change.reflection}</p>}
+     {!linked.length&&!change.reflection&&<p className="quiet-note">No reflection was recorded.</p>}
+     {linked.map(taskId=>{
+      const task=s.tasks.find(task=>task.id===taskId);
+      const reflection=change.learningLinks?.find(link=>link.taskId===taskId)?.reflection;
+      return <div className="development-linked" key={taskId}>
+       {task?<button className="text-button" onClick={()=>open('task',task.id)}>{task.title}<ChevronRight size={14}/></button>:<p>Linked task unavailable</p>}
+       {reflection&&<p className="archived-note">{reflection}</p>}
+      </div>;
+     })}
+    </section>
+   </div>
+  </>}
  </Dialog>;
 }
-export default function DevelopmentWorkspace(p:Props){const tasks=p.s.tasks.filter(developmentOutcome),completed=tasks.filter(complete),active=tasks.filter(t=>!complete(t)&&t.status==='in_progress');return <>{!p.dialogOnly&&<div className="development-workspace"><div className="dev-overview"><div><h2>From commits to capability.</h2><p>{completed.length} of {tasks.length} development build and exercise outcomes recorded. Theory resources stay separate.</p></div><button className="button secondary" onClick={()=>p.open('profile','github')}><Link2 size={16}/>Learning repositories</button></div>{active.length>0&&<section className="dev-active"><h3>Current builds</h3>{active.map(t=><button className="task-row" key={t.id} onClick={()=>p.open('task',t.id)}><Code2 size={18}/><span className="task-copy"><strong>{t.title}</strong><small>{t.criteria}</small></span><ArrowUpRight size={16}/></button>)}</section>}<DevelopmentActivity revision={p.s.revision} open={p.open}/></div>}{p.selectedId&&<DevelopmentReview key={p.selectedId} {...p} selectedId={p.selectedId}/>}</>;}
+
+export function ArchivedTask({s,task,open,close}:{s:Workspace;task:Task;open:Open;close:()=>void}){
+ const unit=task.learningUnit,allocations=(s.studyBlocks||[]).filter(block=>block.taskId===task.id);
+ return <Dialog title={task.title} onClose={close} wide>
+  <p className="detail-meta">Archived development · {status(task.status)}{task.date&&' · '+calendarDate(task.date)} · {Math.round(task.logged)}m recorded</p>
+  {task.topic&&<p>{task.topic}</p>}
+  {task.completion&&<p className="quiet-note">Outcome saved {timestamp(task.completion.at)} · {task.completion.source==='self_reported'?'Self-reported':'Confirmed against captured evidence'}</p>}
+  {resourceUrl.safeParse(task.resource).success&&<a className="text-button" href={task.resource} target="_blank" rel="noreferrer">Open {task.resourceTitle||'resource'}<ArrowUpRight size={14}/></a>}
+  {(task.criteria||task.minimum)&&<section><h3>Learning outcome</h3><p className="archived-note">{task.criteria||task.minimum}</p></section>}
+  {task.instructions&&<section><h3>Steps</h3><ul>{task.instructions.split('\n').filter(Boolean).map((line,index)=><li key={index}>{task.completedSteps?.includes(index)&&'Completed · '}{line.replace(/^\d+[.)]\s*/,'')}</li>)}</ul></section>}
+  {task.notes&&<section><h3>Saved notes</h3><p className="archived-note">{task.notes}</p></section>}
+  {task.evidence&&<section><h3>Saved evidence</h3><p className="archived-note">{task.evidence}</p></section>}
+  {allocations.length>0&&<section><h3>Recorded allocations</h3><ul>{allocations.map(block=><li key={block.id}>{calendarDate(block.date)} · {block.time} · {block.minutes}m</li>)}</ul></section>}
+  {unit&&<details><summary>Saved resource learning</summary>
+   <p className="archived-note">{unit.goal}</p>{unit.example&&<p className="archived-note">{unit.example}</p>}
+   {unit.lessons.map(lesson=><section key={lesson.id}><h3><a href={lesson.url} target="_blank" rel="noreferrer">{lesson.title}</a></h3><p className="archived-note">{lesson.summary}</p>
+    {unit.progress[lesson.id]?.studiedAt&&<p className="quiet-note">Studied {timestamp(unit.progress[lesson.id].studiedAt!)}</p>}
+    {unit.progress[lesson.id]?.resume&&<p className="archived-note">{unit.progress[lesson.id].resume}</p>}
+   </section>)}
+   <h3>Recall checks</h3>{unit.recall.map(question=><div key={question.id}><strong>{question.prompt}</strong><p className="archived-note">{unit.answers[question.id]||'No answer saved.'}</p></div>)}
+   {unit.practice.length>0&&<ul>{unit.practice.map(practice=><li key={practice.id}><a href={practice.url} target="_blank" rel="noreferrer">{practice.title}</a></li>)}</ul>}
+  </details>}
+  <DevelopmentActivity revision={s.revision} open={open} taskId={task.id}/>
+  <ArchivedSessions tasks={s.tasks} revision={s.revision} taskId={task.id} open={open}/>
+ </Dialog>;
+}
+
+export default function DevelopmentWorkspace({s,back,open}:{s:Workspace;back:()=>void;open:Open}){
+ const [query,setQuery]=useState(''),[limit,setLimit]=useState(40);
+ const heading=useRef<HTMLHeadingElement>(null);
+ useEffect(()=>{heading.current?.focus({preventScroll:true});},[]);
+ const tasks=s.tasks.filter(task=>task.track==='web');
+ const matches=tasks.filter(task=>[task.title,task.topic,task.id].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+ return <div className="development-archive">
+  <div className="page-heading"><div><h1 ref={heading} tabIndex={-1}>Archived development</h1><button className="text-button" onClick={back}><ChevronLeft size={16}/>Back to Profile</button></div></div>
+  <p className="quiet-note">Read-only tasks, focus sessions and commits saved in your workspace.</p>
+  <section className="dev-active"><h2>Development tasks</h2>
+   {tasks.length>0&&<label className="inline-search"><Search size={16}/><input aria-label="Search archived tasks" placeholder="Task or topic…" value={query} onChange={event=>{setQuery(event.target.value);setLimit(40);}}/></label>}
+   <div className="task-list">{matches.slice(0,limit).map(task=><button className="task-row" key={task.id} onClick={()=>open('task',task.id)}>
+    <span className="task-copy"><strong>{task.title}</strong><small>{[task.topic,task.date&&calendarDate(task.date),status(task.status)].filter(Boolean).join(' · ')}</small></span><ChevronRight size={16}/>
+   </button>)}</div>
+   {!matches.length&&<p className="quiet-note">{tasks.length?'No archived tasks match your search.':'No development tasks were saved.'}</p>}
+   {matches.length>limit&&<button className="button secondary" onClick={()=>setLimit(current=>current+40)}>Show more tasks</button>}
+  </section>
+  <ArchivedSessions tasks={tasks} revision={s.revision} open={open}/>
+  <DevelopmentActivity revision={s.revision} open={open}/>
+ </div>;
+}

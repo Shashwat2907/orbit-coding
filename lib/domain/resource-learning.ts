@@ -17,7 +17,7 @@ export const newResourceSchema=z.object({title:z.string().trim().min(1).max(200)
 export function addSavedResource(s:Workspace,input:unknown,at=new Date().toISOString()){
  const b=newResourceSchema.parse(input),url=new URL(b.url).href;
  if(taskResourceKind({resource:url,track:b.track,type:'Theory'})!=='resource')throw new Error('Use Add problem for coding questions. Save a lesson, article or course here.');
- const existing=s.tasks.find(t=>t.savedResource&&new URL(t.resource).href===url);
+ const existing=s.tasks.find(t=>t.savedResource&&t.track===b.track&&new URL(t.resource).href===url);
  if(existing)return {resourceId:existing.id,alreadySaved:true};
  if(s.tasks.length>=2000)throw new Error('Your workspace has reached the 2,000 task and resource limit.');
  const t:Task={id:'resource:'+crypto.randomUUID(),savedResource:{kind:b.kind,createdAt:at},title:b.title,resource:url,resourceTitle:b.title,track:b.track,topic:b.topic,notes:b.notes,instructions:'',criteria:'Explain the key idea in your own words and apply it to an example.',minimum:'Explain the key idea',minutes:0,buffer:0,date:'',status:'not_started',logged:0,evidence:'',prerequisite:'',scope:'Optional',type:'Theory',sourceRow:0,updatedAt:at};
