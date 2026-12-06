@@ -62,7 +62,7 @@ test('an old deep-linked attempt loads independently of the first history page',
  const h=harness(undefined,'old');assert.equal(h.reads[1].url.searchParams.get('attempt'),'old');await h.answer(0,labelled(['a']));await h.answer(1,comparison('old'));assert.match(code(h),/source_old/);h.dispose();
 });
 test('failed pagination keeps loaded attempts and can retry the same offset',async()=>{
- const h=harness();await h.answer(0,paginated());h.click('Earlier attempts');h.reads[2].reply.reject(Error('Offline'));await h.settle();assert.match(h.text(),/Accepted a/);h.click('Earlier attempts');assert.equal(h.reads[3].url.searchParams.get('offset'),'100');await h.answer(3,labelled(['b'],{total:103,next:101}));assert.match(h.text(),/Accepted b/);h.dispose();
+ const h=harness();await h.answer(0,paginated());h.click('Earlier attempts');h.reads[2].reply.reject(Error('Offline'));await h.settle();assert.match(h.text(),/Accepted a/);h.click('Retry earlier attempts');assert.equal(h.reads[3].url.searchParams.get('offset'),'100');await h.answer(3,labelled(['b'],{total:103,next:101}));assert.match(h.text(),/Accepted b/);h.dispose();
 });
 
 test('unavailable saved source is explained instead of rendered as an empty program',async()=>{
@@ -85,5 +85,54 @@ test('journal hands off the problem directly and protects unsaved notes',async()
  assert.equal(h.opened.length,1);assert.equal(h.opened[0].url,'https://leetcode.com/problems/two-sum/');
  h.click('My notes');h.edit('Unsaved next approach');h.click('With Orby');h.click('Ask Orby about this problem');
  assert.equal(h.opened.length,1);assert.match(h.text(),/You have unsaved notes/);
+ h.dispose();
+});
+
+test('initial history failure replaces loading and retry only requests the timeline',async()=>{
+ const h=harness();
+ await h.answer(0,{error:'Read temporarily unavailable'},false);
+ assert.match(h.text(),/Attempt history could not load/);
+ assert.doesNotMatch(h.text(),/Loading your saved attempts|Your next attempt starts the timeline/);
+ h.click('Retry history');
+ assert.equal(h.reads.length,2);
+ assert.equal(h.reads[1].url.searchParams.get('offset'),'0');
+ await h.answer(1,page([]));
+ assert.match(h.text(),/Your next attempt starts the timeline/);
+ assert.doesNotMatch(h.text(),/Retry history/);
+ h.dispose();
+});
+
+test('retrying failed code only fetches that submission and preserves notes and timeline',async()=>{
+ const h=harness();
+ await h.answer(0,labelled());
+ await h.answer(1,{error:'Code read temporarily unavailable'},false);
+ assert.match(h.text(),/Submitted code could not load/);
+ assert.match(h.text(),/Accepted a|Accepted b/);
+ h.click('My notes');h.edit('A note to keep');
+ assert.doesNotMatch(h.text(),/Retry submitted code/);
+ h.click('Attempts');h.click('Retry submitted code');
+ assert.equal(h.reads.length,3);
+ assert.equal(h.reads[2].url.searchParams.get('attempt'),'a');
+ await h.answer(2,comparison('a'));
+ assert.match(code(h),/source_a/);
+ assert.doesNotMatch(h.text(),/Retry submitted code/);
+ h.click('My notes');assert.equal(h.draft(),'A note to keep');
+ h.dispose();
+});
+
+test('a failed background timeline refresh keeps selected code and retries history alone',async()=>{
+ const h=harness();
+ await h.answer(0,labelled());await h.answer(1,comparison('a'));
+ h.refresh();
+ await h.answer(2,{error:'History read temporarily unavailable'},false);
+ await h.answer(3,comparison('a'));
+ assert.match(h.text(),/Attempt history could not refresh/);
+ assert.match(code(h),/source_a/);
+ h.click('Retry history');
+ assert.equal(h.reads.length,5);
+ assert.equal(h.reads[4].url.searchParams.get('offset'),'0');
+ await h.answer(4,labelled(['b','a']));
+ assert.match(code(h),/source_a/);
+ assert.doesNotMatch(h.text(),/Retry history/);
  h.dispose();
 });

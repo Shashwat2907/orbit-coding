@@ -345,6 +345,9 @@ button{transition:background-color 120ms,color 120ms,border-color 120ms;filter:n
 .problem-workspace .journal-tabs { margin-top:0; padding:0 0 12px; gap:4px; }
 .problem-workspace .journal-tabs > button { font-size:13px; min-height:44px; padding:10px 12px; }
 .problem-workspace .journal-panel { padding-top:20px; }
+.journal-read-status { margin:0 0 14px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 14px; overflow-wrap:anywhere; }
+.journal-read-status p { margin:4px 0 0; }
+.journal-read-status .text-button { min-height:44px; }
 .attempt-workbench { gap:24px; }
 .attempt-rail { min-width:0; }
 .attempt-rail > button { min-height:72px; }
