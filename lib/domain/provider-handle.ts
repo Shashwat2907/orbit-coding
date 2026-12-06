@@ -9,6 +9,20 @@ export function setProviderHandle(state:Workspace,provider:HandleProvider,input:
   if(current&&current.toLowerCase()!==value.toLowerCase()&&history)throw new Error('This workspace already has activity for its connected account. Use a separate workspace for another account.');
   state.identity??={name:'Your workspace',username:'',handles:{}};
   state.identity.handles[provider]=value;
+  const connection=state.connections.find(c=>c.id===provider);
+  if(connection&&provider!=='github'&&current?.toLowerCase()!==value.toLowerCase()){
+    delete connection.submissionCheck;
+    delete connection.profileUpdatedAt;
+    if(current){
+      delete connection.data;
+      delete connection.stats;
+      delete connection.lastSync;
+      delete connection.nextSync;
+      delete connection.syncFailures;
+      connection.status='partial';
+      connection.message='Account linked. Refresh to check activity.';
+    }
+  }
 }
 
 export function providerProfileUrl(provider:HandleProvider,handle:string|undefined):string|undefined {

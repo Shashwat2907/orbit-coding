@@ -1,14 +1,44 @@
-import type {Attempt,Connection} from './types';
+import type {Attempt,Connection,SubmissionCheck} from './types';
 import type {ParticipationHistory} from './codeforces-participation';
 import type {LeetcodeObservation,LeetcodeProfilePart} from './leetcode-profile';
 export type CodingPlatform='leetcode'|'codeforces';
 export type ContestRecord={id:string;provider:CodingPlatform;title:string;url?:string;timestamp:string;rating:number|null;previousRating?:number|null;rank:number|null;solved?:number|null;total?:number|null;finishSeconds?:number|null};
 export type CodeforcesCursor={handle:string;headId:number;boundaryId:number;boundaryOffset:number;completedAt?:string};
-export type ProviderProfile={leetcodeObserved?:Partial<Record<LeetcodeProfilePart,LeetcodeObservation>>;leetcodeRankingStatus?:'ranked'|'unranked';codeforcesParticipation?:ParticipationHistory;codeforcesHistory?:CodeforcesCursor;submissionCoverage?:string;submissionError?:string;browserObservedAt?:string;solvesComplete?:boolean;recentSubmissionCount?:number;contests?:ContestRecord[];contestCoverage?:string;contestError?:string;calendar?:Record<string,number>;calendarCoverage?:string;calendarError?:string};
+export type ProviderProfile={leetcodeObserved?:Partial<Record<LeetcodeProfilePart,LeetcodeObservation>>;leetcodeRankingStatus?:'ranked'|'unranked';codeforcesParticipation?:ParticipationHistory;codeforcesHistory?:CodeforcesCursor;submissionCoverage?:string;submissionError?:string;browserObservedAt?:string;solvesComplete?:boolean;recentSubmissionCount?:number;contests?:ContestRecord[];contestCoverage?:string;profileError?:string;contestError?:string;calendar?:Record<string,number>;calendarCoverage?:string;calendarError?:string};
 export type ProfileRecent = Pick<Attempt,'id'|'title'|'provider'|'problemUrl'|'timestamp'|'verdict'>;
 export function providerProfile(connection?:Pick<Connection,'data'>):ProviderProfile {
  const d=connection?.data;if(!d||typeof d!=='object')return {};
  return d as ProviderProfile;
+}
+export function submissionCheckFor(connection:Connection,handle:string|undefined){
+ const check=connection.submissionCheck;
+ return handle&&check?.handle===handle.toLowerCase()?check:undefined;
+}
+export function recordSubmissionCheck(connection:Connection,handle:string,result:{
+ outcome:SubmissionCheck['outcome'];returned?:number;headSucceeded?:boolean;savedAt?:string;history?:SubmissionCheck['history'];
+}){
+ const previous=submissionCheckFor(connection,handle),checkedAt=new Date().toISOString();
+ const lastHeadSuccessAt=result.headSucceeded?checkedAt:previous?.lastHeadSuccessAt;
+ const latestSavedSubmissionAt=newestSubmissionTime(previous?.latestSavedSubmissionAt,result.savedAt);
+ const history=result.history??previous?.history;
+ connection.submissionCheck={
+  handle:handle.toLowerCase(),checkedAt,outcome:result.outcome,
+  ...(result.returned!==undefined?{returned:result.returned}:{}),
+  ...(result.outcome==='partial'&&!result.headSucceeded?{headIncomplete:true}:{}),
+  ...(lastHeadSuccessAt?{lastHeadSuccessAt}:{}),
+  ...(latestSavedSubmissionAt?{latestSavedSubmissionAt}:{}),
+  ...(history?{history}:{}),
+ };
+}
+export function newestSubmissionTime(previous:string|undefined,next:string|undefined){
+ if(!next)return previous;
+ const before=Date.parse(previous??'');
+ return !Number.isFinite(before)||Date.parse(next)>before?next:previous;
+}
+export function submissionTime(seconds:number){
+ const time=new Date(seconds*1000);
+ if(!Number.isSafeInteger(seconds)||seconds<=0||!Number.isFinite(time.getTime()))throw new Error('Invalid submission time.');
+ return time.toISOString();
 }
 const finite=(n:unknown)=>typeof n==='number'&&Number.isFinite(n)&&n>0?n:null;
 export function leetcodeContests(history:any[]):ContestRecord[]{

@@ -27,6 +27,20 @@ export async function persistObservation(owner:string,base:Workspace,observed:Wo
  }
  throw new Conflict('Progress is safe. Sync could not settle during simultaneous changes; it will retry.');
 }
+export function validateProviderObservation(base:Workspace,current:Workspace,provider:'leetcode'|'codeforces'){
+ if(current.identity?.handles[provider]?.toLowerCase()!==base.identity?.handles[provider]?.toLowerCase()||
+    !sameObservationFields(base._credentials,current._credentials)){
+  throw new Conflict('The connected source changed during refresh. Refresh the current account to check again.');
+ }
+ const previous=base.connections.find(c=>c.id===provider)?.submissionCheck;
+ const latest=current.connections.find(c=>c.id===provider)?.submissionCheck;
+ if(!sameObservationFields(previous,latest)){
+  throw new Conflict('Another submission check finished during refresh. The saved result is available on Profile.');
+ }
+}
+function sameObservationFields(before:Record<string,unknown>|undefined,current:Record<string,unknown>|undefined){
+ return Object.is(before,current)||!!before&&!!current&&Object.keys(before).length===Object.keys(current).length&&Object.entries(before).every(([key,value])=>current[key]===value);
+}
 class CoachingContextConflict extends Conflict {}
 export type SyncResult={revision?:number;activityVersion?:string;running:false;changed:boolean;pending:number;connections:{id:string;status:string;lastSync?:string;nextSync?:string}[]};
 export type SyncFailure={stage:string;code:string};
@@ -63,9 +77,7 @@ export async function synchronize(owner:string,options:SyncOptions={}) {
     stage='refresh '+provider;await refreshProvider(s,owner,provider,guard.signal);guard.check();
     c.syncFailures=c.status==='error'?(c.syncFailures||0)+1:0;
     c.nextSync=new Date(Date.now()+(c.status==='error'?Math.min(6*3600000,interval*2**Math.min(c.syncFailures,5)):interval)).toISOString();
-    await checkpoint('Automatic '+provider+' synchronization',current=>{
-     if(current.identity?.handles[provider]!==base.identity?.handles[provider]||JSON.stringify(current._credentials)!==JSON.stringify(base._credentials))throw new Conflict('The connected source changed during refresh. New account settings are saved; background refresh will retry.');
-    });
+    await checkpoint('Automatic '+provider+' synchronization',current=>validateProviderObservation(base,current,provider));
    }
    if(s.settings.calendars.length) {
     const c=s.connections.find(c=>c.id==='icloud')!;

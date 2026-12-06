@@ -19,7 +19,17 @@ export type RevisionPlanEntry = {itemId:string;problemId:string;identity:string;
 export type Proposal = {planKind?:'initial'|'recovery';revisionPlan?:{listId:string;listVersion:number;itemIds:string[];start:string;days:number;minutes:number;reschedule?:boolean;entries:RevisionPlanEntry[]};id:string; title:string; baseRevision:number; planningVersion?:string; appliedPlanningVersion?:string; capacityOverrides?:Record<string,{collegeMinutes:number;homeworkMinutes:number;availableMinutes?:number}>;previousAvailability?:Settings['availability'];requestedStart?:string;previousStart?:string; createdAt:string; status:'pending'|'accepted'|'rejected'|'undone'; moves:Move[]; allocations?:StudyBlock[]; previousBlocks?:StudyBlock[]; reason:string; forecast:string; appliedRevision?:number; before?:Record<string,string>; context?:string};
 // 'sheets' is accepted only to retire jobs from historical archives. New work never queues it.
 export type Job = {id:string; kind:'sheets'|'profile'|'coaching'|'analysis'; payload:Record<string,unknown>; status:'pending'|'running'|'failed'|'done'|'needs_setup'|'conflict'; attempts:number; nextAt:string; error?:string};
-export type Connection = {nextSync?:string;syncFailures?:number;id:string; label:string; status:'not_connected'|'synced'|'error'|'partial'; lastSync?:string; message:string; stats?:Record<string,string|number>; data?:unknown; selectedRepos?:string[]};
+export type SubmissionCheck = {
+  handle: string;
+  checkedAt: string;
+  outcome: 'complete' | 'partial' | 'failed';
+  returned?: number;
+  headIncomplete?: true;
+  lastHeadSuccessAt?: string;
+  latestSavedSubmissionAt?: string;
+  history?: 'walking' | 'traversed' | 'interrupted';
+};
+export type Connection = {submissionCheck?:SubmissionCheck;profileUpdatedAt?:string;nextSync?:string;syncFailures?:number;id:string; label:string; status:'not_connected'|'synced'|'error'|'partial'; lastSync?:string; message:string; stats?:Record<string,string|number>; data?:unknown; selectedRepos?:string[]};
 export type DevelopmentChange={id:string;sha:string;repo:string;url:string;message:string;timestamp:string;files:{filename:string;status:string;additions:number;deletions:number}[];patchKey?:string;taskIds?:string[];reflection?:string;learningLinks?:{taskId:string;reflection:string;updatedAt:string}[]};
 export type Window = {time:string;minutes:number;label:string};
 export type Settings = {windows?:{weekday:Window[];weekend:Window[]}; availability?:Record<string,{collegeMinutes:number;homeworkMinutes:number;availableMinutes?:number}>;startDate:string; weekdayMinutes:number; weekendMinutes:number; weekdayMax:number; weekendMax:number; dsaRatio:number; collegeMinutes:number; homeworkMinutes:number; absences:string[]; maintenanceMinutes:number; theme:'system'|'light'|'dark'; reminders:boolean; startReminder:string; endReminder:string; reviewReminder:string; robotMotion:boolean; coachingStyle?:import('./coaching-thread').CoachingStyle; aiConsent:boolean; calendars:string[]};

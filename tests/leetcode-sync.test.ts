@@ -9,19 +9,21 @@ import type {Workspace} from '../lib/domain/types';
 const solves=['All','Easy','Medium','Hard'].map(difficulty=>({difficulty,count:difficulty==='All'?10:0}));
 const entry={attended:true,rating:1500,ranking:0,problemsSolved:0,totalProblems:4,finishTimeInSeconds:0,contest:{title:'Weekly 1',titleSlug:'weekly-contest-1',startTime:1000}};
 const unranked={history:[entry],ranking:null};
+const submitted={id:'123',title:'Two Sum',titleSlug:'two-sum',timestamp:'1700000000'};
 const first={source:'browser' as const,at:'2026-10-18T00:00:00.000Z'},later={source:'public' as const,at:'2026-10-19T00:00:00.000Z'};
 function fixture(){
  const s=initialWorkspace(),c=s.connections.find(c=>c.id==='leetcode')!;s.identity!.handles.leetcode='Fixture';
  const captures:{owner:string;providerId:string}[]=[],requests:{handle:string;query:string}[]=[];
- const sync=moduleAt<typeof import('../lib/server/leetcode-sync.ts')>('lib/server/leetcode-sync.ts',{'zod':{z},'../domain/profile':profile,'../domain/leetcode-profile':lc,'./capture':{capture:async(_s:Workspace,owner:string,a:{providerId:string})=>{captures.push({owner,providerId:a.providerId});}}});
+ let list=[submitted],errorPath:string[]|undefined,failedCapture='';
+ const sync=moduleAt<typeof import('../lib/server/leetcode-sync.ts')>('lib/server/leetcode-sync.ts',{'zod':{z},'../domain/profile':profile,'../domain/leetcode-profile':lc,'./capture':{capture:async(_s:Workspace,owner:string,a:{providerId:string})=>{if(a.providerId===failedCapture)throw new Error('private storage diagnostic');captures.push({owner,providerId:a.providerId});}}});
  let fail='',malformedCalendar=false,ranking:unknown=null;
  const run=()=>sync.refreshLeetcode(s,'owner-A',c,'Fixture',async(_url,options)=>{
   const body=JSON.parse(String(options?.body));requests.push({handle:body.variables.username,query:body.query});
   const kind=body.query.includes('recentAcSubmissionList')?'solves':body.query.includes('userContestRanking')?'contests':'calendar';
   if(fail===kind||fail==='all')throw Error('private provider details');
-  return Response.json({data:kind==='solves'?{matchedUser:{submitStatsGlobal:{acSubmissionNum:solves}},recentAcSubmissionList:[{id:'123',title:'Two Sum',titleSlug:'two-sum',timestamp:'1700000000'}]}:kind==='contests'?{userContestRankingHistory:[entry],userContestRanking:ranking}:{matchedUser:{userCalendar:{submissionCalendar:malformedCalendar?'[]':'{"1700000000":3}'}}}});
+  return Response.json({...(kind==='solves'&&errorPath?{errors:[{path:errorPath,message:'private diagnostic'}]}:{}),data:kind==='solves'?{matchedUser:{submitStatsGlobal:{acSubmissionNum:solves}},recentAcSubmissionList:list}:kind==='contests'?{userContestRankingHistory:[entry],userContestRanking:ranking}:{matchedUser:{userCalendar:{submissionCalendar:malformedCalendar?'[]':'{"1700000000":3}'}}}});
  });
- return {s,c,captures,requests,run,fail:(value:string)=>{fail=value;},malformedCalendar:()=>{malformedCalendar=true;},ranking:(value:unknown)=>{ranking=value;}};
+ return {s,c,captures,requests,run,list:(value:typeof list)=>{list=value;},errorAt:(value:string[]|undefined)=>{errorPath=value;},failCapture:(value:string)=>{failedCapture=value;},fail:(value:string)=>{fail=value;},malformedCalendar:()=>{malformedCalendar=true;},ranking:(value:unknown)=>{ranking=value;}};
 }
 test('public profile refresh resumes after a signed-in import and clears stale overall ranking',async()=>{
  const f=fixture();f.c.data={browserObservedAt:first.at};f.c.stats={contestRating:1600,globalRanking:20,custom:2};
@@ -42,6 +44,31 @@ test('invalid calendar cannot block contest or solved count updates or erase sav
 test('all provider failures retain saved evidence and return sanitized error status',async()=>{
  const f=fixture();lc.applyLeetcodeProfile(f.c,{...unranked,solves,calendar:'{}'},first);f.fail('all');await f.run();assert.equal(f.c.status,'error');assert.equal(profile.providerProfile(f.c).contests?.length,1);assert.equal(f.c.stats?.All,10);assert.equal(f.captures.length,0);assert(!f.c.message?.includes('private'));
 });
+test('submission checks distinguish empty, field errors and metadata-only progress',async()=>{
+ const f=fixture();f.list([]);await f.run();
+ const empty=f.c.submissionCheck!;
+ assert.equal(empty.handle,'fixture');assert.equal(empty.outcome,'complete');assert.equal(empty.returned,0);
+ assert.equal(empty.lastHeadSuccessAt,empty.checkedAt);assert.equal(empty.latestSavedSubmissionAt,undefined);
+ f.errorAt(['recentAcSubmissionList']);await f.run();
+ assert.equal(f.c.stats?.All,10);assert.equal(f.c.submissionCheck?.outcome,'failed');assert.equal(f.c.submissionCheck?.returned,undefined);
+ assert.equal(f.c.submissionCheck?.lastHeadSuccessAt,empty.lastHeadSuccessAt);assert.equal(f.captures.length,0);
+ f.errorAt(['matchedUser','submitStatsGlobal']);f.list([submitted]);await f.run();
+ assert.equal(f.c.submissionCheck?.outcome,'complete');assert.equal(f.c.submissionCheck?.latestSavedSubmissionAt,'2023-11-14T22:13:20.000Z');
+ assert.equal(f.captures.length,1);assert.equal(f.requests.length,9);assert(!f.c.message.includes('private'));
+});
+
+test('timestamp validation and capture failures preserve the prior successful check',async()=>{
+ const f=fixture();await f.run();const confirmed=f.c.submissionCheck!;
+ f.list([{...submitted,timestamp:'999999999999999999'}]);await f.run();
+ assert.equal(f.c.submissionCheck?.outcome,'failed');assert.equal(f.c.submissionCheck?.lastHeadSuccessAt,confirmed.lastHeadSuccessAt);assert.equal(f.captures.length,1);
+ f.list([{...submitted,id:'124',timestamp:'1700000002'},{...submitted,id:'125',timestamp:'1700000003'}]);f.failCapture('125');await f.run();
+ const partial=f.c.submissionCheck!;
+ assert.equal(partial.outcome,'partial');assert.equal(partial.headIncomplete,true);assert.equal(partial.returned,2);
+ assert.equal(partial.lastHeadSuccessAt,confirmed.lastHeadSuccessAt);
+ assert.equal(partial.latestSavedSubmissionAt,'2023-11-14T22:13:22.000Z');assert(!f.c.message.includes('private'));
+ f.list([]);f.failCapture('');await f.run();assert.equal(f.c.submissionCheck?.latestSavedSubmissionAt,partial.latestSavedSubmissionAt);
+});
+
 test('section freshness survives persistence and an older browser observation cannot overwrite a later public refresh',()=>{
  const f=fixture();lc.applyLeetcodeProfile(f.c,{...unranked,solves,calendar:'{}'},later);f.c.data=JSON.parse(JSON.stringify(f.c.data));
  assert.equal(lc.applyLeetcodeProfile(f.c,{history:[],ranking:null,solves:solves.map(r=>({...r,count:1})),calendar:'{"1000":1}'},first),false);

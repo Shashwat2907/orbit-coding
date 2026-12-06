@@ -530,6 +530,16 @@ button{transition:background-color 120ms,color 120ms,border-color 120ms;filter:n
 .profile-activity-controls{display:flex;align-items:center;flex-wrap:wrap;gap:12px;min-width:0}
 .profile-activity-refresh{min-height:44px}
 .profile-activity-controls .platform-filter button{min-height:44px}
+.submission-status{border-top:1px solid var(--line);padding-top:12px;margin:10px 0 14px;overflow-wrap:anywhere}
+.submission-status h3{font-size:13px}
+.connection-copy .submission-status p,.connection-copy .submission-times,.connection-copy .submission-source-update{font-size:12px;line-height:1.5}
+.submission-status a{text-decoration:underline;text-underline-offset:2px}
+.submission-times{margin:8px 0 0;display:grid;gap:5px}
+.submission-times>div{display:flex;flex-wrap:wrap;gap:2px 8px}
+.submission-times dt{color:var(--muted)}
+.submission-times dd{margin:0}
+.submission-source .connection-actions .button{min-height:44px}
+.submission-source .connection-actions [aria-disabled=true]{opacity:.65;cursor:wait}
 .connection-form{display:grid;gap:20px;min-width:0}
 .connection-form .credential-field{display:grid;gap:8px;min-width:0}
 .connection-form .credential-field input{font-size:16px}

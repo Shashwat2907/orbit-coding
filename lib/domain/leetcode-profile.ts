@@ -16,7 +16,7 @@ export function applyLeetcodeProfile(c:Connection,input:Update,observation:Leetc
  z.string().datetime().parse(observation.at);const previous=providerProfile(c),observed={...previous.leetcodeObserved};
  const fresh=(part:LeetcodeProfilePart)=>!observed[part]||Date.parse(observed[part]!.at)<=Date.parse(observation.at);
  const data={...previous},stats={...c.stats};let changed=false;
- if(input.solves!==undefined){const rows=leetcodeSolves.parse(input.solves);if(fresh('solves')){Object.assign(stats,Object.fromEntries(rows.map(r=>[r.difficulty,r.count])));observed.solves=observation;changed=true;}}
+ if(input.solves!==undefined){const rows=leetcodeSolves.parse(input.solves);if(fresh('solves')){Object.assign(stats,Object.fromEntries(rows.map(r=>[r.difficulty,r.count])));delete data.profileError;observed.solves=observation;changed=true;}}
  if(input.history!==undefined){
   const history=leetcodeHistory.parse(input.history),ranking=leetcodeRanking.parse(input.ranking);
   if(fresh('contests')){

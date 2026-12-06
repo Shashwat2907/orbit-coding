@@ -75,6 +75,16 @@ test('handle setup cannot silently combine another account with recorded platfor
   for(const handle of ['../alice','a/b','a b','https://other.invalid'])assert.throws(()=>setProviderHandle(state,'github',handle));
 });
 
+test('a legacy connection and a different handle have no recorded check',()=>{
+  const state=initialWorkspace();setProviderHandle(state,'leetcode','Alpha');
+  const c=state.connections.find(c=>c.id==='leetcode')!;
+  c.lastSync='2026-10-18T00:00:00.000Z';c.data={browserObservedAt:c.lastSync};
+  assert.equal(profile.submissionCheckFor(c,'Alpha'),undefined);
+  profile.recordSubmissionCheck(c,'Alpha',{outcome:'complete',headSucceeded:true,returned:0});
+  assert.equal(profile.submissionCheckFor(c,'ALPHA'),c.submissionCheck);
+  assert.equal(profile.submissionCheckFor(c,'Beta'),undefined);
+  setProviderHandle(state,'leetcode','Beta');assert.equal(c.submissionCheck,undefined);
+});
 test('native credentials exclude global personal keys while preserving each user sealed values',async()=>{
   const env={GITHUB_TOKEN:'global-personal-token',GOOGLE_ACCESS_TOKEN:'global-google-token',GEMINI_API_KEY:'global-ai-key',GEMINI_MODEL:'model-preference',
     CREDENTIAL_KEY:Buffer.alloc(32,1).toString('base64'),ORBIT_DATABASE_URL:'private-database-url'};
@@ -107,6 +117,7 @@ test('connection setup still saves owned coding handles and retires GitHub write
     '@/lib/server/store':{load:async()=>structuredClone(state),save:async(owner:string,next:Workspace,revision:number)=>{assert.equal(owner,'account-A');assert.equal(revision,state.revision);next.revision++;state=next;return next;},environment:()=>({})},
     '@/lib/server/credentials':{credentialKeys:new Set(['GITHUB_TOKEN']),seal:()=>{throw new Error('No replacement key should be sealed.');},publicState:(s:Workspace)=>{const copy=structuredClone(s);delete copy._credentials;return copy;}},
     '@/lib/server/providers':{refreshProvider:async(s:Workspace,owner:string,provider:string)=>{refreshed.push({owner,provider,handle:handleProvider(provider)?s.identity?.handles[provider]:undefined});}},
+    '@/lib/server/synchronization':{},
     '@/lib/server/calendar':{refreshCalendar:()=>{throw new Error('Calendar must not be called.');}},'@/lib/server/sheets':{runJobs:()=>{throw new Error('Sheets must not be called.');}},
     '@/lib/domain/provider-handle':{handleProvider,providerHandle,setProviderHandle},'@/lib/server/provider-defaults':{providerDefaults},zod:{z},
   });

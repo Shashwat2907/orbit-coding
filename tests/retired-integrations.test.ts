@@ -29,6 +29,7 @@ test('the real integration endpoint rejects retired Sheets requests before loadi
   '@/lib/server/store':{load:async()=>{accessed=true;throw new Error('Unexpected load');},save:async()=>{accessed=true;},environment:()=>({})},
   '@/lib/server/credentials':{publicState:(s:unknown)=>s,seal:async(v:string)=>v,credentialKeys:new Set()},
   '@/lib/server/providers':{refreshProvider:async()=>{throw new Error('Unexpected provider call');}},
+  '@/lib/server/synchronization':{},
   '@/lib/server/calendar':{refreshCalendar:async()=>{}},'zod':{z},'@/lib/domain/provider-handle':handles,'@/lib/server/provider-defaults':{providerDefaults:()=>({})},
  });
  for(const action of ['refresh','configure','retry']){const result=await route.POST(new Request('http://localhost:5173/api/integrations',{method:'POST',body:JSON.stringify({revision:1,provider:'sheets',action})}));assert.equal(result.status,422);}
