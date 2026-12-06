@@ -8,14 +8,15 @@ import SelectionIndicator from './SelectionIndicator';
 import {coalescedRefresh} from '@/lib/client/coalesced-refresh';
 import {readCoachingResponse,type CoachingProgress} from '@/lib/client/coaching-stream';
 import {workspaceMutation} from '@/lib/client/workspace-mutation';
+import {resolveWorkspaceRoute} from '@/lib/client/workspace-route';
 import {BACKUP_GZIP_TYPE,compressBackup,readBackupTransfer} from '@/lib/domain/backup-transport';
 import {dashboardPlanAction} from '@/lib/domain/dashboard';
 import {Profiler,useState,useEffect,useLayoutEffect,useRef,useCallback,type ReactNode} from 'react';
-import {MessagesSquare,LayoutDashboard,Route,ChartNoAxesCombined,ListChecks,UserRound,Search,Sun,Moon,ArrowUpRight,ArrowRight,ChevronRight,CalendarDays,ExternalLink,Settings2,Plus,RefreshCw,Download,X,CheckCircle2,AlertCircle,Code2,Link2,ShieldCheck} from 'lucide-react';
-import type {Workspace,Task,Check as LearningCheck,Proposal,Message} from '@/lib/domain/types';
+import {MessagesSquare,LayoutDashboard,ChartNoAxesCombined,ListChecks,UserRound,Search,Sun,Moon,ArrowUpRight,ArrowRight,ChevronRight,CalendarDays,ExternalLink,Settings2,Plus,RefreshCw,Download,X,CheckCircle2,AlertCircle,Code2,Link2,ShieldCheck} from 'lucide-react';
+import type {Workspace,Task,Check as LearningCheck,Proposal,Message,Attempt,Problem} from '@/lib/domain/types';
 import {today,complete} from '@/lib/domain/planning';
 import TodayWorkspace from './TodayWorkspace';
-import RoadmapWorkspace from './RoadmapWorkspace';
+import WeeklyPlan from './RoadmapWorkspace';
 import TrackerBrowser,{defaultTrackerView,type TrackerView} from './TrackerBrowser';
 import TrackerAddProblem from './TrackerAddProblem';
 import TrackerAddResource from './TrackerAddResource';
@@ -60,7 +61,7 @@ type TrackerTab=typeof trackerTabs[number][0];
 function trackerTabFrom(value:string|null):TrackerTab{
  return trackerTabs.find(([id])=>id===value)?.[0]||'problems';
 }
-const views=[['Dashboard',LayoutDashboard],['Roadmap',Route],['Review',ChartNoAxesCombined],['Tracker',ListChecks],['Profile',UserRound],['Chats',MessagesSquare]] as const;
+const views=[['Dashboard',LayoutDashboard],['Review',ChartNoAxesCombined],['Tracker',ListChecks],['Profile',UserRound],['Chats',MessagesSquare]] as const;
 const dateLabel=(date:string,format:Intl.DateTimeFormatOptions={weekday:'long',day:'numeric',month:'long'})=>formatCalendarDay(date,format);
 const duration=(minutes:number)=>minutes>=60?`${Math.floor(minutes/60)}h${minutes%60?' '+Math.round(minutes%60)+'m':''}`:`${Math.round(minutes)}m`;
 const statusLabel=(s:string)=>s.replace(/_/g,' ').replace(/^./,c=>c.toUpperCase());
@@ -70,6 +71,9 @@ export default function WorkspaceApp({initial,attachmentOwner}:{initial:Workspac
 
  useEffect(()=>{let listening=false;const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};const update=()=>{const dirty=hasWorkspaceDrafts(draftStore.getSnapshot());if(dirty===listening)return;listening=dirty;if(dirty)window.addEventListener('beforeunload',warn);else window.removeEventListener('beforeunload',warn);};update();const stop=draftStore.subscribe(update);return()=>{stop();window.removeEventListener('beforeunload',warn);};},[draftStore]);
  const [selectedListId,setSelectedListId]=useState(''),[listDirty,setListDirty]=useState(false);
+ const [weeklyPlan,setWeeklyPlan]=useState(false);
+ const weeklyPlanHeading=useRef<HTMLHeadingElement>(null),weeklyPlanButton=useRef<HTMLButtonElement>(null);
+ const wasWeeklyPlan=useRef(false);
  const [adjustingProposal,setAdjustingProposal]=useState<Proposal|null>(null);const [s,setS]=useState(initial),[view,setView]=useState('Dashboard'),[day,setDay]=useState(today()),[detail,setDetail]=useState<{kind:string;id:string;attemptId?:string;associationWarning?:string}|null>(null),[searchOpen,setSearchOpen]=useState(false),[coachOpen,setCoachOpen]=useState(false),[question,setQuestion]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[settingsOpen,setSettingsOpen]=useState(false),[filter,setFilter]=useState('all'),[trackerQuery,setTrackerQuery]=useState(''),[trackerTab,setTrackerTab]=useState<TrackerTab>('problems'),[proposal,setProposal]=useState<Proposal|null>(null),[connection,setConnection]=useState<string|null>(null),[attemptCodes,setAttemptCodes]=useState<Record<string,string>>({}),[diffOpen,setDiffOpen]=useState(false);
  const updateTrackerView=useCallback((patch:Partial<TrackerView>)=>{
   if(trackerTab!=='problems'&&trackerTab!=='attempts')return;
@@ -122,9 +126,94 @@ export default function WorkspaceApp({initial,attachmentOwner}:{initial:Workspac
   if(!busy&&captureRefreshPending.current&&!document.hidden)void reload();
  },[busy]);
  const mutate=useStableAction(async (path:string,payload:Record<string,unknown>,method:string='POST',progress?:CoachingProgress)=>{busyRef.current=true;setBusy(true);setError('');try{const data:any=await workspaceMutation({path,payload,method,current:()=>sRef.current,refresh:()=>reload(true),request:async revision=>{const body=path==='restore'?await compressBackup({...payload,revision}):JSON.stringify({...payload,revision});const r=await fetch('/api/'+path,{method,headers:{'Content-Type':path==='restore'?BACKUP_GZIP_TYPE:'application/json',...(path==='coach'&&progress?{Accept:'application/x-ndjson'}:{})},body});return {ok:r.ok,status:r.status,data:path==='coach'?await readCoachingResponse(r,progress):await r.json()};}});if(data.tasks){sRef.current=data;setS(data);}setNotice('Saved to your workspace');setTimeout(()=>setNotice(''),2500);return data as Workspace;}catch(e){setError(e instanceof Error?e.message:'Unable to save.');if(/changed|refresh/i.test(String(e)))await reload(true);return null;}finally{busyRef.current=false;setBusy(false);}});
- const navigate=useStableAction((name:string,chat?:string)=>{if(listDirty){setError('Save or discard your unfinished revision-list reminder before leaving.');return false;}++recordRequest.current;setView(name);setDetail(null);setConnection(null);setSettingsOpen(false);setProposal(null);setAdjustingProposal(null);setSearchOpen(false);setCoachOpen(false);const url=new URL(location.href);url.searchParams.set('view',name.toLowerCase());if(name==='Tracker')url.searchParams.set('tab',trackerTab);else url.searchParams.delete('tab');url.searchParams.delete('record');url.searchParams.delete('kind');url.searchParams.delete('attempt');url.searchParams.delete('coach');if(chat)url.searchParams.set('chat',chat);history.pushState(null,'',url);return true;});
- const open=useStableAction((kind:string,id:string)=>{if(listDirty){setError('Save or discard your unfinished revision-list reminder before opening another record.');return;}setSearchOpen(false);setCoachOpen(false);setSettingsOpen(false);setConnection(null);setProposal(null);setAdjustingProposal(null);setDetail(null);if(kind==='evidence'){const known=s.searchIndex.find(r=>r.id===id);if(known){open(known.kind,id);return;}fetch('/api/search?q='+encodeURIComponent(id)).then(async r=>{if(!r.ok)throw new Error('Unable to load evidence.');const records:any=await r.json();const exact=records.find((r:any)=>r.id===id);if(!exact)throw new Error('Evidence record is unavailable.');open(exact.kind,id);}).catch(e=>setError(e.message));return;}if(kind==='attempt-view'){const request=++recordRequest.current;setDetail({kind:'loading-attempt',id});fetch('/api/tracker?attempt='+encodeURIComponent(id)).then(async r=>{const d:any=await r.json();if(!r.ok)throw new Error(d.error||'This submission could not load.');if(request!==recordRequest.current)return;const resolvedId=d.attempt?.id||id;if(d.problem){setS(old=>({...old,problems:old.problems.some(p=>p.id===d.problem.id)?old.problems:[...old.problems,d.problem]}));setDetail({kind:'problem',id:d.problem.id,attemptId:resolvedId,associationWarning:d.associationWarning});const url=new URL(location.href);url.searchParams.set('record',d.problem.id);url.searchParams.set('kind','problem');url.searchParams.set('attempt',resolvedId);history.pushState(null,'',url);}else{setAttemptCodes(c=>({...c,[id]:d.code||''}));setS(old=>old.attempts.some(a=>a.id===id)?old:{...old,attempts:[...old.attempts,d.attempt]});setDetail({kind:'attempt-view',id});}}).catch(e=>{if(request===recordRequest.current){setDetail(null);setError(e.message);}});return;}++recordRequest.current;if(kind==='revision-list'){setView('Tracker');setTrackerTab('lists');setSelectedListId(id);const listUrl=new URL(location.href);listUrl.searchParams.set('view','tracker');listUrl.searchParams.set('tab','lists');listUrl.searchParams.set('kind','revision-list');listUrl.searchParams.set('record',id);history.pushState(null,'',listUrl);return;}if(kind==='profile'){navigate('Profile');setConnection(id);}else if(kind==='review'){navigate('Review');setReviewScope('practice');setDetail({kind:'review',id});}else if(kind==='session'){setDetail({kind,id});}else if(kind==='settings'){setSettingsOpen(true);}else if(kind==='conversation'){setDetail({kind,id});}else {setDetail({kind,id});}setSearchOpen(false);const url=new URL(location.href);url.searchParams.delete('attempt');url.searchParams.set('record',id);url.searchParams.set('kind',kind);history.pushState(null,'',url);});
- useEffect(()=>{const p=new URLSearchParams(location.search);const v=views.find(([v])=>v.toLowerCase()===p.get('view'));if(v)setView(v[0]);setTrackerTab(trackerTabFrom(p.get('tab')));if(p.get('record'))['attempt-view','revision-list'].includes(p.get('kind')||'')?open(p.get('kind')!,p.get('record')!):setDetail({kind:p.get('kind')||'task',id:p.get('record')!,attemptId:p.get('attempt')||undefined});if(p.get('coach'))setCoachOpen(true);const interval=setInterval(()=>{const current=today(),previous=liveDay.current;if(current!==previous){setDay(selected=>selected===previous?current:selected);liveDay.current=current;}},60000),poll=setInterval(()=>{if(!document.hidden)void reload();},30000);const focus=()=>{if(!document.hidden)void reload();};const pop=()=>{recordRequest.current++;setReviewScope('practice');setPracticeOpen(false);setPracticeReturn(null);setRevisionExercise(null);const params=new URLSearchParams(location.search);const route=views.find(([v])=>v.toLowerCase()===params.get('view'));setView(route?.[0]||'Dashboard');setTrackerTab(trackerTabFrom(params.get('tab')));if(params.get('kind')==='revision-list'){setTrackerTab('lists');setSelectedListId(params.get('record')||'');}setDetail(params.get('kind')==='revision-list'?null:params.get('record')?{kind:params.get('kind')||'task',id:params.get('record')!,attemptId:params.get('attempt')||undefined}:null);setSearchOpen(false);setCoachOpen(false);setConnection(null);setSettingsOpen(false);setProposal(null);};window.addEventListener('popstate',pop);window.addEventListener('focus',focus);document.addEventListener('visibilitychange',focus);const key=(e:KeyboardEvent)=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();const command=document.querySelector('dialog[open].dialog-command');if(command){command.dispatchEvent(new Event('orbit-dismiss'));return;}if(document.querySelector('dialog[open]:not(.dialog-command)')){setNotice('Save or close the open record to use search.');setTimeout(()=>setNotice(''),3000);return;}setCoachOpen(false);setSearchInstant(true);setSearchOpen(o=>!o);}};window.addEventListener('keydown',key);if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});return()=>{clearInterval(interval);clearInterval(poll);window.removeEventListener('focus',focus);document.removeEventListener('visibilitychange',focus);window.removeEventListener('popstate',pop);window.removeEventListener('keydown',key);};},[]);
+ const navigate=useStableAction((name:string,chat?:string,showWeek:boolean=false)=>{
+  if(listDirty){setError('Save or discard your unfinished revision-list reminder before leaving.');return false;}
+  ++recordRequest.current;
+  setView(name);setWeeklyPlan(showWeek);setDetail(null);setConnection(null);setSettingsOpen(false);setProposal(null);setAdjustingProposal(null);setSearchOpen(false);setCoachOpen(false);
+  const url=new URL(location.href);
+  url.searchParams.set('view',name.toLowerCase());
+  if(showWeek)url.searchParams.set('plan','week');else url.searchParams.delete('plan');
+  if(name==='Tracker')url.searchParams.set('tab',trackerTab);else url.searchParams.delete('tab');
+  for(const key of ['record','kind','attempt','coach'])url.searchParams.delete(key);
+  if(chat)url.searchParams.set('chat',chat);
+  history.pushState(null,'',url);
+  return true;
+ });
+ const loadAttempt=useStableAction((id:string,fromHistory:boolean=false)=>{
+  const request=++recordRequest.current;
+  setDetail({kind:'loading-attempt',id});
+  fetch('/api/tracker?attempt='+encodeURIComponent(id)).then(async r=>{
+   const result=await r.json() as {attempt:Attempt;problem?:Problem|null;associationWarning?:string;code?:string|null;error?:string};
+   if(!r.ok)throw new Error(result.error||'This submission could not load.');
+   if(request!==recordRequest.current)return;
+   const {attempt,problem,associationWarning}=result,resolvedId=attempt?.id||id;
+   if(problem){
+    setS(old=>({...old,problems:old.problems.some(p=>p.id===problem.id)?old.problems:[...old.problems,problem]}));
+    setDetail({kind:'problem',id:problem.id,attemptId:resolvedId,associationWarning});
+    const url=new URL(location.href);
+    url.searchParams.set('record',problem.id);url.searchParams.set('kind','problem');url.searchParams.set('attempt',resolvedId);
+    if(fromHistory)history.replaceState(null,'',url);else history.pushState(null,'',url);
+   }else{
+    setAttemptCodes(c=>({...c,[id]:result.code||''}));
+    setS(old=>old.attempts.some(a=>a.id===id)?old:{...old,attempts:[...old.attempts,attempt]});
+    setDetail({kind:'attempt-view',id});
+   }
+  }).catch(e=>{if(request===recordRequest.current){setDetail(null);setError(e.message);}});
+ });
+ const open=useStableAction((kind:string,id:string)=>{
+  if(listDirty){setError('Save or discard your unfinished revision-list reminder before opening another record.');return;}
+  setSearchOpen(false);setCoachOpen(false);setSettingsOpen(false);setConnection(null);setProposal(null);setAdjustingProposal(null);setDetail(null);
+  if(kind==='evidence'){const known=s.searchIndex.find(r=>r.id===id);if(known){open(known.kind,id);return;}fetch('/api/search?q='+encodeURIComponent(id)).then(async r=>{if(!r.ok)throw new Error('Unable to load evidence.');const records:any=await r.json();const exact=records.find((r:any)=>r.id===id);if(!exact)throw new Error('Evidence record is unavailable.');open(exact.kind,id);}).catch(e=>setError(e.message));return;}
+  if(kind==='attempt-view'){loadAttempt(id);return;}
+  ++recordRequest.current;
+  if(kind==='revision-list'){
+   setView('Tracker');setWeeklyPlan(false);setTrackerTab('lists');setSelectedListId(id);
+   const url=new URL(location.href);
+   url.searchParams.set('view','tracker');url.searchParams.set('tab','lists');url.searchParams.set('kind','revision-list');url.searchParams.set('record',id);
+   url.searchParams.delete('plan');url.searchParams.delete('attempt');
+   history.pushState(null,'',url);
+   return;
+  }
+  if(kind==='profile'){navigate('Profile');setConnection(id);}
+  else if(kind==='review'){navigate('Review');setReviewScope('practice');setDetail({kind:'review',id});}
+  else if(kind==='settings'){setSettingsOpen(true);}
+  else setDetail({kind,id});
+  const url=new URL(location.href);
+  url.searchParams.delete('attempt');url.searchParams.set('record',id);url.searchParams.set('kind',kind);
+  history.pushState(null,'',url);
+ });
+ useEffect(()=>{
+  const applyRoute=(initialLoad=false)=>{
+   const route=resolveWorkspaceRoute(location.href);
+   if(route.replacement)history.replaceState(null,'',route.replacement);
+   const destination=views.find(([name])=>name.toLowerCase()===route.view)?.[0]||'Dashboard';
+   if(route.detail?.kind==='revision-list'){
+    setView('Tracker');setWeeklyPlan(false);setTrackerTab('lists');setSelectedListId(route.detail.id);setDetail(null);
+   }else{
+    setView(destination);setWeeklyPlan(route.weeklyPlan);setTrackerTab(trackerTabFrom(route.tab));
+    if(route.detail?.kind==='attempt-view')loadAttempt(route.detail.id,true);
+    else setDetail(route.detail);
+   }
+   if(initialLoad&&route.coach)setCoachOpen(true);
+  };
+  applyRoute(true);
+  const pop=()=>{
+   ++recordRequest.current;
+   setReviewScope('practice');setPracticeOpen(false);setPracticeReturn(null);setRevisionExercise(null);
+   setSearchOpen(false);setCoachOpen(false);setConnection(null);setSettingsOpen(false);setProposal(null);setAdjustingProposal(null);
+   applyRoute();
+  };
+  window.addEventListener('popstate',pop);
+  return()=>window.removeEventListener('popstate',pop);
+ },[loadAttempt]);
+ useEffect(()=>{
+  const interval=setInterval(()=>{const current=today(),previous=liveDay.current;if(current!==previous){setDay(selected=>selected===previous?current:selected);liveDay.current=current;}},60000),poll=setInterval(()=>{if(!document.hidden)void reload();},30000);
+  const focus=()=>{if(!document.hidden)void reload();};
+  window.addEventListener('focus',focus);document.addEventListener('visibilitychange',focus);
+  const key=(e:KeyboardEvent)=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();const command=document.querySelector('dialog[open].dialog-command');if(command){command.dispatchEvent(new Event('orbit-dismiss'));return;}if(document.querySelector('dialog[open]:not(.dialog-command)')){setNotice('Save or close the open record to use search.');setTimeout(()=>setNotice(''),3000);return;}setCoachOpen(false);setSearchInstant(true);setSearchOpen(o=>!o);}};
+  window.addEventListener('keydown',key);if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
+  return()=>{clearInterval(interval);clearInterval(poll);window.removeEventListener('focus',focus);document.removeEventListener('visibilitychange',focus);window.removeEventListener('keydown',key);};
+ },[]);
  useEffect(()=>{
   const intervalMs=15*60_000,controller=new AbortController();
   let lastCheck=-Infinity,checking=false;
@@ -145,6 +234,8 @@ export default function WorkspaceApp({initial,attachmentOwner}:{initial:Workspac
   return()=>{controller.abort();clearInterval(interval);document.removeEventListener('visibilitychange',sync);};
  },[]);
  const dashboardAdjust=useCallback(()=>setSettingsOpen(true),[]),browseTasks=useCallback(()=>setDetail({kind:'task-browser',id:''}),[]);
+ const viewWeeklyPlan=useCallback(()=>navigate('Dashboard',undefined,true),[navigate]);
+ const backToDayPlan=useCallback(()=>navigate('Dashboard'),[navigate]);
  const dashboardStartPlan=useStableAction(()=>createPlan(true)),dashboardRecoverPlan=useStableAction(()=>createPlan(false));
  const renderDashboardTask=useCallback((task:Task)=><TaskRow task={task} open={open} key={task.id}/>,[open]);
  const progressSeen=useRef(initial);
@@ -168,6 +259,18 @@ export default function WorkspaceApp({initial,attachmentOwner}:{initial:Workspac
  }catch(e){setError(String(e));throw e;}}
  async function restore(file:File){try{const backup=JSON.parse(await file.text());setSettingsOpen(false);setRestoreBackup(backup);}catch(e){setError('Unable to read this backup: '+String(e));}}
  useEffect(()=>{window.scrollTo({top:0,behavior:'instant'});},[view]);
+ useLayoutEffect(()=>{
+  const showingWeek=view==='Dashboard'&&weeklyPlan;
+  const returningToDay=wasWeeklyPlan.current&&!showingWeek&&view==='Dashboard';
+  wasWeeklyPlan.current=showingWeek;
+  if(showingWeek){
+   window.scrollTo({top:0,behavior:'instant'});
+   weeklyPlanHeading.current?.focus({preventScroll:true});
+  }else if(returningToDay){
+   const frame=requestAnimationFrame(()=>weeklyPlanButton.current?.focus());
+   return()=>cancelAnimationFrame(frame);
+  }
+ },[view,weeklyPlan]);
  function closeConnection(){setConnection(null);if(commandReturn){setCommandReturn(false);setCoachOpen(true);}}
  useEffect(()=>{if(!pendingCompanion.current)return;const frame=requestAnimationFrame(()=>{if(document.querySelector('dialog[open].dialog-command')){pendingCompanion.current=false;setNotice('');return;}if(!document.querySelector('dialog[open]')){pendingCompanion.current=false;setNotice('');setCoachOpen(true);}});return()=>cancelAnimationFrame(frame);},[detail,connection,settingsOpen,proposal,adjustingProposal,notice,coachOpen]);
  function selectTrackerTab(tab:TrackerTab){
@@ -216,8 +319,12 @@ export default function WorkspaceApp({initial,attachmentOwner}:{initial:Workspac
     return next;
    });
   }} draftStore={draftStore} s={s} mutate={mutate} configure={()=>setConnection('gemini')}/>}
- {view==='Dashboard'&&measured('dashboard',<TodayWorkspace s={s} day={day} setDay={setDay} browseTasks={browseTasks} filter={filter} setFilter={setFilter} busy={busy} adjust={dashboardAdjust} navigate={navigate} open={open} createPlan={dashboardStartPlan} recoverPlan={dashboardRecoverPlan} mutate={mutate} renderTask={renderDashboardTask} reviewProposal={setProposal}/>)}
- {view==='Roadmap'&&<RoadmapWorkspace s={s} day={day} setDay={setDay} busy={busy} open={open} recover={()=>createPlan()} reviewProposal={setProposal} mutate={mutate}/>}
+ {view==='Dashboard'&&(weeklyPlan?
+  <WeeklyPlan s={s} day={day} setDay={setDay} busy={busy} open={open} recover={dashboardRecoverPlan} reviewProposal={setProposal} mutate={mutate}
+   headingRef={weeklyPlanHeading} backToDay={backToDayPlan} taskUnavailable={detail?.kind==='task'&&!selectedTask}/>:
+  measured('dashboard',<TodayWorkspace s={s} day={day} setDay={setDay} browseTasks={browseTasks} filter={filter} setFilter={setFilter} busy={busy} adjust={dashboardAdjust} navigate={navigate}
+   open={open} createPlan={dashboardStartPlan} recoverPlan={dashboardRecoverPlan} mutate={mutate} renderTask={renderDashboardTask} reviewProposal={setProposal}
+   viewWeeklyPlan={viewWeeklyPlan} weeklyPlanButton={weeklyPlanButton}/>))}
  {view==='Tracker'&&<>
   <div className="page-heading tracker-heading tracker-clean-heading">
    <div><h1>{trackerTitles[trackerTab]}</h1>{trackerTab==='problems'&&<p className="subtitle">{s.problems.length} saved {s.problems.length===1?'problem':'problems'}</p>}</div>
@@ -256,7 +363,7 @@ export default function WorkspaceApp({initial,attachmentOwner}:{initial:Workspac
   </details>}
  </>}
  {view==='Profile'&&<><div className="profile-toolbar"><span>Your coding profile</span><button className="button secondary" onClick={()=>setDetail({kind:'extension',id:''})}><Link2 size={16}/>Set up extension</button></div><ProfileIdentity s={s}/><ProfileActivity s={s} open={open}/><div className="section-header"><h2>Sources & connection health</h2></div><div className="connection-list">{s.connections.map(c=><section className="connection-card" key={c.id}><div className="connection-icon">{['github','leetcode','codeforces'].includes(c.id)?<PlatformIcon provider={c.id} size={25}/>:c.id==='icloud'?<CalendarDays size={25}/>:c.id==='gemini'?<OrbyMark/>:<Code2 size={25}/>}</div><div className="connection-copy"><div className="connection-title"><h2>{c.id==='gemini'?'Orby intelligence':c.label}</h2><span className={'connection-status '+c.status}><i/>{c.status==='partial'?'Partial coverage':statusLabel(c.status)}</span></div><p>{c.message}</p>{c.stats&&<div className="provider-stats">{Object.entries(c.stats).map(([label,value])=><span key={label}><strong>{String(value)}</strong>{label==='contests'&&c.id==='leetcode'?'reported entries':label}</span>)}</div>}{c.lastSync&&<small>Last successful refresh: {new Date(c.lastSync).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})}</small>}</div><div className="connection-actions"><button className="icon-button" aria-label={'Configure '+(c.id==='gemini'?'Orby intelligence':c.label)} onClick={()=>{setConnection(c.id);}}><Settings2 size={18}/></button><button className="button secondary" disabled={busy} onClick={()=>mutate('integrations',{provider:c.id,action:'refresh'})}><RefreshCw size={15}/>Refresh</button>{handleProvider(c.id)&&providerProfileUrl(c.id,s.identity?.handles[c.id])&&<a className="icon-button" aria-label={'Open '+c.label+' profile'} target="_blank" rel="noreferrer" href={providerProfileUrl(c.id,s.identity?.handles[c.id])}><ArrowUpRight size={17}/></a>}</div></section>)}</div><ProcessingStatus/><details className="sync-health processing-saved-details"><summary>Saved update details</summary><p>Progress saves first. External updates retry without discarding your work.</p>{s.jobs.filter(j=>j.status!=='done').slice(-10).map(j=><div className="job-row" key={j.id}><span>{j.kind} · {String(j.payload.taskId||j.payload.problemId||j.payload.checkId||'Update')}</span><span>{statusLabel(j.status)}</span>{j.error&&<small>{j.error}</small>}</div>)}{!s.jobs.some(j=>j.status!=='done')&&<p className="quiet-note">No pending updates.</p>}</details></>}
- </main><footer className="app-footer"><span><ShieldCheck size={13}/>Private to you</span><span>{s.tasks.filter(t=>!t.savedResource).length} roadmap tasks · {s.problems.length} saved problem records · Shared learning record</span></footer></div>
+ </main><footer className="app-footer"><span><ShieldCheck size={13}/>Private to you</span><span>{s.tasks.filter(t=>!t.savedResource).length} tasks · {s.problems.length} saved problem records · Shared learning record</span></footer></div>
  {correctionTarget&&<FindingCorrection finding={correctionTarget} latest={s.insights.find(i=>i.id===correctionTarget.id)} busy={busy} close={()=>setCorrectionTarget(null)} save={async (correction,baseline)=>{const result=await mutate('reviews',{id:baseline.id,correction,sourceVersion:baseline.sourceVersion,expectedFeedbackVersion:baseline.feedback?.version||0},'PATCH');if(result)setCorrectionTarget(null);return Boolean(result);}}/>}
  {restoreBackup&&<Dialog title="Restore this workspace backup?" onClose={()=>setRestoreBackup(null)}><p>Your current records will be exported before restoring. Restoring replaces this workspace with the backup’s records. Login and connected devices stay unchanged.</p><p className="quiet-note">Missing source files can keep an identical reference already in your workspace. If a required reference is absent or has changed, the restore stops. This export does not include full editor replay.</p><div className="dialog-actions"><button className="button secondary" onClick={()=>setRestoreBackup(null)}>Keep current workspace</button><button className="button primary" disabled={busy} onClick={async()=>{try{await exportData();if(await mutate('restore',{backup:restoreBackup}))setRestoreBackup(null);}catch{/* Export errors remain visible; restoration does not proceed. */}}}>Export & restore</button></div></Dialog>}
  {(searchOpen||coachOpen)&&<CommandWorkspace draftStore={draftStore} instant={searchOpen&&searchInstant} s={s} context={taskForCoach} problemContext={savedCoach?.context} savedConversationId={savedCoach?.conversationId} initialMode={coachOpen?'ask':'find'} initialText={(coachOpen?question:'')||commandDrafts[commandDraftKey]||''} onDraftChange={saveCommandDraft} close={()=>{setSearchOpen(false);setCoachOpen(false);setQuestion('');setExternalCoach(false);setSavedCoach(undefined);}} open={open} chats={handoff=>{

@@ -438,6 +438,7 @@ button{transition:background-color 120ms,color 120ms,border-color 120ms;filter:n
 .daily-workspace .agenda-heading { gap:16px; align-items:center; flex-wrap:wrap; margin-bottom:20px; }
 .daily-workspace .agenda-heading h2,.daily-workspace .learning-next h2,.daily-workspace .unallocated-tasks h3 { font-size:20px; line-height:1.3; letter-spacing:-.02em; }
 .daily-workspace .agenda-heading p { color:var(--muted); font-size:12px; line-height:1.6; margin:6px 0 0; }
+.daily-workspace .agenda-heading > .button { margin-inline-start:auto; }
 .daily-workspace .agenda-heading .segmented button { min-height:44px; }
 .daily-workspace .agenda-slot { grid-template-columns:64px minmax(0,1fr); gap:20px; }
 .daily-workspace .agenda-slot::before { left:73px; }
