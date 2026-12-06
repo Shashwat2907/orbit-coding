@@ -1,3 +1,6 @@
+import * as attemptsLookup from '../lib/domain/coaching-attempts.ts';
+import * as unavailable from '../lib/server/code-unavailable.ts';
+import type {Attempt} from '../lib/domain/types.ts';
 import * as streaming from '../lib/server/coaching-stream.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,7 +17,7 @@ test('coaching follow-ups carry the current source, saved statement and prior co
  s.messages=[{id:'first',role:'user',text:'Give a hint, not a solution.',timestamp:'2026-10-19T00:00:00Z',conversationId:key,intent:'hint',evidenceIds:[],context:{problemUrl:url,statement:'Return the sum.',codeKey:'owner/first.cpp'}},{id:'reply',role:'assistant',text:'Check the accumulator width.',timestamp:'2026-10-19T00:01:00Z',conversationId:key,intent:'hint',evidenceIds:[]},{id:'pending',role:'user',text:'Is this better?',timestamp:'2026-10-19T00:02:00Z',conversationId:key,intent:'review',evidenceIds:[],pending:true}];
  const payloads:Record<string,unknown>[]=[];
  const coach=moduleAt<typeof import('../lib/server/coach.ts')>('lib/server/coach.ts',{
-  './coaching-stream':streaming,'../domain/coaching-thread':threads,'../domain/coaching-changes':changes,'../domain/problem-history':history,'../domain/editor-context':editor,'../domain/ai-queue':queue,'../domain/ai-budget.mjs':budget,
+  './coaching-stream':streaming,'../domain/coaching-attempts':attemptsLookup,'./code-unavailable':unavailable,'../domain/coaching-thread':threads,'../domain/coaching-changes':changes,'../domain/problem-history':history,'../domain/editor-context':editor,'../domain/ai-queue':queue,'../domain/ai-budget.mjs':budget,
   './gemini':{coachingModel:()=> 'test-model'},'./credentials':{config:async()=>({GEMINI_API_KEY:'fixture-key'})},'./store':{readCode:async(owner:string,key:string)=>{assert.equal(owner,'owner');assert.equal(key,'owner/first.cpp');return 'int total=0;';}},
  },{AbortSignal,fetch:async(_url:string,options:RequestInit)=>{payloads.push(JSON.parse(String(options.body)));return Response.json({candidates:[{content:{parts:[{text:'Check the return type too.'}]}}]});}});
  await coach.reply(s,'owner',{text:'Is this better?',intent:'review',context:{problemUrl:url,code:'long long total=0;',line:1,language:'cpp'},fullSolution:false,userMessageId:'pending',interactionMode:'voice'});
@@ -30,7 +33,7 @@ test('a typed coding follow-up after a voice check remains text in the prompt, s
  s.messages=[{id:'check',role:'user',text:'Am I audible?',inputSource:'voice',interactionMode:'voice',timestamp:'2026-10-20T00:00:00Z',conversationId:key,intent:'discuss',evidenceIds:[]},{id:'ack',role:'assistant',text:'Loud and clear on the voice check!',inputSource:'voice',interactionMode:'voice',timestamp:'2026-10-20T00:00:01Z',conversationId:key,intent:'discuss',evidenceIds:[]}];
  const payloads:{systemInstruction:{parts:{text:string}[]};contents:{parts:{text:string}[]}[]}[]=[];
  const coach=moduleAt<typeof import('../lib/server/coach.ts')>('lib/server/coach.ts',{
-  './coaching-stream':streaming,'../domain/coaching-thread':threads,'../domain/coaching-changes':changes,'../domain/problem-history':history,'../domain/editor-context':editor,'../domain/ai-queue':queue,'../domain/ai-budget.mjs':budget,
+  './coaching-stream':streaming,'../domain/coaching-attempts':attemptsLookup,'./code-unavailable':unavailable,'../domain/coaching-thread':threads,'../domain/coaching-changes':changes,'../domain/problem-history':history,'../domain/editor-context':editor,'../domain/ai-queue':queue,'../domain/ai-budget.mjs':budget,
   './gemini':{coachingModel:()=> 'test-model'},'./credentials':{config:async()=>({GEMINI_API_KEY:'fixture-key'})},'./store':{readCode:async()=>''},
  },{AbortSignal,fetch:async(_url:string,options:RequestInit)=>{payloads.push(JSON.parse(String(options.body)));return Response.json({candidates:[{content:{parts:[{text:'Floating-point pow cannot preserve these large modular results exactly.'}]}}]});}});
  await coach.reply(s,'owner',{text:'Why is pow unsuitable here?',intent:'reasoning',conversationId:key,context:{problemUrl:'https://leetcode.com/problems/count-good-numbers/',statement:'Compute the count modulo 1,000,000,007.'},fullSolution:false,inputSource:'typed',interactionMode:'voice'});
@@ -46,7 +49,7 @@ test('coaching starts independent source reads together, deduplicates keys and p
  s.attempts=['third','first','second'].map(id=>({id,provider:'leetcode',providerId:id,title:'Sum',problemUrl:url,language:'cpp',codeKey:id==='second'?'owner/shared.cpp':'owner/'+id+'.cpp',timestamp:'2026-10-19T00:0'+({first:1,second:2,third:3}[id])+':00Z',verdict:'Accepted',assistance:'Unknown'}));
  const waiting=new Map<string,(value:string)=>void>(),calls:string[]=[];let requested=false;
  const coach=moduleAt<typeof import('../lib/server/coach.ts')>('lib/server/coach.ts',{
-  './coaching-stream':streaming,'../domain/coaching-thread':threads,'../domain/coaching-changes':changes,'../domain/problem-history':history,'../domain/editor-context':editor,'../domain/ai-queue':queue,'../domain/ai-budget.mjs':budget,
+  './coaching-stream':streaming,'../domain/coaching-attempts':attemptsLookup,'./code-unavailable':unavailable,'../domain/coaching-thread':threads,'../domain/coaching-changes':changes,'../domain/problem-history':history,'../domain/editor-context':editor,'../domain/ai-queue':queue,'../domain/ai-budget.mjs':budget,
   './gemini':{coachingModel:()=> 'test-model'},'./credentials':{config:async()=>({GEMINI_API_KEY:'fixture-key'})},'./store':{readCode:async(owner:string,key:string)=>{assert.equal(owner,'owner');calls.push(key);return new Promise<string>(resolve=>waiting.set(key,resolve));}},
  },{AbortSignal,fetch:async(_url:string,options:RequestInit)=>{requested=true;const p=JSON.parse(String(options.body)),data=JSON.parse(p.contents.at(-1).parts[0].text.split('Current context (data): ')[1].split('\n\nLatest question: ')[0]);assert.deepEqual(data.codes.map((a:{id:string})=>a.id),['first','second','third']);assert.equal(data.codes[1].code,'int shared=0;');assert.equal(data.editorChange.changed,true);return Response.json({candidates:[{content:{parts:[{text:'Check the boundary.'}]}}]});}});
  const pending=coach.reply(s,'owner',{text:'What changed?',intent:'review',context:{problemUrl:url,code:'long long shared=0;'},fullSolution:false});
@@ -54,4 +57,52 @@ test('coaching starts independent source reads together, deduplicates keys and p
  assert.equal(calls.length,3);assert.equal(new Set(calls).size,3);assert.equal(requested,false);
  // Complete out of order; the prompt must still use attempt chronology.
  waiting.get('owner/third.cpp')!('int third=0;');waiting.get('owner/shared.cpp')!('int shared=0;');waiting.get('owner/first.cpp')!('int first=0;');await pending;assert.equal(requested,true);
+});
+
+test('a fresh chat answers the recent Codeforces solve from recorded verdicts when source is absent',async()=>{
+ const s=initialWorkspace();
+ const attempt=(id:string,provider:Attempt['provider'],problemUrl:string,verdict:string,day:number):Attempt=>({id,provider,providerId:id,title:problemUrl.includes('/200/')?'Bad Boy':'Another problem',problemUrl,verdict,timestamp:`2026-12-0${day}T08:00:00Z`,language:'cpp',assistance:'Unknown'});
+ const url='https://codeforces.com/contest/200/problem/A';
+ s.attempts=[
+  attempt('old','codeforces',url,'OK',1),
+  {...attempt('failed','codeforces',url,'WRONG_ANSWER',3),codeKey:'owner/missing.cpp'},
+  attempt('next','codeforces','https://codeforces.com/problemset/problem/200/A','OK',4),
+  attempt('after','codeforces',url,'TIME_LIMIT_EXCEEDED',5),
+  attempt('irrelevant','leetcode','https://leetcode.com/problems/two-sum/','Accepted',6),
+  attempt('local-test-hidden','codeforces',url,'OK',6),
+ ];
+ const coach=moduleAt<typeof import('../lib/server/coach.ts')>('lib/server/coach.ts',{
+  './coaching-stream':streaming,'../domain/coaching-attempts':attemptsLookup,'./code-unavailable':unavailable,
+  '../domain/coaching-thread':threads,'../domain/coaching-changes':changes,'../domain/problem-history':history,
+  '../domain/editor-context':editor,'../domain/ai-queue':queue,'../domain/ai-budget.mjs':budget,
+  './gemini':{},'./credentials':{config:()=>{throw Error('No provider configuration is needed for recorded facts');}},
+  './store':{readCode:async(_owner:string,key?:string)=>{if(key)throw new unavailable.MissingCodeError();return '';}},
+ },{AbortSignal,fetch:()=>{throw Error('No provider call expected');}});
+ const text=await coach.reply(s,'owner',{text:'Help me understand what changed between my attempts.in my recent codeforces solve',intent:'reasoning',fullSolution:false});
+ assert.match(text,/Bad Boy/);assert.match(text,/wrong answer → accepted/);
+ assert.match(text,/too little saved code/);assert.doesNotMatch(text,/time limit/);
+ assert.deepEqual(Array.from(s.messages.at(-1)!.evidenceIds),['failed','next']);
+ assert.equal(s.messages.at(-1)!.conversationId,'general');
+ assert.equal(attemptsLookup.recentCoachingSolve(s,'Can you explain Codeforces?'),undefined);
+});
+
+test('recent-solve comparison sends only the resolved problem and its available snapshots to coaching',async()=>{
+ const s=initialWorkspace();s.settings.aiConsent=true;
+ const url='https://leetcode.com/problems/example-window/';
+ s.attempts=['earlier','accepted'].map((id,index)=>({id,provider:'leetcode',providerId:id,title:'Example Window',problemUrl:url,language:'cpp',codeKey:'owner/'+id,timestamp:`2026-12-0${index+1}T08:00:00Z`,verdict:index?'Accepted':'Wrong Answer',assistance:'Unknown'}));
+ const reads:string[]=[];
+ const coach=moduleAt<typeof import('../lib/server/coach.ts')>('lib/server/coach.ts',{
+  './coaching-stream':streaming,'../domain/coaching-attempts':attemptsLookup,'./code-unavailable':unavailable,
+  '../domain/coaching-thread':threads,'../domain/coaching-changes':changes,'../domain/problem-history':history,
+  '../domain/editor-context':editor,'../domain/ai-queue':queue,'../domain/ai-budget.mjs':budget,
+  './gemini':{coachingModel:()=> 'test-model'},'./credentials':{config:async()=>({GEMINI_API_KEY:'fixture-key'})},
+  './store':{readCode:async(_owner:string,key:string)=>{reads.push(key);return key.endsWith('accepted')?'return 1;':'return 0;';}},
+ },{AbortSignal,fetch:async(_url:string,options:RequestInit)=>{
+  const request=JSON.parse(String(options.body)),data=JSON.parse(request.contents.at(-1).parts[0].text.split('Current context (data): ')[1].split('\n\nLatest question: ')[0]);
+  assert.equal(data.problem.title,'Example Window');assert.equal(data.problem.sourceOfProblem,'latest saved accepted submission');
+  assert.deepEqual(data.codes.map((a:{code:string})=>a.code),['return 0;','return 1;']);
+  return Response.json({candidates:[{content:{parts:[{text:'The return value changed.'}]}}]});
+ }});
+ assert.equal(await coach.reply(s,'owner',{text:'Compare the attempts on my latest LeetCode solve',intent:'review',fullSolution:false}),'The return value changed.');
+ assert.deepEqual(reads,['owner/earlier','owner/accepted']);
 });
