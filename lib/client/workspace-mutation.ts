@@ -10,6 +10,7 @@ export function guardedWorkspaceEdit(path:string,payload:Record<string,unknown>,
   ||typeof payload.editorial==='object'&&payload.editorial!==null&&'expectedVersion' in payload.editorial
  )&&!['assistance','pattern','revisionNeeded','grades','actual'].some(key=>key in payload);
  if(path==='tasks'&&method==='PATCH')return typeof payload.expectedRecord==='object'&&payload.expectedRecord!==null;
+ if(path==='contest-review'&&method==='PATCH')return typeof payload.expectedVersion==='number';
  if(path==='practice-import'&&method==='POST')return typeof payload.expectedRevision==='number'||typeof payload.expectedVersion==='number';
  if(path==='practice-review'&&method==='POST')return typeof payload.expectedVersion==='number'&&typeof payload.operationId==='string';
  if(path==='revision-lists')return typeof payload.expectedVersion==='number';

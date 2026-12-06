@@ -591,3 +591,12 @@ button{transition:background-color 120ms,color 120ms,border-color 120ms;filter:n
 .revision-reference { display:inline-flex; align-items:center; gap:6px; }
 .revision-due-prompt { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px 14px; padding:10px 0; margin-bottom:12px; border-bottom:1px solid var(--line); }
 .practice-scheduled .scheduled-revision-actions { display:flex; align-items:center; flex-wrap:wrap; gap:4px 12px; }
+
+.contest-review-dialog,.contest-review-reflection,.contest-review-upsolve { display:grid; gap:12px; min-width:0; }
+.contest-review-dialog p,.contest-review-dialog h3 { margin:0; }
+.contest-review-dialog > button,.contest-review-reflection > button { justify-self:start; }
+.contest-review-reflection label { display:grid; gap:5px; font-size:13px; }
+.contest-review-reflection label small { color:var(--muted); }
+.contest-review-reflection textarea { width:100%; resize:vertical; }
+.contest-review-reflection,.contest-review-upsolve { border-top:1px solid var(--line); padding-top:12px; }
+.contest-review-link { margin-top:4px; text-align:start; min-height:36px; }

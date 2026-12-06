@@ -133,7 +133,8 @@ Each phase ends with evidence of the stated outcome. Release working slices to t
 
 ### 3 · Add contest guidance, gradual SWOT and one Orby home
 
-- [ ] Distinguish official results, partial history, virtual contests and post-contest practice. For evidence-backed cases, offer one feasible upsolve and an optional post-contest reflection. Preserve the learner's own contest goal.
+- [x] Add a contest review to Profile. Separate rated results, recorded official or virtual submissions, and later practice. Offer one optional Codeforces upsolve after the contest, backed by a saved attempt from that session. Preserve the learner's own goal and optional reflection.
+- [ ] Add LeetCode upsolve selection once problem-level contest participation can be attributed reliably.
 - [ ] Compute the first evidence-linked SWOT entries and serve one short observation on request. Prototype local retrieval of previous attempts and hints with existing coaching, chat and problem-journal records. Move existing Orby entry points onto the same thread identity. Ship on-request visual help first, then the opt-in stuck signal after testing it on both supported platforms.
 - [ ] Support asking in the learner's own words, selecting an excerpt and correcting an interpretation. Provide memory inspection, deletion, scoped permissions and export. When another device is offline, show pending changes.
 - [ ] Exit when a learner can trace a recommendation to specific attempts, change the evidence and see it update, resume a single thread from two entry points, and ask an unrelated question without it becoming a permanent weakness.

@@ -29,6 +29,7 @@ import {diffLines} from '@/lib/domain/diff';
 import Dialog from './Dialog';
 import ProblemWorkspace from './ProblemWorkspace';
 import ProfileActivity from './ProfileActivity';
+import ContestReviewDialog from './ContestReviewDialog';
 import ProfileIdentity from './ProfileIdentity';
 import ConnectionDialog from './ConnectionDialog';
 import ProcessingStatus from './ProcessingStatus';
@@ -200,6 +201,7 @@ export default function WorkspaceApp({initial}:{initial:Workspace}){
   openCalendar={id=>{setRevisionExercise(null);open('task',id);}}
   openJournal={()=>{setRevisionExercise(null);open('problem',revisionProblem.id);}}
   pickNext={()=>{setRevisionExercise(null);openPractice();if(revisionExercise.origin)setPracticeReturn(revisionExercise.origin);}}/>}
+ {detail?.kind==='contest-review'&&<ContestReviewDialog key={detail.id} id={detail.id} latest={s.contestReviews?.[detail.id]} busy={busy} mutate={mutate} open={open} close={closeDetail}/>}
  {selectedCheck&&<CheckDetail check={selectedCheck} busy={busy} mutate={mutate} close={closeDetail}/>}
  {proposal?.revisionPlan&&<RevisionPlanDialog key={proposal.id} proposal={proposal} s={s} busy={busy} mutate={mutate} close={()=>setProposal(null)} review={setProposal} open={open}/>}
  {proposal&&!proposal.revisionPlan&&<Dialog title="Review schedule changes" onClose={()=>setProposal(null)} wide><p>{proposal.reason}</p><div className="proposal-summary"><strong>{proposal.moves.length} affected tasks</strong><p>{proposal.forecast}</p><p className="quiet-note">Completed outcomes are protected. Date updates use Asia/Kolkata and fill derived blank dates. Existing milestone deadlines may change.</p></div><div className="moves">{proposal.moves.map(m=><div key={m.taskId}><strong>{s.tasks.find(t=>t.id===m.taskId)?.title}</strong><span>{dateLabel(m.from,{day:'numeric',month:'short'})}<ArrowRight size={14}/>{dateLabel(m.to,{day:'numeric',month:'short',year:'numeric'})}</span><small>{duration(m.minutes)} remaining · {m.reason}</small></div>)}</div><div className="dialog-actions"><button className="button secondary" disabled={busy} onClick={()=>{setAdjustingProposal(proposal);setProposal(null);}}>Adjust proposal</button><button className="button secondary" disabled={busy} onClick={async()=>{await mutate('plans',{action:'reject',proposalId:proposal.id,reason:'Rejected'});setProposal(null);}}>Reject</button><button className="button primary" disabled={busy||proposal.status!=='pending'} onClick={async()=>{const result=await mutate('plans',{action:'accept',proposalId:proposal.id});if(result){setProposal(null);}}}>Accept changes</button></div></Dialog>}
