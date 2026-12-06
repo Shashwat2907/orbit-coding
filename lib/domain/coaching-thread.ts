@@ -1,5 +1,11 @@
-import type {Message} from './types.ts';
+import type {Message,Settings} from './types.ts';
 import {problemIdentity} from './problem-history.ts';
+export const coachingStyles=['default','example','question'] as const;
+export type CoachingStyle=typeof coachingStyles[number];
+export function coachingStyle(settings:Pick<Settings,'coachingStyle'>):CoachingStyle{
+ return settings.coachingStyle==='example'||settings.coachingStyle==='question'?settings.coachingStyle:'default';
+}
+
 export type CoachContext={problemUrl?:string;title?:string;statement?:string;code?:string|null;visibleCode?:string;line?:number;column?:number;language?:string};
 export type CoachInputSource='typed'|'dictation'|'voice';
 export function coachingInteraction(input:{inputSource?:CoachInputSource;interactionMode?:'text'|'voice'}){

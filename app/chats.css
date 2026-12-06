@@ -29,6 +29,12 @@
 .room-pending{margin-left:auto;color:var(--accent);font-size:9px}
 .room-history-foot{padding:10px 20px 18px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:7px;flex-shrink:0}
 .room-history-foot>span{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:10px;padding-left:1px}
+.room-style{display:grid;gap:6px;margin-bottom:3px}
+.room-style label{display:grid;gap:5px;font-size:12px;font-weight:550;color:var(--text)}
+.room-style select{width:100%;min-height:44px;max-width:100%;padding:6px 10px;font-size:14px}
+.room-style-actions{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.room-style-actions :is(.button,.room-link){min-height:44px}
+.room-style p{color:var(--muted);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
 .room-test-toggle{display:flex;align-items:center;gap:7px;min-height:34px;text-align:left;font-size:11px;color:var(--muted);border-radius:6px}
 .room-test-toggle>svg:last-child:not(:first-child){margin-left:auto;color:var(--accent)}
 .room-history-empty{display:flex;flex-direction:column;gap:12px;padding:20px 10px;color:var(--muted);font-size:12px}

@@ -150,3 +150,35 @@ test('a topic comparison reports the learner’s saved verdicts per problem with
  assert.deepEqual(Array.from(s.messages.at(-1)!.evidenceIds),[]);
  assert.equal(attemptsLookup.topicCoachingAttempts(s,'What changed in the sliding window algorithm?'),undefined);
 });
+
+test('a saved coaching style travels to fresh threads and gives priority to the current request',async()=>{
+ const s=initialWorkspace();s.settings.aiConsent=true;
+ const requests:{systemInstruction:{parts:{text:string}[]};contents:{parts:{text:string}[]}[]}[]=[];
+ const coach=moduleAt<typeof import('../lib/server/coach.ts')>('lib/server/coach.ts',{
+  './coaching-stream':streaming,'../domain/coaching-attempts':attemptsLookup,'./code-unavailable':unavailable,
+  '../domain/coaching-thread':threads,'../domain/coaching-changes':changes,'../domain/problem-history':history,
+  '../domain/editor-context':editor,'../domain/ai-queue':queue,'../domain/ai-budget.mjs':budget,
+  './gemini':{coachingModel:()=> 'test-model'},'./credentials':{config:async()=>({GEMINI_API_KEY:'fixture-key'})},
+  './store':{readCode:async()=>''},
+ },{AbortSignal,fetch:async(_url:string,options:RequestInit)=>{
+  requests.push(JSON.parse(String(options.body)));
+  return Response.json({candidates:[{content:{parts:[{text:'Trace one input.'}]}}]});
+ }});
+ const ask=(index:number,text:string)=>coach.reply(s,'owner',{text,intent:'hint',fullSolution:false,conversationId:'chat:00000000-0000-4000-8000-00000000000'+index});
+ const prompt=(index:number)=>requests[index].systemInstruction.parts[0].text;
+ await ask(1,'Give me a hint.');
+ s.settings.coachingStyle='example';
+ await ask(2,'Give me one guiding question only.');
+ assert.equal(s.settings.coachingStyle,'example');
+ s.settings.coachingStyle='question';
+ await ask(3,'Help me with this invariant.');
+ delete s.settings.coachingStyle;
+ await ask(4,'Help me with the next step.');
+ assert.doesNotMatch(prompt(0),/saved this default coaching style/);
+ assert.match(prompt(1),/start with a tiny worked example/);
+ assert.match(prompt(1),/latest question takes precedence for this reply/);
+ assert.match(prompt(1),/Respect the requested help level and the full-solution confirmation/);
+ assert.match(requests[1].contents.at(-1)!.parts[0].text,/Give me one guiding question only/);
+ assert.match(prompt(2),/start with one focused question/);
+ assert.equal(prompt(3),prompt(0));
+});

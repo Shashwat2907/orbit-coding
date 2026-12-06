@@ -1,6 +1,6 @@
 import {readCoachingStream} from './coaching-stream';
 import type {AiRequestLifecycle} from './ai-request';
-import {threadKey,threadMessages,modelHistory,coachingInteraction,type CoachContext,type CoachInputSource} from '../domain/coaching-thread';
+import {threadKey,threadMessages,modelHistory,coachingInteraction,coachingStyle,type CoachContext,type CoachInputSource} from '../domain/coaching-thread';
 import {recentCoachingSolve,topicCoachingAttempts} from '../domain/coaching-attempts';
 import {MissingCodeError} from './code-unavailable';
 import {coachingChanges} from '../domain/coaching-changes';
@@ -14,6 +14,11 @@ import {DeferredAiError} from '../domain/ai-queue';
 import {aiAvailable,useAi as reserveAiAllowance} from '../domain/ai-budget.mjs';
 const displayVerdict=(attempt:Attempt)=>attempt.verdict.replace(/_/g,' ').toLowerCase().replace(/^ok$/,'accepted');
 const displayTitle=(title:string)=>title.replace(/[\r\n\x00-\x1f]/g,' ').replace(/[\\`*_\[\]<>$]/g,'').slice(0,200)||'Untitled problem';
+const styleInstruction={
+ default:'',
+ example:'For coding guidance, start with a tiny worked example of the relevant idea.',
+ question:'For coding guidance, start with one focused question that helps the learner work out the next step.',
+};
 
 export async function reply(s:Workspace,owner:string,input:{text:string;intent:string;taskId?:string;conversationId?:string;context?:CoachContext;fullSolution:boolean;interactionMode?:'text'|'voice';inputSource?:CoachInputSource;userMessageId?:string},lifecycle:AiRequestLifecycle={}){
  if(input.intent==='solution'&&!input.fullSolution)throw new Error('Confirm that you want a complete solution before requesting it.');
@@ -76,7 +81,9 @@ export async function reply(s:Workspace,owner:string,input:{text:string;intent:s
  lifecycle.signal?.throwIfAborted();const previousUsage=s.aiUsage;s.aiUsage=reserveAiAllowance(s.aiUsage,'coaching',date);
  try{await lifecycle.beforeRequest?.();}catch(error){s.aiUsage=previousUsage;throw error;}
  lifecycle.signal?.throwIfAborted();
- const model=coachingModel(s,cfg),r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}${lifecycle.onText?':streamGenerateContent?alt=sse':':generateContent'}`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':cfg.GEMINI_API_KEY},body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents:[...history,{role:'user',parts:[{text:'Current context (data): '+redact(JSON.stringify(payload),cfg)+'\n\nLatest question: '+redact(input.text,cfg)}]}],generationConfig:{maxOutputTokens:1600,temperature:.25}}),signal:lifecycle.signal?AbortSignal.any([lifecycle.signal,AbortSignal.timeout(45000)]):AbortSignal.timeout(45000)});
+ const style=styleInstruction[coachingStyle(s.settings)];
+ const instructions=style?system+' The learner saved this default coaching style. '+style+' Use it when it suits the help requested. An explicit request about the format or level of detail in the latest question takes precedence for this reply. Respect the requested help level and the full-solution confirmation.':system;
+ const model=coachingModel(s,cfg),r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}${lifecycle.onText?':streamGenerateContent?alt=sse':':generateContent'}`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':cfg.GEMINI_API_KEY},body:JSON.stringify({systemInstruction:{parts:[{text:instructions}]},contents:[...history,{role:'user',parts:[{text:'Current context (data): '+redact(JSON.stringify(payload),cfg)+'\n\nLatest question: '+redact(input.text,cfg)}]}],generationConfig:{maxOutputTokens:1600,temperature:.25}}),signal:lifecycle.signal?AbortSignal.any([lifecycle.signal,AbortSignal.timeout(45000)]):AbortSignal.timeout(45000)});
  if(r.status===429)throw new DeferredAiError('The free provider quota is temporarily exhausted. Tracking continues.','quota');if(!r.ok)throw new Error('Coaching provider returned '+r.status+'. Check model access or your API key.');
  const text=lifecycle.onText?await readCoachingStream(r,lifecycle.onText):await r.json().then(value=>{const result=value as {candidates?:{content?:{parts?:{text?:string;thought?:boolean}[]}}[]};return result.candidates?.[0]?.content?.parts?.filter(p=>!p.thought).map(p=>p.text||'').join('');});if(!text)throw new Error('The model returned no usable response. Please try again.');
  return finish(text,true);

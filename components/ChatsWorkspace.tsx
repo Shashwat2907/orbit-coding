@@ -6,7 +6,7 @@ import type {CoachingProgress} from '@/lib/client/coaching-stream';
 import type {Message,Workspace} from '@/lib/domain/types';
 import type {CoachContext} from '@/lib/domain/coaching-thread';
 import type {ChatHandoff} from './CommandWorkspace';
-import {inferHelpIntent} from '@/lib/domain/coaching-thread';
+import {coachingStyle,coachingStyles,inferHelpIntent,type CoachingStyle} from '@/lib/domain/coaching-thread';
 import {coachingSendSignature,createWorkspaceDraftStore,type WorkspaceDraftStore} from '@/lib/client/workspace-drafts';
 import {chatLibrary} from '@/lib/domain/chat-library';
 import LearningResponse from './LearningResponse';
@@ -31,6 +31,10 @@ export default function ChatsWorkspace({s,mutate,configure,draftStore,handoffs,r
  const historyAnchor=useRef<{key:string;height:number;top:number}|null>(null);
  const partial=preview?.key===id?preview.text:'';
  const [showTests,setShowTests]=useState(false),[smallScreen,setSmallScreen]=useState(false),[listError,setListError]=useState(''),[fetching,setListing]=useState(true),[atBottom,setAtBottom]=useState(true),[contextOpen,setContextOpen]=useState(false);
+ const savedStyle=coachingStyle(s.settings);
+ const [styleDraft,setStyleDraft]=useState<{value:CoachingStyle;expected:CoachingStyle}>();
+ const [styleStatus,setStyleStatus]=useState<'saving'|'saved'|'error'>();
+ const styleSaving=useRef(false);
  const activeSend=snapshot['send:'+id],sending=activeSend?.kind==='send'&&activeSend.pending,anySending=store.pending();
  const mounted=useRef(true),listSequence=useRef(0),listScope=JSON.stringify([query,showTests]),scopeRef=useRef(listScope);
  useLayoutEffect(()=>{scopeRef.current=listScope;},[listScope]);
@@ -113,6 +117,22 @@ export default function ChatsWorkspace({s,mutate,configure,draftStore,handoffs,r
  function backToHistory(){setMobileThread(false);requestAnimationFrame(()=>(lastHistoryButton.current||newChatButton.current)?.focus());}
  function jumpToLatest(){stick.current=true;setAtBottom(true);scroll.current?.scrollTo({top:scroll.current.scrollHeight,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'});}
  function prompt(text:string){store.setChat(id,text);input.current?.focus();}
+ async function saveStyle(){
+  if(!styleDraft||styleDraft.expected!==savedStyle||styleSaving.current)return;
+  styleSaving.current=true;
+  setStyleStatus('saving');
+  try{
+   const result=await mutate('workspace',{preferenceEdit:{kind:'coaching-style',...styleDraft}},'PATCH');
+   if(result){
+    setStyleDraft(undefined);
+    setStyleStatus('saved');
+   }else setStyleStatus('error');
+  }catch{
+   setStyleStatus('error');
+  }finally{
+   styleSaving.current=false;
+  }
+ }
  const provider=selectedContext?.problemUrl?.includes('leetcode.com')?'leetcode':selectedContext?.problemUrl?.includes('codeforces.com')?'codeforces':null;
  return <section ref={audioHost} className="orby-room" data-thread-open={mobileThread} aria-label="Orby conversations">
   <aside className="room-history" aria-label="Saved conversations" aria-hidden={smallScreen&&mobileThread} inert={smallScreen&&mobileThread}>
@@ -128,7 +148,29 @@ export default function ChatsWorkspace({s,mutate,configure,draftStore,handoffs,r
     {!listing&&!listError&&!visibleChats.length&&<div className="room-history-empty"><MessageSquare size={22}/><p>{query?'No conversations match.':'Your saved conversations will appear here.'}</p>{query&&<button className="room-link" onClick={()=>setQuery('')}>Clear search</button>}</div>}
     {shownScope===listScope&&next!==null&&<button className="room-load" disabled={listing} onClick={()=>void list(next)}>{listing?'Loading…':'More conversations'}<ChevronDown size={14}/></button>}
    </div>
-   <footer className="room-history-foot"><button className="room-test-toggle" aria-pressed={showTests} onClick={()=>setShowTests(v=>!v)}><FlaskConical size={14}/>{showTests?'Hide test chats':'Show test chats'}{showTests&&<Check size={14}/>}</button><span><ShieldCheck size={12}/>Private to your workspace</span></footer>
+   <footer className="room-history-foot">
+    <form className="room-style" onSubmit={event=>{event.preventDefault();void saveStyle();}}>
+     <label>Coaching style
+      <select value={styleDraft?.value??savedStyle} disabled={styleStatus==='saving'} onChange={event=>{
+       const value=coachingStyles.find(style=>style===event.target.value);
+       if(!value)return;
+       setStyleDraft(value===savedStyle?undefined:{value,expected:savedStyle});
+       setStyleStatus(undefined);
+      }}>
+       <option value="default">Orby’s usual style</option>
+       <option value="example">Small example first</option>
+       <option value="question">Guiding question first</option>
+      </select>
+     </label>
+     {styleDraft&&<div className="room-style-actions">
+      <button className="button secondary" type="submit" disabled={styleStatus==='saving'||styleDraft.expected!==savedStyle}>{styleStatus==='saving'?'Saving…':'Save style'}</button>
+      <button className="room-link" type="button" disabled={styleStatus==='saving'} onClick={()=>{setStyleDraft(undefined);setStyleStatus(undefined);}}>Use saved style</button>
+     </div>}
+     {styleDraft&&styleDraft.expected!==savedStyle?<p role="alert">The saved style changed. Use it or choose a style again.</p>:styleStatus==='error'?<p role="alert">Couldn’t save your style. Your choice is still here.</p>:styleStatus==='saved'?<p role="status">Coaching style saved.</p>:null}
+    </form>
+    <button className="room-test-toggle" aria-pressed={showTests} onClick={()=>setShowTests(v=>!v)}><FlaskConical size={14}/>{showTests?'Hide test chats':'Show test chats'}{showTests&&<Check size={14}/>}</button>
+    <span><ShieldCheck size={12}/>Private to your workspace</span>
+   </footer>
   </aside>
   <div className="room-thread" aria-hidden={smallScreen&&!mobileThread} inert={smallScreen&&!mobileThread}>
    <header className="room-thread-head">

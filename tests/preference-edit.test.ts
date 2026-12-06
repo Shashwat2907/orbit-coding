@@ -47,3 +47,19 @@ test('actual preferences endpoint keeps legacy patches, rejects mixed operations
  r=await f.send({revision:2,preferenceEdit:{kind:'defaults',expected,values:{...values,weekdayMinutes:180}}});assert.equal(r.status,409);assert.equal(f.state().settings.weekdayMinutes,120);
  r=await f.send({revision:2,settings:{robotMotion:true},preferenceEdit:{kind:'defaults',expected,values}});assert.equal(r.status,422);assert.equal(f.saves(),2);
 });
+
+test('coaching style uses the guarded workspace route, supports legacy defaults, and resets cleanly',async()=>{
+ const fixture=routeFixture();
+ const update=(value:string,expected:string)=>fixture.send({revision:fixture.state().revision,preferenceEdit:{kind:'coaching-style',value,expected}});
+ const before=fixture.state().settings;
+ assert.equal(before.coachingStyle,undefined);
+ assert.equal((await update('example','default')).status,200);
+ assert.deepEqual(fixture.state().settings,{...before,coachingStyle:'example'});
+ assert.equal((await update('example','default')).status,200);
+ assert.equal((await update('question','default')).status,409);
+ assert.equal((await update('anything else','example')).status,422);
+ assert.equal(fixture.state().settings.coachingStyle,'example');
+ assert.equal((await update('default','example')).status,200);
+ assert.deepEqual(fixture.state().settings,before);
+ assert.equal(guardedWorkspaceEdit('workspace',{preferenceEdit:{kind:'coaching-style',expected:'example',value:'default'}},'PATCH'),true);
+});

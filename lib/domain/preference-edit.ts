@@ -1,5 +1,6 @@
 import {z} from 'zod';
 import type {Settings} from './types';
+import {coachingStyle,coachingStyles} from './coaching-thread.ts';
 const date=z.string().refine(value=>/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value+'T12:00:00Z'))&&new Date(value+'T12:00:00Z').toISOString().slice(0,10)===value,'Choose a valid date.');
 const time=z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/,'Choose a valid time.');
 const integer=(min:number,max:number)=>z.number().int().min(min).max(max);
@@ -22,6 +23,7 @@ export const preferenceEditSchema=z.discriminatedUnion('kind',[
  z.object({kind:z.literal('reminders'),values:remindersSchema,expected:remindersSchema}).strict(),
  z.object({kind:z.literal('absence'),date,absent:z.boolean(),expectedAbsent:z.boolean()}).strict(),
  z.object({kind:z.literal('motion'),value:z.boolean(),expected:z.boolean()}).strict(),
+ z.object({kind:z.literal('coaching-style'),value:z.enum(coachingStyles),expected:z.enum(coachingStyles)}).strict(),
 ]);
 export type PreferenceEdit=z.infer<typeof preferenceEditSchema>;
 export const defaultPreferences=(s:Settings)=>({collegeMinutes:s.collegeMinutes,homeworkMinutes:s.homeworkMinutes,weekdayMinutes:s.weekdayMinutes,weekendMinutes:s.weekendMinutes,maintenanceMinutes:s.maintenanceMinutes});
@@ -42,6 +44,11 @@ export function applyPreferenceEdit(settings:Settings,input:unknown){
   case 'reminders':guard(reminderPreferences(settings),edit.expected,edit.values);Object.assign(settings,edit.values);break;
   case 'absence':{const current=settings.absences.includes(edit.date);guard(current,edit.expectedAbsent,edit.absent);const dates=new Set(settings.absences);if(edit.absent)dates.add(edit.date);else dates.delete(edit.date);if(dates.size>365)throw Error('Keep at most 365 planned absence dates.');settings.absences=[...dates].sort();break;}
   case 'motion':guard(settings.robotMotion,edit.expected,edit.value);settings.robotMotion=edit.value;break;
+  case 'coaching-style':
+   guard(coachingStyle(settings),edit.expected,edit.value);
+   if(edit.value==='default')delete settings.coachingStyle;
+   else settings.coachingStyle=edit.value;
+   break;
  }
  return edit;
 }

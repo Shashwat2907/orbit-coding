@@ -2,7 +2,7 @@
 // after a rejected workspace commit. Never retry ambiguous network failures,
 // an actual field conflict, payments/provider work, or unguarded state changes.
 export function guardedWorkspaceEdit(path:string,payload:Record<string,unknown>,method:string){
- if(path==='workspace'&&method==='PATCH'&&Object.keys(payload).length===1&&payload.preferenceEdit&&typeof payload.preferenceEdit==='object')return 'kind'in payload.preferenceEdit&&['defaults','day','windows','reminders','absence','motion'].includes(String(payload.preferenceEdit.kind));
+ if(path==='workspace'&&method==='PATCH'&&Object.keys(payload).length===1&&payload.preferenceEdit&&typeof payload.preferenceEdit==='object')return 'kind'in payload.preferenceEdit&&['defaults','day','windows','reminders','absence','motion','coaching-style'].includes(String(payload.preferenceEdit.kind));
  if(path==='tracker'&&method==='PATCH')return (
   typeof payload.notes==='string'&&typeof payload.expectedNotes==='string'
   ||Array.isArray(payload.personalTopics)&&Array.isArray(payload.expectedTopics)
