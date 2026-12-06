@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {moduleAt} from './fixtures/module-at.ts';
+import type {ChatHandoff} from '../components/CommandWorkspace';
 import * as drafts from '../lib/client/workspace-drafts.ts';
 import {initialWorkspace} from '../lib/server/initial-workspace-node.ts';
 import type {Workspace} from '../lib/domain/types.ts';
@@ -15,7 +16,7 @@ function harness(store=drafts.createWorkspaceDraftStore(),thread='chat:a',networ
  const jsx=(type:unknown,props:Props)=>({type,props});
  const component=moduleAt<{default:(p:Record<string,unknown>)=>Element}>('components/ChatsWorkspace.tsx',{react:reactHooks,'react/jsx-runtime':{jsx,jsxs:jsx},'@base-ui/react/collapsible':{Collapsible:{Root:'details',Trigger:'summary',Panel:'section'}},'lucide-react':Object.fromEntries(['ArrowUp','ArrowUpRight','MessageSquare','Mic','AudioLines','Plus','Pencil','Search','ChevronLeft','ChevronDown','ArrowDown','Code2','RefreshCw','FlaskConical','Check','ShieldCheck'].map(k=>[k,k])),'@/lib/client/workspace-drafts':drafts,'@/lib/domain/coaching-thread':{inferHelpIntent:()=> 'discuss'},'@/lib/domain/chat-library':{},'./LearningResponse':{default:'response'},'./Orby':{default:'orby',OrbyMark:'mark'},'./PlatformIcon':{default:'icon'},'@/shared/voice-call.mjs':{voiceCall:()=>{}},'@/shared/natural-voice.mjs':{},'@/shared/voice-feedback.mjs':{voiceFeedback:()=>{}},'@/shared/voice-session.mjs':{},'@/shared/learning-response.mjs':{spokenResponse:(s:string)=>s}},{AbortController,location,history:{replaceState:(_a:unknown,_b:unknown,url:URL)=>{location.href=String(url);}},requestAnimationFrame:()=>1,matchMedia:()=>({matches:false,addEventListener:()=>{},removeEventListener:()=>{}}),ResizeObserver:class{observe(){}disconnect(){}},setTimeout:(fn:()=>void)=>{timers.set(++timer,fn);return timer;},clearTimeout:(id:number)=>timers.delete(id),fetch:async(input:string)=>{if(network)return network(input);const q=new URL(input,'https://orbit.invalid').searchParams,key=q.get('thread');if(key)return {ok:true,json:async()=>({title:key==='chat:a'?'Alpha':'Beta',messages:[],before:null})};return {ok:true,json:async()=>({chats:[{id:'chat:a',title:'Alpha',preview:'A message',updatedAt:'2026-11-05T10:00:00Z',count:1},{id:'chat:b',title:'Beta',preview:'B message',updatedAt:'2026-11-05T10:00:00Z',count:1}],next:null})};}}).default;
  const s=initialWorkspace();s.settings.aiConsent=true;s.connections.find(c=>c.id==='gemini')!.lastSync='2026-11-05T10:00:00Z';
- const props={s,draftStore:store,configure:()=>{},mutate:async(_path:string,payload:Record<string,unknown>,_method?:string,progress?:{onText:(text:string)=>void})=>{const reply=deferred<Workspace|null>();sends.push({payload,reply,progress});return reply.promise;}};
+ const props={s,draftStore:store,handoffs:undefined as ReadonlyMap<string,ChatHandoff>|undefined,configure:()=>{},mutate:async(_path:string,payload:Record<string,unknown>,_method?:string,progress?:{onText:(text:string)=>void})=>{const reply=deferred<Workspace|null>();sends.push({payload,reply,progress});return reply.promise;}};
  const render=()=>{let cycles=0;do{dirty=false;cursor=0;tree=component(props);const run=[...pending.values()];pending.clear();run.forEach(fn=>fn());if(++cycles>20)throw Error('Unstable render');}while(dirty);};
  const nodes=(v:unknown=tree):Element[]=>Array.isArray(v)?v.flatMap(x=>nodes(x??null)):v&&typeof v==='object'&&'props' in v?[v as Element,...nodes((v as Element).props.children??null)]:[];
  const text=(v:unknown=tree):string=>Array.isArray(v)?v.map(x=>text(x??null)).join(' '):v&&typeof v==='object'&&'props' in v?text((v as Element).props.children??null):typeof v==='string'||typeof v==='number'?String(v):'';
@@ -26,10 +27,25 @@ function harness(store=drafts.createWorkspaceDraftStore(),thread='chat:a',networ
  const choose=(name:string)=>{find(e=>e.type==='button'&&e.props.className==='room-chat-row'&&text(e).includes(name)).props.onClick!({currentTarget:{focus:()=>{}}});render();};
  const send=()=>{find(e=>e.type==='form'&&e.props.className==='room-compose').props.onSubmit!({preventDefault:()=>{}});render();};
  const ack=async(index=0)=>{sends[index].reply.resolve({...s,messages:[],coachingResult:{pendingReason:'Question saved; answer pending'}} as Workspace);await settle();};
- render();tick();return {store,props,render,settle,tick,edit,choose,send,sends,ack,text,find,draft:()=>find(e=>e.type==='textarea').props.value,dispose:()=>effects.forEach(e=>e?.cleanup?.())};
+ render();tick();return {store,props,render,settle,tick,edit,choose,send,sends,ack,text,find,location,draft:()=>find(e=>e.type==='textarea').props.value,dispose:()=>effects.forEach(e=>e?.cleanup?.())};
 }
 test('chat drafts stay with their thread across selection and component unmount',async()=>{
  const store=drafts.createWorkspaceDraftStore(),h=harness(store);await h.settle();h.edit('Alpha draft');h.choose('Beta');await h.settle();h.edit('Beta draft');h.choose('Alpha');await h.settle();assert.equal(h.draft(),'Alpha draft');h.dispose();const reopened=harness(store,'chat:b');await reopened.settle();assert.equal(reopened.draft(),'Beta draft');reopened.dispose();
+});
+test('quick ask can continue an unsent problem thread and retry its original request',async()=>{
+ const store=drafts.createWorkspaceDraftStore(),key='problem:leetcode:two-sum',question='What does the map track?';
+ const signature=drafts.coachingSendSignature({text:question,inputSource:'typed',conversationId:key,interactionMode:'text',fullSolution:false});
+ const requestId=store.beginSend(key,signature)!;store.finishSend(key,requestId,false);store.carryChat(key,question,'typed');
+ const h=harness(store,'chat:a',async input=>{
+  const thread=new URL(input,'https://orbit.invalid').searchParams.get('thread');
+  if(thread)return {ok:false,status:404,json:async()=>({error:'Not found'})};
+  return {ok:true,json:async()=>({chats:[],next:null})};
+ });
+ h.location.href='https://orbit.invalid/?view=chats&chat='+encodeURIComponent(key);
+ h.props.handoffs=new Map([[key,{key,draft:'',source:'typed',includeContext:true,context:{problemUrl:'https://leetcode.com/problems/two-sum/',title:'Two Sum'}}]]);
+ h.render();await h.settle();assert.equal(h.draft(),question);h.send();assert.equal(h.sends[0].payload.requestId,requestId);
+ assert.equal(h.sends[0].payload.conversationId,key);assert.equal((h.sends[0].payload.context as {title:string}).title,'Two Sum');
+ await h.ack();h.dispose();
 });
 test('successful slow sends preserve later typed text and the other thread draft',async()=>{
  const h=harness();await h.settle();h.edit('Sent question');h.send();h.edit('Next question');h.store.setChat('chat:b','Other thread');await h.ack();assert.equal(h.draft(),'Next question');assert.equal(h.store.chat('chat:b')?.text,'Other thread');assert.equal(h.store.pending(),false);h.dispose();
