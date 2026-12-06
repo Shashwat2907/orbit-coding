@@ -135,9 +135,17 @@ Each phase ends with evidence of the stated outcome. Release working slices to t
 
 - [x] Add a contest review to Profile. Separate rated results, recorded official or virtual submissions, and later practice. Offer one optional Codeforces upsolve after the contest, backed by a saved attempt from that session. Preserve the learner's own goal and optional reflection.
 - [ ] Add LeetCode upsolve selection once problem-level contest participation can be attributed reliably.
-- [ ] Compute the first evidence-linked SWOT entries and serve one short observation on request. Prototype local retrieval of previous attempts and hints with existing coaching, chat and problem-journal records. Move existing Orby entry points onto the same thread identity. Ship on-request visual help first, then the opt-in stuck signal after testing it on both supported platforms.
+- [x] Start evidence-linked skill observations with a strength after independent solves and delayed recall, and a difficulty to investigate after repeated unsuccessful attempts on separate days. Show only supported observations in Review.
+- [ ] Add independently supported opportunities and risks as evidence becomes available. Prototype local retrieval of previous attempts and hints with existing coaching, chat and problem-journal records. Move existing Orby entry points onto the same thread identity. Ship on-request visual help first, then the opt-in stuck signal after testing it on both supported platforms.
 - [ ] Support asking in the learner's own words, selecting an excerpt and correcting an interpretation. Provide memory inspection, deletion, scoped permissions and export. When another device is offline, show pending changes.
 - [ ] Exit when a learner can trace a recommendation to specific attempts, change the evidence and see it update, resume a single thread from two entry points, and ask an unrelated question without it becoming a permanent weakness.
+
+### Navigation and placement
+
+- [x] Surface the latest evidence-backed contest review directly on Review. Keep contest history in Profile and the full review and notes reachable from either entry point.
+- [ ] Before adding more Orby entry points, audit every workspace tab and choose one primary place per task. Keep resume and due prompts on Dashboard, practice and history in Tracker, and actionable performance evidence in Review. Keep platform connections easy to find from Profile.
+- [ ] Reduce Tracker crowding by grouping its task-specific controls and retiring duplicated or obsolete DSA, roadmap and development actions in reversible slices. Preserve old links, private history, exports and the GitHub showcase. Check the core journeys on phone, tablet and desktop before shipping each change.
+- [ ] Wait for approved visual references before changing the overall style, layout system or landing-page direction.
 
 ### 4 · Validate the flagship AI feature
 

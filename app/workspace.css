@@ -600,3 +600,15 @@ button{transition:background-color 120ms,color 120ms,border-color 120ms;filter:n
 .contest-review-reflection textarea { width:100%; resize:vertical; }
 .contest-review-reflection,.contest-review-upsolve { border-top:1px solid var(--line); padding-top:12px; }
 .contest-review-link { margin-top:4px; text-align:start; min-height:36px; }
+
+.performance-review { display:grid; gap:18px; margin-bottom:20px; }
+.performance-review > section { display:grid; gap:12px; border-bottom:1px solid var(--line); padding-bottom:16px; }
+.performance-review h2,.performance-review p { margin:0; }
+.performance-review .section-header { display:flex; align-items:start; justify-content:space-between; flex-wrap:wrap; gap:8px 16px; }
+.performance-review .section-header .quiet-note { margin-top:4px; }
+.performance-metrics,.performance-observations { margin:0; padding:0; list-style:none; }
+.performance-metrics { display:flex; flex-wrap:wrap; gap:6px 18px; font-weight:600; }
+.performance-next .text-button { margin-inline-start:10px; min-height:36px; text-align:start; }
+.performance-observations { display:grid; gap:12px; }
+.performance-observations li { display:grid; gap:4px; }
+.performance-observations .text-button { min-height:36px; text-align:start; }
