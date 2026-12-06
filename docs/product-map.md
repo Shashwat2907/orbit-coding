@@ -142,9 +142,10 @@ Each phase ends with evidence of the stated outcome. Release working slices to t
 
 ### Navigation and placement
 
-- [x] Surface the latest evidence-backed contest review directly on Review. Keep contest history in Profile and the full review and notes reachable from either entry point.
+- [x] Give Review separate Practice and Contests views. Lead with one practice observation or a contest scorecard. Put supporting evidence and the longer findings archive behind deliberate actions, with contest history still in Profile.
 - [ ] Before adding more Orby entry points, audit every workspace tab and choose one primary place per task. Keep resume and due prompts on Dashboard, practice and history in Tracker, and actionable performance evidence in Review. Keep platform connections easy to find from Profile.
-- [ ] Reduce Tracker crowding by grouping its task-specific controls and retiring duplicated or obsolete DSA, roadmap and development actions in reversible slices. Preserve old links, private history, exports and the GitHub showcase. Check the core journeys on phone, tablet and desktop before shipping each change.
+- [x] Give Tracker’s Problems view the primary practice picker, keep manual recording in Attempts and resource creation in Resources, and move secondary sections under More. Preserve tab links and keep the revision-list actions in their own section.
+- [ ] Continue reducing Tracker crowding and retire obsolete roadmap and development actions in reversible slices. Preserve old links, private history, exports and the GitHub showcase. Check the core journeys on phone, tablet and desktop before shipping each change.
 - [ ] Wait for approved visual references before changing the overall style, layout system or landing-page direction.
 
 ### 4 · Validate the flagship AI feature

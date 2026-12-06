@@ -30,7 +30,7 @@ test('returning to an Orbit tab refreshes immediately without waiting for the po
  function visit(node){if(ts.isCallExpression(node)&&node.expression.getText(file)==='useEffect'&&node.arguments[0]?.getText(file).includes("window.addEventListener('focus',focus)"))callback=node.arguments[0].getText(file);ts.forEachChild(node,visit);}visit(file);assert(callback);
  let reads=0;const events=()=>{const handlers=new Map();return {addEventListener:(type,fn)=>handlers.set(type,fn),removeEventListener:(type,fn)=>{if(handlers.get(type)===fn)handlers.delete(type);},emit:type=>handlers.get(type)?.()};};
  const window=events(),document={...events(),hidden:true},timers=new Set();
- const context=vm.createContext({window,document,location:{search:''},URLSearchParams,navigator:{},views:[],today:()=> '2026-11-04',liveDay:{current:'2026-11-04'},setInterval:fn=>{timers.add(fn);return fn;},clearInterval:fn=>timers.delete(fn),reload:()=>{reads++;}});
+ const context=vm.createContext({window,document,location:{search:''},URLSearchParams,navigator:{},views:[],today:()=> '2026-11-04',liveDay:{current:'2026-11-04'},trackerTabFrom:()=> 'problems',setTrackerTab:()=>{},setInterval:fn=>{timers.add(fn);return fn;},clearInterval:fn=>timers.delete(fn),reload:()=>{reads++;}});
  vm.runInContext(ts.transpileModule('const cleanup=('+callback+')();',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,context);
  document.emit('visibilitychange');assert.equal(reads,0);
  document.hidden=false;document.emit('visibilitychange');assert.equal(reads,1,'A newly visible tab must not wait 30 seconds.');

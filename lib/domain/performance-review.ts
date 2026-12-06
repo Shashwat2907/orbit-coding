@@ -45,11 +45,10 @@ export function recentContestPerformance(s:Pick<Workspace,'connections'|'attempt
   rank:latest.rank,solved:latest.solved,total:latest.total,ratingChange:delta,
   observedAccepted:official.length?resolved.length:undefined,observedProblems:official.length?rounds.size:undefined,
   point:replay?{
-   text:replay.length>1?'Review '+replay[0].title+'. It had '+replay.length+' unsuccessful submissions in this round. Trace a boundary case from the last attempt.':
-    'Revisit '+replay[0].title+'. Start by tracing a small example from your last contest attempt.',
+   text:replay[0].title+' · '+replay.length+' unsuccessful '+(replay.length===1?'submission':'submissions')+' in this round.',
    evidence:{kind:'attempt-view' as const,id:replay[0].id,label:'View contest attempt'},
   }:latest.solved!=null&&latest.total!=null&&latest.solved<latest.total?{
-   text:'You solved '+latest.solved+' of '+latest.total+' problems. Start your review with one problem you remember getting stuck on.',
+   text:'Problem-level attempts are unavailable for this contest.',
   }:undefined,
   comparison:latest.rank!==null&&previous
    ?'Previous ranked result on this platform: #'+previous.rank!.toLocaleString('en-IN')+' at '+previous.title+'.':undefined,
@@ -93,6 +92,6 @@ export function skillObservations(s:Pick<Workspace,'attempts'|'problems'|'practi
   .sort((a,b)=>b.negative.length-a.negative.length||a.label.localeCompare(b.label))[0];
  const result:SkillObservation[]=[];
  if(strength)result.push({kind:'Strength',text:'You solved '+strength.positive.length+' '+strength.label+' problems independently and later recalled an approach unaided.',evidence:[...strength.positive.slice(0,2).map(attemptLink),strength.recalls[0]]});
- if(weakness)result.push({kind:'Weakness to check',text:'Unsuccessful submissions on '+weakness.negative.length+' '+weakness.label+' problems on separate days. Review the attempts to see what they have in common.',evidence:weakness.negative.slice(0,2).map(attemptLink)});
+ if(weakness)result.push({kind:'Weakness to check',text:'Unsuccessful submissions on '+weakness.negative.length+' '+weakness.label+' problems on separate days.',evidence:weakness.negative.slice(0,2).map(attemptLink)});
  return result;
 }

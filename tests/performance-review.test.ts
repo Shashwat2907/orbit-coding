@@ -35,7 +35,7 @@ test('LeetCode aggregates retain their coverage boundary and offer a reflection 
  s.connections[0].data={contests:[{id:'leetcode:52',provider:'leetcode',title:'Weekly',rank:null,rating:1500,timestamp:base,solved:2,total:4}]};
  const summary=recentContestPerformance(s,now)!;
  assert.equal(summary.solved,2);assert.equal(summary.observedProblems,undefined);assert.equal(summary.ratingChange,undefined);
- assert.match(summary.point!.text,/2 of 4/);assert.equal('evidence' in summary.point!,false);
+ assert.equal(summary.total,4);assert.match(summary.point!.text,/Problem-level attempts are unavailable/);assert.equal('evidence' in summary.point!,false);
 });
 test('skill observations require distinct problems, distinct days and delayed recall for a strength',()=>{
  const s=initialWorkspace(),a=problem(s,'a'),b=problem(s,'b'),c=problem(s,'c','Trees'),d=problem(s,'d','Trees');
