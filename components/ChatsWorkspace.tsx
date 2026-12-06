@@ -8,7 +8,7 @@ import type {CoachContext} from '@/lib/domain/coaching-thread';
 import type {ChatHandoff} from './CommandWorkspace';
 import {coachingStyle,coachingStyles,inferHelpIntent,type CoachingStyle} from '@/lib/domain/coaching-thread';
 import {coachingSendSignature,createWorkspaceDraftStore,type WorkspaceDraftStore} from '@/lib/client/workspace-drafts';
-import {chatLibrary} from '@/lib/domain/chat-library';
+import {chatAttemptEvidenceIds,chatLibrary,type ChatAttemptEvidence} from '@/lib/domain/chat-library';
 import LearningResponse from './LearningResponse';
 import Orby,{OrbyMark} from './Orby';
 import PlatformIcon from './PlatformIcon';
@@ -18,13 +18,13 @@ import {voiceFeedback} from '@/shared/voice-feedback.mjs';
 import {voiceSession} from '@/shared/voice-session.mjs';
 import {spokenResponse} from '@/shared/learning-response.mjs';
 type Chat=ReturnType<typeof chatLibrary>[number];
-type Record={messages:Message[];before:string|null;title:string;taskId?:string;snapshot?:CoachContext&{capturedAt?:string}};
+type ChatRecord={messages:Message[];before:string|null;title:string;taskId?:string;snapshot?:CoachContext&{capturedAt?:string};attemptEvidence?:Record<string,ChatAttemptEvidence|null>};
 type Props={handoffs?:ReadonlyMap<string,ChatHandoff>;resolveDraft?:(handoff:ChatHandoff,keepChat:boolean)=>void;draftStore?:WorkspaceDraftStore;s:Workspace;mutate:(path:string,payload:{[key:string]:unknown},method?:string,progress?:CoachingProgress)=>Promise<Workspace|null>;configure:()=>void};
 export default function ChatsWorkspace({s,mutate,configure,draftStore,handoffs,resolveDraft}:Props){
  const [localDraftStore]=useState(createWorkspaceDraftStore),store=draftStore||localDraftStore;
  const snapshot=useSyncExternalStore(store.subscribe,store.getSnapshot,store.getServerSnapshot);
  const drafts=Object.fromEntries(Object.entries(snapshot).filter(([,d])=>d.kind==='chat').map(([key,d])=>[key.slice(5),'text' in d?d.text:'']));
- const [chats,setChats]=useState<Chat[]>([]),[query,setQuery]=useState(''),[next,setNext]=useState<number|null>(null),[id,setId]=useState(''),[record,setRecord]=useState<Record>(),[loading,setLoading]=useState(false),[error,setError]=useState(''),[confirmed,setConfirmed]=useState(false),[mobileThread,setMobileThread]=useState(false),[voiceMode,setVoiceMode]=useState(false),[phase,setPhase]=useState('idle'),[transcript,setTranscript]=useState(''),[latestReply,setLatestReply]=useState(''),[renaming,setRenaming]=useState(false),[titleDraft,setTitleDraft]=useState('');
+ const [chats,setChats]=useState<Chat[]>([]),[query,setQuery]=useState(''),[next,setNext]=useState<number|null>(null),[id,setId]=useState(''),[record,setRecord]=useState<ChatRecord>(),[loading,setLoading]=useState(false),[error,setError]=useState(''),[confirmed,setConfirmed]=useState(false),[mobileThread,setMobileThread]=useState(false),[voiceMode,setVoiceMode]=useState(false),[phase,setPhase]=useState('idle'),[transcript,setTranscript]=useState(''),[latestReply,setLatestReply]=useState(''),[renaming,setRenaming]=useState(false),[titleDraft,setTitleDraft]=useState('');
  const [preview,setPreview]=useState<{key:string;text:string}|null>(null);
  const [threadError,setThreadError]=useState(''),[earlierError,setEarlierError]=useState(''),[earlierLoading,setEarlierLoading]=useState(false);
  const threadRequest=useRef<AbortController|null>(null),earlierRequest=useRef<AbortController|null>(null);
@@ -78,7 +78,20 @@ export default function ChatsWorkspace({s,mutate,configure,draftStore,handoffs,r
   catch(e){if(current()){if(shownScope!==scope){setChats([]);setNext(null);}setShownScope(scope);setListError(e instanceof Error?e.message:'Saved chats could not load.');}}
   finally{if(current())setListing(false);}
  }
- async function read(key:string,before?:string,signal?:AbortSignal){const r=await fetch('/api/chats?thread='+encodeURIComponent(key)+(before?'&before='+encodeURIComponent(before):''),{signal}),data=await r.json() as Record&{error?:string};if(!r.ok){if(r.status===404&&(key.startsWith('chat:')||handoffs?.has(key)&&!record))return;throw new Error(data.error);}if(!mounted.current||active.current!==key||signal?.aborted)return;if(before)historyAnchor.current={key,height:scroll.current?.scrollHeight||0,top:scroll.current?.scrollTop||0};setRecord(old=>{if(before)return {...data,messages:[...new Map([...data.messages,...old?.messages||[]].map(m=>[m.id,m])).values()]};if(!old)return data;const merged=new Map(old.messages.map(m=>[m.id,m]));for(const message of data.messages)merged.set(message.id,message);return {...data,before:old.before,messages:[...merged.values()].sort((a,b)=>a.timestamp.localeCompare(b.timestamp))};});}
+ async function read(key:string,before?:string,signal?:AbortSignal){
+  const r=await fetch('/api/chats?thread='+encodeURIComponent(key)+(before?'&before='+encodeURIComponent(before):''),{signal});
+  const data=await r.json() as ChatRecord&{error?:string};
+  if(!r.ok){if(r.status===404&&(key.startsWith('chat:')||handoffs?.has(key)&&!record))return;throw new Error(data.error);}
+  if(!mounted.current||active.current!==key||signal?.aborted)return;
+  if(before)historyAnchor.current={key,height:scroll.current?.scrollHeight||0,top:scroll.current?.scrollTop||0};
+  setRecord(old=>{
+   if(!old)return data;
+   const page=before?[...data.messages,...old.messages]:[...old.messages,...data.messages];
+   return {...data,before:before?data.before:old.before,
+    messages:[...new Map(page.map(message=>[message.id,message])).values()].sort((a,b)=>a.timestamp.localeCompare(b.timestamp)),
+    attemptEvidence:{...old.attemptEvidence,...data.attemptEvidence}};
+  });
+ }
  useEffect(()=>{const controller=new AbortController(),timer=setTimeout(()=>{void list(0,controller.signal).catch(e=>{if(e.name!=='AbortError')setError(e.message);});},180);return()=>{clearTimeout(timer);controller.abort();};},[query,showTests,s.revision]);
  useEffect(()=>{mounted.current=true;const key=new URL(location.href).searchParams.get('chat');if(key){choose(key);}else fresh(false);return()=>{mounted.current=false;cancelReads();voice.current?.dispose();dictation.current?.dispose();};},[]);
  useEffect(()=>{
@@ -189,7 +202,7 @@ export default function ChatsWorkspace({s,mutate,configure,draftStore,handoffs,r
       {!loading&&!threadError&&!hasMessages&&<div className="room-welcome"><div className="room-welcome-character">{threadVisible&&<Orby state={character}/>}</div><span className="room-welcome-kicker">A little clarity, beside your code.</span><h2>What are we working on?</h2><p>Talk through an idea, untangle a bug, or pick up where you left off.</p><div className="room-starters"><button onClick={()=>prompt('Help me reason through my approach.')}><Code2 size={16}/>Think through an approach <ArrowUpRight size={15}/></button><button onClick={()=>prompt('Help me understand what changed between my attempts.')}><RefreshCw size={16}/>Review my attempts <ArrowUpRight size={15}/></button></div></div>}
       {record?.messages.map(message=><article key={message.id} className={'room-message '+message.role} aria-label={message.role==='user'?'Your message':'Orby’s response'}>
        <div className="room-message-label">{message.role==='assistant'&&<OrbyMark state="attentive"/>}{message.role==='user'?'You':'Orby'}</div>
-       <div className="room-message-body">{message.role==='assistant'?<LearningResponse text={message.text} animate={message.id===latestReply&&!sending}/>:<p>{message.text}</p>}</div>
+       <div className="room-message-body">{message.role==='assistant'?<><LearningResponse text={message.text} animate={message.id===latestReply&&!sending}/><SavedAttempts message={message} evidence={record.attemptEvidence}/></>:<p>{message.text}</p>}</div>
        {message.pending&&<small className="room-message-pending">Saved · waiting for a response</small>}
       </article>)}
       {sending&&partial&&<article className="room-message assistant" aria-label="Orby’s answer in progress"><div className="room-message-label"><OrbyMark state="attentive"/>Orby <small role="status">Receiving answer…</small></div><div className="room-message-body orby-stream-preview" aria-live="off">{partial}</div></article>}
@@ -217,3 +230,25 @@ export default function ChatsWorkspace({s,mutate,configure,draftStore,handoffs,r
  </section>;
 }
 function ChevronUpIcon(){return <ChevronDown size={14} style={{transform:'rotate(180deg)'}}/>;}
+
+const attemptDate=new Intl.DateTimeFormat('en-IN',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',timeZone:'Asia/Kolkata',timeZoneName:'short'});
+function SavedAttempts({message,evidence}:{message:Message;evidence?:ChatRecord['attemptEvidence']}){
+ const ids=chatAttemptEvidenceIds(message);
+ if(!ids.length)return null;
+ const available=ids.flatMap(id=>{
+  const attempt=evidence&&Object.hasOwn(evidence,id)?evidence[id]:null;
+  return attempt?[{id,...attempt}]:[];
+ });
+ const missing=ids.length-available.length;
+ return <details className="room-attempt-evidence">
+  <summary>Saved attempts ({ids.length})</summary>
+  {available.length>0&&<ul>{available.map(({id,title,verdict,timestamp})=>{
+   const date=Number.isFinite(Date.parse(timestamp))?attemptDate.format(new Date(timestamp)):'Date unavailable';
+   return <li key={id}><a href={'/?view=tracker&kind=attempt-view&record='+encodeURIComponent(id)} target="_blank" rel="noopener noreferrer">
+    <strong>{title||'Saved submission'}</strong>
+    <span>{verdict.replace(/_/g,' ').replace(/^OK$/i,'Accepted')} · {date}</span>
+   </a></li>;
+  })}</ul>}
+  {missing>0&&<p>{missing===1?'One linked attempt is unavailable.':missing+' linked attempts are unavailable.'}</p>}
+ </details>;
+}

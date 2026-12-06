@@ -1,4 +1,4 @@
-import type {Message} from './types.ts';
+import type {Attempt,Message} from './types.ts';
 import {threadKey,threadMessages} from './coaching-thread.ts';
 export function conversationKey(message:Message){return message.conversationId||threadKey({taskId:message.taskId,context:message.context});}
 export function orderedMessages(messages:Message[]){return messages.slice().sort((a,b)=>a.timestamp.localeCompare(b.timestamp));}
@@ -23,4 +23,18 @@ export function conversationPage(messages:Message[],key:string,before?:string,li
  if(end<0)throw new Error('This conversation page changed. Reload the conversation.');
  const start=Math.max(0,end-Math.max(1,Math.min(60,limit))),page=all.slice(start,end);
  return {messages:page,before:start? page[0].id:null,total:all.length};
+}
+
+export type ChatAttemptEvidence=Pick<Attempt,'title'|'verdict'|'timestamp'>;
+export function chatAttemptEvidenceIds(message:Message){
+ return message.role==='assistant'?[...new Set(message.evidenceIds||[])].slice(0,12):[];
+}
+export function chatAttemptEvidence(messages:Message[],attempts:Attempt[]):Record<string,ChatAttemptEvidence|null>{
+ const ids=new Set(messages.flatMap(chatAttemptEvidenceIds));
+ if(!ids.size)return {};
+ const records=new Map<string,ChatAttemptEvidence|null>([...ids].map(id=>[id,null]));
+ for(const {id,title,verdict,timestamp} of attempts){
+  if(ids.has(id))records.set(id,{title,verdict,timestamp});
+ }
+ return Object.fromEntries(records);
 }

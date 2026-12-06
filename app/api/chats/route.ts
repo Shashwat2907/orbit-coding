@@ -1,6 +1,6 @@
 import {endpoint,owner,json,HttpError,body,version} from '@/lib/server/http';
 import {load,readCode,save} from '@/lib/server/store';
-import {chatLibrary,conversationPage,orderedMessages} from '@/lib/domain/chat-library';
+import {chatAttemptEvidence,chatLibrary,conversationPage,orderedMessages} from '@/lib/domain/chat-library';
 import {z} from 'zod';
 import {publicState} from '@/lib/server/credentials';
 import {threadMessages} from '@/lib/domain/coaching-thread';
@@ -16,7 +16,8 @@ export async function GET(request:Request){return endpoint(async()=>{
   try{code=await readCode(id,latest.context.codeKey);}
   catch(error){if(!(error instanceof MissingCodeError))throw error;}
  }
- return json({...conversationPage(s.messages,key,params.has('before')?z.string().min(1).max(180).parse(params.get('before')):undefined),conversationId:key,title:chatLibrary(all,'',s.chatTitles)[0].title,taskId:all.at(-1)?.taskId,snapshot:latest?.context?{...latest.context,code,capturedAt:latest.timestamp}:undefined});
+ const page=conversationPage(s.messages,key,params.has('before')?z.string().min(1).max(180).parse(params.get('before')):undefined);
+ return json({...page,attemptEvidence:chatAttemptEvidence(page.messages,s.attempts),conversationId:key,title:chatLibrary(all,'',s.chatTitles)[0].title,taskId:all.at(-1)?.taskId,snapshot:latest?.context?{...latest.context,code,capturedAt:latest.timestamp}:undefined});
  });}
 
 export async function PATCH(request:Request){return endpoint(async()=>{const id=await owner(request,true),input=z.object({revision:version,conversationId:z.string().min(1).max(180),title:z.string().trim().min(1).max(100)}).parse(await body(request)),state=await load(id);if(!threadMessages(state.messages,input.conversationId,undefined,true).length)throw new HttpError(404,'This saved conversation was not found.');state.chatTitles={...state.chatTitles,[input.conversationId]:input.title};await save(id,state,input.revision,'Rename coaching conversation');return json(publicState(state));});}

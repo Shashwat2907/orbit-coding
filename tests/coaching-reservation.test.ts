@@ -145,3 +145,33 @@ test('saved coaching previews and Chats preserve the thread when the referenced 
  missing=false;
  await assert.rejects(getChat(),/Storage temporarily offline/);
 });
+
+test('Chats returns only saved attempt metadata referenced by assistant messages on the requested page',async()=>{
+ const s=workerState(false),conversationId='general';
+ const older={id:'earlier-attempt',title:'Earlier attempt',verdict:'WRONG_ANSWER',timestamp:'2026-12-01T04:00:00Z'};
+ const newer={id:'later-attempt',title:'Later solve',verdict:'Accepted',timestamp:'2026-12-01T08:00:00Z'};
+ const unrelated={...newer,id:'unrelated-attempt'};
+ s.attempts=[older,newer,unrelated].map(attempt=>({...attempt,provider:'leetcode',providerId:attempt.id,problemUrl:'https://leetcode.com/problems/example-window/',assistance:'Unknown',language:'cpp',codeKey:'private-code-key'}));
+ const message=(id:string,second:number,role:'assistant'|'user',evidenceIds:string[])=>({
+  id,role,text:'Fixture',timestamp:new Date(Date.UTC(2026,11,1,7,0,second)).toISOString(),intent:'debug',conversationId,evidenceIds,
+ });
+ s.messages=[
+  message('old-answer',0,'assistant',[older.id,older.id,'missing']),
+  ...Array.from({length:39},(_,index)=>message('question-'+index,index+1,'user',[unrelated.id])),
+  message('latest-answer',40,'assistant',[newer.id]),
+ ];
+ const chat=moduleAt<typeof import('../app/api/chats/route.ts')>('app/api/chats/route.ts',{
+  '@/lib/server/http':{owner:async()=>alice,json:Response.json,endpoint:(run:()=>Promise<Response>)=>run()},
+  '@/lib/server/store':{load:async(owner:string)=>{assert.equal(owner,alice);return s;},readCode:()=>{throw new Error('Evidence must not read source code');}},
+  '@/lib/domain/coaching-thread':threads,'@/lib/domain/chat-library':chats,'@/lib/server/code-unavailable':{MissingCodeError},'@/lib/server/credentials':{},'zod':{z},
+ });
+ async function page(before=''){
+  const response=await chat.GET(new Request('https://orbit.invalid/api/chats?thread=general&attempt=unrelated-attempt'+before));
+  return await response.json() as {before:string|null;attemptEvidence:Record<string,unknown>};
+ }
+ const latest=await page();
+ assert.deepEqual(latest.attemptEvidence,{[newer.id]:{title:newer.title,verdict:newer.verdict,timestamp:newer.timestamp}});
+ assert.equal(latest.before,'question-0');
+ const previous=await page('&before='+latest.before);
+ assert.deepEqual(previous.attemptEvidence,{[older.id]:{title:older.title,verdict:older.verdict,timestamp:older.timestamp},missing:null});
+});
