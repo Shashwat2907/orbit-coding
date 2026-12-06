@@ -32,6 +32,18 @@ export class PostgresLearningReads {
       return {original,peers,problems:await records<Problem>(tx,owner,'problems')};
     });
   }
+  async journalSource(owner:string,problemId:string,attemptId:string):Promise<Attempt|null> {
+    return ownedTransaction(this.db,owner,async tx=>{
+      const problem=(await tx.query<Pick<Problem,'url'>>("SELECT data->>'url' AS url FROM orbit_runtime.records WHERE owner=$1 AND kind='problems' AND id=$2",[owner,problemId])).rows[0];
+      if(!problem)return null;
+      const attempt=(await tx.query<{data:Attempt}>("SELECT data FROM orbit_runtime.records WHERE owner=$1 AND kind='attempts' AND id=$2",[owner,attemptId])).rows[0]?.data;
+      if(!attempt)return null;
+      const peers=attempt.provider==='manual'?(await tx.query<AttemptReference>(`SELECT id,data->>'problemUrl' AS "problemUrl",data->>'provider' AS provider,
+        data->>'providerId' AS "providerId",data->>'title' AS title,data->>'timestamp' AS timestamp,data->>'verdict' AS verdict
+        FROM orbit_runtime.records WHERE owner=$1 AND kind='attempts' AND data->>'providerId'=$2 AND data->>'provider'!='manual'`,[owner,attempt.providerId])).rows:[];
+      return journalAssociation(problem,[attempt,...peers]).associatedIds.includes(attemptId)?attempt:null;
+    });
+  }
   async journal(owner:string,id:string,now=Date.now()):Promise<JournalRecords|null> {
     return ownedTransaction(this.db,owner,async tx=>{
       const problem=(await tx.query<{data:Problem}>("SELECT data FROM orbit_runtime.records WHERE owner=$1 AND kind='problems' AND id=$2",[owner,id])).rows[0]?.data;

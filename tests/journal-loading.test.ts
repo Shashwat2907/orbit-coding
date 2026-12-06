@@ -1,3 +1,4 @@
+import * as diffs from '../lib/domain/diff.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as workspaceDrafts from '../lib/client/workspace-drafts.ts';
@@ -11,7 +12,7 @@ function harness(draftStore?:workspaceDrafts.WorkspaceDraftStore,initialAttemptI
  const reads:{url:URL;signal?:AbortSignal;reply:ReturnType<typeof deferred<{ok:boolean;json:()=>Promise<unknown>}>>}[]=[];let refresh=()=>{};let cursor=0,dirty=false,tree:Element;
  const react={useState:(initial:unknown)=>{const i=cursor++;if(!(i in slots))slots[i]=typeof initial==='function'?initial():initial;return [slots[i],(value:unknown)=>{const next=typeof value==='function'?value(slots[i]):value;if(!Object.is(next,slots[i])){slots[i]=next;dirty=true;}}];},useRef:(initial:unknown)=>{const i=cursor++;if(!(i in slots))slots[i]={current:initial};return slots[i];},useEffect:(effect:()=>void|(()=>void),deps:unknown[])=>{const i=cursor++,old=effects[i];if(!old||deps.some((v,j)=>!Object.is(v,old.deps[j]))){old?.cleanup?.();effects[i]={deps};pending.push(()=>{effects[i].cleanup=effect()||undefined;});}}};
  const element=(type:unknown,props:Props)=>({type,props});
- const dependencies:Record<string,unknown>={'@/lib/client/workspace-drafts':workspaceDrafts,react,'react/jsx-runtime':{jsx:element,jsxs:element},'@/lib/domain/problem-metadata':{problemTopics:()=>[]},'@/lib/domain/personal-difficulty':{personalDifficulty:()=> 'Unrated'},'@/lib/domain/diff':{diffLines:()=>[]},'lucide-react':Object.fromEntries(['ArrowUpRight','Check','Code2','FileText','History','RefreshCw','Sparkles'].map(k=>[k,k]))};
+ const dependencies:Record<string,unknown>={'@/lib/client/workspace-drafts':workspaceDrafts,react,'react/jsx-runtime':{jsx:element,jsxs:element},'@/lib/domain/problem-metadata':{problemTopics:()=>[]},'@/lib/domain/personal-difficulty':{personalDifficulty:()=> 'Unrated'},'@/lib/domain/diff':diffs,'lucide-react':Object.fromEntries(['ArrowUpRight','Check','Code2','FileText','History','RefreshCw','Sparkles'].map(k=>[k,k]))};
  for(const name of ['PracticeReviewControls','ProblemTopics','ProblemBookmarks','ReviewFeedback','OrbitSelect','PersonalEditorial','SelectionIndicator','Dialog','ProblemReplay','LearningResponse','PlatformIcon'])dependencies['./'+name]={default:name};
  const component=moduleAt<{default:(p:Record<string,unknown>)=>Element}>('components/ProblemWorkspace.tsx',dependencies,{AbortController,encodeURIComponent,fetch:(input:string,options?:{signal?:AbortSignal})=>{const reply=deferred<{ok:boolean;json:()=>Promise<unknown>}>();reads.push({url:new URL(input,'https://orbit.test'),signal:options?.signal,reply});return reply.promise;},setInterval:(fn:()=>void)=>{refresh=fn;return 1;},clearInterval:()=>{},window:{addEventListener:(name:string,fn:(e:{preventDefault:()=>void;returnValue:string})=>void)=>{if(name==='beforeunload')unload.add(fn);},removeEventListener:(name:string,fn:(e:{preventDefault:()=>void;returnValue:string})=>void)=>{if(name==='beforeunload')unload.delete(fn);}},document:{addEventListener:()=>{},removeEventListener:()=>{}}}).default;
  const problem={id:'p',title:'Two Sum',notes:'Saved baseline',url:'https://leetcode.com/problems/two-sum/'} as Problem;
@@ -134,5 +135,54 @@ test('a failed background timeline refresh keeps selected code and retries histo
  await h.answer(4,labelled(['b','a']));
  assert.match(code(h),/source_a/);
  assert.doesNotMatch(h.text(),/Retry history/);
+ h.dispose();
+});
+
+test('manual comparison reads only the chosen earlier source and exits to full code without changing the saved reference',async()=>{
+ const h=harness(undefined,'c');
+ const older={...attempt('a'),timestamp:'2026-11-06T10:00:00Z',verdict:'Wrong Answer'};
+ const prior={...attempt('b'),verdict:'Time Limit Exceeded'};
+ const current={...attempt('c'),timestamp:'2026-11-08T10:00:00Z'};
+ await h.answer(0,page([],{attempts:[current,prior,older],total:3}));
+ await h.answer(1,{comparison:{attempt:current,code:'int c;',previous:prior,previousCode:'int b;'}});
+ assert.match(code(h),/int b;/);
+ h.click('Compare attempts');
+ assert.equal(h.reads.length,2);
+ h.find(e=>e.type==='select').props.onChange!({target:{value:'a'}});h.render();
+ assert.equal(h.reads.length,2);
+ h.click('Compare');
+ assert.equal(h.reads.length,3);
+ assert.equal(h.reads[2].url.searchParams.get('attempt'),'a');
+ assert.equal(h.reads[2].url.searchParams.get('source'),'only');
+ await h.answer(2,{attemptId:'a',code:'int a;',codeUnavailable:false});
+ assert.match(code(h),/Added:[\s\S]*int c;[\s\S]*Removed:[\s\S]*int a;/);
+ assert.doesNotMatch(code(h),/int b;/);
+ h.click('Show full code');
+ assert.equal(code(h).trim(),'int c;');
+ h.click('Compare previous');
+ assert.match(code(h),/int b;/);
+ h.dispose();
+});
+
+test('switching comparison baselines discards stale responses and retry preserves full After source',async()=>{
+ const h=harness(undefined,'c');
+ const attempts=['c','b','a'].map((id,index)=>({...attempt(id),timestamp:`2026-11-0${8-index}T10:00:00Z`}));
+ const [current]=attempts;
+ await h.answer(0,page([],{attempts,total:3}));
+ await h.answer(1,{comparison:{attempt:current,code:'int current;',previous:null,previousCode:null}});
+ h.click('Compare attempts');
+ const chooseBefore=(value:string)=>{h.find(e=>e.type==='select').props.onChange!({target:{value}});h.render();};
+ chooseBefore('b');h.click('Compare');
+ chooseBefore('a');h.click('Compare');
+ assert.equal(h.reads[2].signal?.aborted,true);
+ await h.answer(3,{attemptId:'a',code:'',codeUnavailable:true});
+ assert.match(code(h),/int current;/);
+ assert.match(h.text(),/Retry comparison/);
+ await h.answer(2,{attemptId:'b',code:'int obsolete;',codeUnavailable:false});
+ assert.doesNotMatch(code(h),/obsolete/);
+ h.click('Retry comparison');
+ assert.equal(h.reads[4].url.searchParams.get('attempt'),'a');
+ await h.answer(4,{attemptId:'a',code:'int earlier;',codeUnavailable:false});
+ assert.match(code(h),/Removed:[\s\S]*int earlier;/);
  h.dispose();
 });

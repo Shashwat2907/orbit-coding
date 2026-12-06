@@ -51,8 +51,9 @@ async function fixture(backend:'d1'|'postgres') {
   for(const attempt of state().attempts)f.values.set(attempt.codeKey!,new TextEncoder().encode(attempt.id==='manual'?'unrelated manual code':'int '+attempt.id+' = 1;'));
   const http={HttpError,owner:async(r:Request)=>r.headers.get('x-test-owner')||alice,version:z.number(),body:(r:Request)=>r.json(),json:(value:unknown)=>Response.json(value),
     endpoint:async(run:()=>Promise<Response>)=>{try{return await run();}catch(error){return Response.json({error:String(error)},{status:error instanceof HttpError?error.status:400});}}};
-  const learning={'@/lib/server/learning-reads':{readTracker:f.reader.tracker.bind(f.reader),readAttempt:f.reader.attempt.bind(f.reader),readJournal:f.reader.journal.bind(f.reader),readProfile:f.reader.profile.bind(f.reader)}};
-  const store={environment:()=>({DB:f.d1,BUCKET:f.bucket}),readCode:async(owner:string,key?:string)=>{if(!key)return '';if(!key.startsWith(owner+'/'))throw new Error('Denied');if(!f.values.has(key))throw new Error('Source unavailable');return new TextDecoder().decode(f.values.get(key));},load:()=>{throw new Error('Full workspace read not expected.');},save:()=>{throw new Error('Write not expected.');}};
+  const learning={'@/lib/server/learning-reads':{readTracker:f.reader.tracker.bind(f.reader),readAttempt:f.reader.attempt.bind(f.reader),readJournal:f.reader.journal.bind(f.reader),readJournalSource:f.reader.journalSource.bind(f.reader),readProfile:f.reader.profile.bind(f.reader)}};
+  const sourceReads:string[]=[];
+  const store={environment:()=>({DB:f.d1,BUCKET:f.bucket}),readCode:async(owner:string,key?:string)=>{if(!key)return '';sourceReads.push(key);if(!key.startsWith(owner+'/'))throw new Error('Denied');if(!f.values.has(key))throw new Error('Source unavailable');return new TextDecoder().decode(f.values.get(key));},load:()=>{throw new Error('Full workspace read not expected.');},save:()=>{throw new Error('Write not expected.');}};
   const common={'@/lib/domain/problem-metadata':metadata,'@/lib/server/problem-metadata':{fetchProblemMetadata:()=>{throw Error('No metadata network in read checks');},refreshMetadata:()=>{throw Error('No metadata write in read checks');}},...learning,'@/lib/server/http':http,'@/lib/server/store':store,'@/lib/domain/problem-history':history,
     '@/lib/domain/attempt-target':targets,'@/lib/domain/learning-queue':queue,'@/lib/domain/learning-evidence':evidence,
     '@/lib/domain/company-tags':companies,'@/lib/domain/solve-timing':timing,'zod':{z}};
@@ -71,7 +72,7 @@ async function fixture(backend:'d1'|'postgres') {
     const route=path.startsWith('/api/profile')?profileRoute:path.startsWith('/api/problems')?journal:path.startsWith('/api/editor')?editorRoute:trackerRoute;
     return route.GET(new Request('http://orbit.invalid'+path,{headers:{'x-test-owner':owner}}));
   };
-  return {...f,request,editorRoute,editor,events};
+  return {...f,request,editorRoute,editor,events,sourceReads};
 }
 
 for(const backend of ['d1','postgres'] as const) {
@@ -135,5 +136,23 @@ for(const backend of ['d1','postgres'] as const)test(backend+' journal keeps not
   assert.equal(response.status,200);assert.equal(body.comparison.previous,null);assert.equal(body.comparison.referenceMissing,true);assert.equal(body.comparison.code,'int a2 = 1;');assert.equal(body.problem.notes,'My original notes');
   f.values.delete(alice+'/attempts/a2.txt');response=await f.request('/api/problems?id=p1&attempt=a2');body=result.parse(await response.json());
   assert.equal(response.status,200);assert.equal(body.comparison.codeUnavailable,true);assert.equal(body.comparison.code,'');assert.equal(body.problem.editorialEdits.a2.text,'My own edited explanation');assert(body.attempts.length>0);
+ }finally{await f.close();}
+});
+
+for(const backend of ['d1','postgres'] as const)test(backend+' journal source-only reads one owned associated snapshot and never includes review or history',async()=>{
+ const f=await fixture(backend);try{
+  const response=await f.request('/api/problems?id=p1&attempt=a2&source=only');
+  assert.equal(response.status,200);
+  assert.deepEqual(await response.json(),{attemptId:'a2',code:'int a2 = 1;',codeUnavailable:false});
+  assert.deepEqual(f.sourceReads,[alice+'/attempts/a2.txt']);
+  for(const [id,owner] of [['a3',alice],['manual',alice],['a2',bob]]){
+   const denied=await f.request('/api/problems?id=p1&attempt='+id+'&source=only',owner);
+   assert.equal(denied.status,404);
+   assert.doesNotMatch(await denied.text(),/int |unrelated manual code/);
+  }
+  assert.deepEqual(f.sourceReads,[alice+'/attempts/a2.txt']);
+  f.values.delete(alice+'/attempts/a2.txt');
+  const unavailable=await f.request('/api/problems?id=p1&attempt=a2&source=only');
+  assert.deepEqual(await unavailable.json(),{attemptId:'a2',code:'',codeUnavailable:true});
  }finally{await f.close();}
 });

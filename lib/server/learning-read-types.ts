@@ -16,7 +16,7 @@ export type ProfileRecords = {
   attempts:{provider:'leetcode'|'codeforces'; url:string; verdict:string; timestamp:string}[];
   recent:ProfileRecent[]; connections:Pick<Connection,'id'|'data'>[];
 };
-export function journalAssociation(problem:Problem,refs:AttemptReference[]) {
+export function journalAssociation(problem:Pick<Problem,'url'>,refs:AttemptReference[]) {
   const identity=problemIdentity(problem.url),associated=refs.filter(row=>problemIdentity(row.problemUrl)===identity);
   const conflicts=new Set(associated.filter(row=>attemptTarget(row,refs).associationWarning).map(row=>row.id));
   return {identity,associationConflicts:conflicts.size,associatedIds:associated.filter(row=>!conflicts.has(row.id)).map(row=>row.id)};

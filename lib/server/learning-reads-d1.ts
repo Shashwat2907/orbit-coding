@@ -16,6 +16,17 @@ export class D1LearningReads {
     const problems=parsed<Problem>(await this.db.prepare('SELECT data FROM problems WHERE owner=?').bind(owner).all<{data:string}>());
     return {original,peers,problems};
   }
+  async journalSource(owner:string,problemId:string,attemptId:string):Promise<Attempt|null> {
+    const problem=await this.db.prepare("SELECT json_extract(data,'$.url') AS url FROM problems WHERE owner=? AND id=?").bind(owner,problemId).first<Pick<Problem,'url'>>();
+    if(!problem)return null;
+    const row=await this.db.prepare('SELECT data FROM attempts WHERE owner=? AND id=?').bind(owner,attemptId).first<{data:string}>();
+    if(!row)return null;
+    const attempt=JSON.parse(row.data) as Attempt;
+    const peers=attempt.provider==='manual'?(await this.db.prepare(`SELECT id,json_extract(data,'$.problemUrl') AS problemUrl,json_extract(data,'$.provider') AS provider,
+      json_extract(data,'$.providerId') AS providerId,json_extract(data,'$.title') AS title,json_extract(data,'$.timestamp') AS timestamp,json_extract(data,'$.verdict') AS verdict
+      FROM attempts WHERE owner=? AND json_extract(data,'$.providerId')=? AND json_extract(data,'$.provider')!='manual'`).bind(owner,attempt.providerId).all<AttemptReference>()).results:[];
+    return journalAssociation(problem,[attempt,...peers]).associatedIds.includes(attemptId)?attempt:null;
+  }
   async journal(owner:string,id:string):Promise<JournalRecords|null> {
     const row=await this.db.prepare('SELECT data FROM problems WHERE owner=? AND id=?').bind(owner,id).first<{data:string}>();
     if(!row)return null;const problem=JSON.parse(row.data) as Problem;
