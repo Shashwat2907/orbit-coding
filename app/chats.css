@@ -20,22 +20,26 @@
 .room-history-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 12px 18px;scrollbar-gutter:stable}
 .room-history-group{margin-top:10px}
 .room-history-group h2{font-size:10px;letter-spacing:.04em;font-weight:550;color:var(--muted);padding:8px 10px 9px}
-.room-chat-row{position:relative;display:flex;flex-direction:column;gap:6px;width:100%;padding:12px 10px;margin:2px 0;border-radius:10px;text-align:left;min-height:99px;color:var(--text);transition:background-color 120ms ease-out}
+.room-chat-row{position:relative;display:flex;flex-direction:column;gap:3px;width:100%;padding:8px 10px;margin:2px 0;border-radius:10px;text-align:left;min-height:65px;color:var(--text);transition:background-color 120ms ease-out}
 .room-chat-row[aria-current=page]{background:var(--surface);box-shadow:inset 0 0 0 1px var(--line)}
-.room-chat-row[aria-current=page]:before{content:'';position:absolute;left:0;top:18px;bottom:18px;width:2px;background:var(--accent);border-radius:2px}
-.room-chat-title{font-size:12px;font-weight:580;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.room-chat-row[aria-current=page]:before{content:'';position:absolute;left:0;top:12px;bottom:12px;width:1px;background:var(--accent);border-radius:2px}
+.room-chat-title{font-size:12px;font-weight:580;line-height:1.5;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .room-chat-preview{font-size:11px;color:var(--muted);line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .room-chat-meta{display:flex;align-items:center;gap:6px;font-size:10px;color:var(--muted);line-height:1.5;margin-top:1px}
 .room-pending{margin-left:auto;color:var(--accent);font-size:9px}
-.room-history-foot{padding:10px 20px 18px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:7px;flex-shrink:0}
-.room-history-foot>span{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:10px;padding-left:1px}
+.room-history-foot{padding:4px 12px 8px;border-top:1px solid var(--line);flex-shrink:0}
+.room-history-options summary{display:flex;align-items:center;gap:8px;padding:6px 9px;min-height:44px;border-radius:8px;color:var(--muted);font-size:12px;cursor:pointer;list-style:none}
+.room-history-options summary::-webkit-details-marker{display:none}
+.room-history-options summary>svg:last-child{margin-left:auto}
+.room-history-options[open] summary>svg:last-child{transform:rotate(180deg)}
+.room-history-options-panel{max-height:min(240px,32dvh);overflow-y:auto;overscroll-behavior:contain;padding:4px 9px 0}
 .room-style{display:grid;gap:6px;margin-bottom:3px}
 .room-style label{display:grid;gap:5px;font-size:12px;font-weight:550;color:var(--text)}
 .room-style select{width:100%;min-height:44px;max-width:100%;padding:6px 10px;font-size:14px}
 .room-style-actions{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
 .room-style-actions :is(.button,.room-link){min-height:44px}
 .room-style p{color:var(--muted);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
-.room-test-toggle{display:flex;align-items:center;gap:7px;min-height:34px;text-align:left;font-size:11px;color:var(--muted);border-radius:6px}
+.room-test-toggle{display:flex;align-items:center;gap:7px;min-height:44px;width:100%;text-align:left;font-size:12px;color:var(--muted);border-radius:6px}
 .room-test-toggle>svg:last-child:not(:first-child){margin-left:auto;color:var(--accent)}
 .room-history-empty{display:flex;flex-direction:column;gap:12px;padding:20px 10px;color:var(--muted);font-size:12px}
 .room-load,.room-earlier{display:flex;align-items:center;justify-content:center;gap:7px;min-height:40px;font-size:11px;color:var(--muted);border-radius:8px;padding:8px 12px;margin:12px auto}
@@ -151,7 +155,7 @@
 .orby-room ::-webkit-scrollbar{width:7px;height:7px}
 .orby-room ::-webkit-scrollbar-track{background:transparent}
 .orby-room ::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--muted) 35%,transparent);border-radius:8px;border:2px solid var(--surface)}
-@media(hover:hover){.room-icon:not(:disabled):hover{background:var(--soft);color:var(--text)}.room-chat-row:hover{background:color-mix(in srgb,var(--soft) 65%,var(--surface))}.room-chat-row[aria-current=page]:hover{background:var(--surface)}.room-starters button:hover{background:var(--soft);color:var(--text)}.room-test-toggle:hover,.room-link:hover,.room-load:hover,.room-earlier:hover,.room-context-trigger:hover{color:var(--text)}.room-send:not(:disabled):hover{background:color-mix(in srgb,var(--text) 85%,var(--surface))}.orby-room ::-webkit-scrollbar-thumb:hover{background:var(--muted)}}
+@media(hover:hover){.room-icon:not(:disabled):hover{background:var(--soft);color:var(--text)}.room-chat-row:hover{background:color-mix(in srgb,var(--soft) 65%,var(--surface))}.room-chat-row[aria-current=page]:hover{background:var(--surface)}.room-starters button:hover{background:var(--soft);color:var(--text)}.room-history-options summary:hover,.room-test-toggle:hover,.room-link:hover,.room-load:hover,.room-earlier:hover,.room-context-trigger:hover{color:var(--text)}.room-send:not(:disabled):hover{background:color-mix(in srgb,var(--text) 85%,var(--surface))}.orby-room ::-webkit-scrollbar-thumb:hover{background:var(--muted)}}
 @media(prefers-reduced-motion:no-preference){.room-icon,.room-send,.room-starters button{transition:transform 150ms ease-out,background-color 120ms ease-out,color 120ms ease-out}.room-icon:not(:disabled):active,.room-send:not(:disabled):active,.room-starters button:active{transform:scale(.96)}}
 @media(max-width:1100px){.orby-room{grid-template-columns:238px minmax(0,1fr)}.room-transcript{padding-inline:24px}.room-composer-area{padding-inline:24px}.room-starters{flex-direction:column}.room-starters button{justify-content:center}}
 @media(max-width:640px){
@@ -170,12 +174,11 @@
  .room-find input{font-size:16px;min-height:42px}
  .room-history-scroll{padding-inline:12px}
  .room-history-group h2{font-size:11px;padding-inline:12px}
- .room-chat-row{padding:13px 12px;min-height:98px;gap:6px}
+ .room-chat-row{padding:8px 12px;min-height:68px}
  .room-chat-title{font-size:14px}
  .room-chat-preview{font-size:12px}
  .room-chat-meta{font-size:11px}
- .room-history-foot{padding:10px 22px 16px}
- .room-test-toggle{min-height:36px;font-size:12px}
+ .room-history-foot{padding:4px 16px 8px}
  .room-thread-head{min-height:64px;padding:10px 14px;gap:8px}
  .room-back{display:grid;width:32px;height:40px}
  .room-avatar,.room-avatar>svg{width:28px;height:30px}

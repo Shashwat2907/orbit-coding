@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useLayoutEffect,useRef,useState,useSyncExternalStore} from 'react';
 import {Collapsible} from '@base-ui/react/collapsible';
-import {ArrowUp,ArrowUpRight,MessageSquare,Mic,AudioLines,Plus,Pencil,Search,ChevronLeft,ChevronDown,ArrowDown,Code2,RefreshCw,FlaskConical,Check,ShieldCheck,Paperclip,FileText,X} from 'lucide-react';
+import {ArrowUp,ArrowUpRight,MessageSquare,Mic,AudioLines,Plus,Pencil,Search,ChevronLeft,ChevronDown,ArrowDown,Code2,RefreshCw,FlaskConical,Check,SlidersHorizontal,Paperclip,FileText,X} from 'lucide-react';
 import type {CoachingProgress} from '@/lib/client/coaching-stream';
 import type {Message,Workspace} from '@/lib/domain/types';
 import type {CoachContext} from '@/lib/domain/coaching-thread';
@@ -214,27 +214,31 @@ export default function ChatsWorkspace({s,mutate,configure,draftStore,handoffs,r
     {shownScope===listScope&&next!==null&&<button className="room-load" disabled={listing} onClick={()=>void list(next)}>{listing?'Loading…':'More conversations'}<ChevronDown size={14}/></button>}
    </div>
    <footer className="room-history-foot">
-    <form className="room-style" onSubmit={event=>{event.preventDefault();void saveStyle();}}>
-     <label>Coaching style
-      <select value={styleDraft?.value??savedStyle} disabled={styleStatus==='saving'} onChange={event=>{
-       const value=coachingStyles.find(style=>style===event.target.value);
-       if(!value)return;
-       setStyleDraft(value===savedStyle?undefined:{value,expected:savedStyle});
-       setStyleStatus(undefined);
-      }}>
-       <option value="default">Orby’s usual style</option>
-       <option value="example">Small example first</option>
-       <option value="question">Guiding question first</option>
-      </select>
-     </label>
-     {styleDraft&&<div className="room-style-actions">
-      <button className="button secondary" type="submit" disabled={styleStatus==='saving'||styleDraft.expected!==savedStyle}>{styleStatus==='saving'?'Saving…':'Save style'}</button>
-      <button className="room-link" type="button" disabled={styleStatus==='saving'} onClick={()=>{setStyleDraft(undefined);setStyleStatus(undefined);}}>Use saved style</button>
-     </div>}
-     {styleDraft&&styleDraft.expected!==savedStyle?<p role="alert">The saved style changed. Use it or choose a style again.</p>:styleStatus==='error'?<p role="alert">Couldn’t save your style. Your choice is still here.</p>:styleStatus==='saved'?<p role="status">Coaching style saved.</p>:null}
-    </form>
-    <button className="room-test-toggle" aria-pressed={showTests} onClick={()=>setShowTests(v=>!v)}><FlaskConical size={14}/>{showTests?'Hide test chats':'Show test chats'}{showTests&&<Check size={14}/>}</button>
-    <span><ShieldCheck size={12}/>Private to your workspace</span>
+    <details className="room-history-options">
+     <summary><SlidersHorizontal size={15} aria-hidden="true"/>Conversation options<ChevronDown size={14} aria-hidden="true"/></summary>
+     <div className="room-history-options-panel" role="group" aria-label="Conversation options">
+      <form className="room-style" onSubmit={event=>{event.preventDefault();void saveStyle();}}>
+       <label>Coaching style
+        <select value={styleDraft?.value??savedStyle} disabled={styleStatus==='saving'} onChange={event=>{
+         const value=coachingStyles.find(style=>style===event.target.value);
+         if(!value)return;
+         setStyleDraft(value===savedStyle?undefined:{value,expected:savedStyle});
+         setStyleStatus(undefined);
+        }}>
+         <option value="default">Orby’s usual style</option>
+         <option value="example">Small example first</option>
+         <option value="question">Guiding question first</option>
+        </select>
+       </label>
+       {styleDraft&&<div className="room-style-actions">
+        <button className="button secondary" type="submit" disabled={styleStatus==='saving'||styleDraft.expected!==savedStyle}>{styleStatus==='saving'?'Saving…':'Save style'}</button>
+        <button className="room-link" type="button" disabled={styleStatus==='saving'} onClick={()=>{setStyleDraft(undefined);setStyleStatus(undefined);}}>Use saved style</button>
+       </div>}
+       {styleDraft&&styleDraft.expected!==savedStyle?<p role="alert">The saved style changed. Use it or choose a style again.</p>:styleStatus==='error'?<p role="alert">Couldn’t save your style. Your choice is still here.</p>:styleStatus==='saved'?<p role="status">Coaching style saved.</p>:null}
+      </form>
+      <button className="room-test-toggle" aria-pressed={showTests} onClick={()=>setShowTests(v=>!v)}><FlaskConical size={14}/>Show test chats{showTests&&<Check size={14}/>}</button>
+     </div>
+    </details>
    </footer>
   </aside>
   <div className="room-thread" aria-hidden={smallScreen&&!mobileThread} inert={smallScreen&&!mobileThread}>

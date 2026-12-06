@@ -182,3 +182,32 @@ test('the chooser keeps a selected file when cancelled or given an invalid repla
  assert.equal(h.draft(),'Keep this question');
  h.dispose();
 });
+
+test('test-chat visibility resets paging without moving the current thread or draft',async()=>{
+ const reads:string[]=[];
+ const h=harness(undefined,'chat:a',async input=>{
+  const q=new URL(input,'https://orbit.invalid').searchParams;
+  if(q.has('thread'))return {ok:true,json:async()=>({title:'Alpha',messages:[],before:null})};
+  const scope=[q.get('tests'),q.get('offset')].join(':');
+  reads.push(scope);
+  const chat={id:'chat:a',title:'Alpha',preview:'Most recent',count:1,updatedAt:'2026-11-05T10:00:00Z'};
+  const chats=q.get('offset')==='1'?[{...chat,id:'chat:b',title:'Older result'}]:q.get('tests')==='show'?[chat,{...chat,id:'chat:test',title:'Test result',isTest:true}]:[chat];
+  return {ok:true,json:async()=>({chats,next:scope==='hide:0'?1:null})};
+ });
+ await h.settle();
+ h.edit('Keep my question');
+ h.find(e=>e.props.className==='room-load').props.onClick!();
+ await h.settle();
+ assert.match(h.text(),/Older result/);
+ const toggle=()=>h.find(e=>e.props.className==='room-test-toggle');
+ toggle().props.onClick!();h.render();h.tick();await h.settle();
+ assert.match(h.text(),/Test result/);
+ assert.doesNotMatch(h.text(),/Older result/);
+ assert.equal(toggle().props['aria-pressed'],true);
+ toggle().props.onClick!();h.render();h.tick();await h.settle();
+ assert.doesNotMatch(h.text(),/Test result/);
+ assert.deepEqual(reads,['hide:0','hide:1','show:0','hide:0']);
+ assert.equal(h.draft(),'Keep my question');
+ assert.match(h.location.href,/chat%3Aa/);
+ h.dispose();
+});
