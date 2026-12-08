@@ -12,7 +12,7 @@ export function problemIdentity(value:string):string {
     return host+u.pathname.replace(/\/$/,'');
   }catch{return value.trim().toLowerCase();}
 }
-export const accepted=(a:Attempt)=>/^(accepted|ok)$/i.test(a.verdict);
+export const accepted=(a:Pick<Attempt,'verdict'>)=>/^(accepted|ok)$/i.test(a.verdict);
 export function matchingProblemTitle(url:string,title:string){
  const identity=problemIdentity(url);
  if(!identity.startsWith('leetcode:'))return false;

@@ -19,9 +19,10 @@ export function dashboardNextTask(s:Workspace,day:string):{task:Task;kind:'sessi
  return focus?{task:focus,kind:'focus'}:undefined;
 }
 export type DashboardActivity={day:string;revision:number;submissions:number;acceptedSubmissions:number;solvedProblems:number;recentAttempts:Pick<Attempt,'id'|'provider'|'title'|'verdict'|'timestamp'|'problemUrl'>[];capturedSeconds:number|null;captureStatus:'available'|'unavailable';};
-// This projection runs against the complete owned records, before publicState's
-// bounded history window. A preview limit must never become a daily total.
-export function dashboardActivity(s:Workspace,day:string):Omit<DashboardActivity,'capturedSeconds'|'captureStatus'>{
+export type DashboardDayRecords={revision:number;attempts:(DashboardActivity['recentAttempts'][number]&Pick<Attempt,'providerId'>)[]};
+// The input includes every candidate for the selected day, so the preview
+// limit never becomes a daily total. Use the original timestamps for ordering.
+export function dashboardActivity(s:DashboardDayRecords,day:string):Omit<DashboardActivity,'capturedSeconds'|'captureStatus'>{
  const attempts=s.attempts.filter(a=>learningAttempt(a)&&Number.isFinite(Date.parse(a.timestamp))&&today(new Date(a.timestamp))===day)
   .sort((a,b)=>b.timestamp.localeCompare(a.timestamp)||a.id.localeCompare(b.id));
  const successful=attempts.filter(accepted),solved=new Set(successful.map(a=>problemIdentity(a.problemUrl)));

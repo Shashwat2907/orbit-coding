@@ -1,10 +1,38 @@
 import type {Attempt,Problem,Task,Insight,Message,Job} from '../domain/types';
-import {journalAssociation,type AttemptReference,type TimingEvidence,type TrackerRecords,type AttemptRecords,type JournalRecords,type ProfileProvider,type ProfileRecords} from './learning-read-types.ts';
+import type {DashboardDayRecords} from '../domain/dashboard.ts';
+import {dashboardDayBounds,journalAssociation,type AttemptReference,type TimingEvidence,type TrackerRecords,type AttemptRecords,type JournalRecords,type ProfileProvider,type ProfileRecords} from './learning-read-types.ts';
 const parsed=<T>(result:{results:{data:string}[]})=>result.results.map(row=>JSON.parse(row.data) as T);
+const toJulianDay=(epochMilliseconds:number)=>2440587.5+epochMilliseconds/86400_000;
 
 export class D1LearningReads {
   private readonly db:D1Database;
   constructor(db:D1Database) {this.db=db;}
+  async dashboardDay(owner:string,day:string):Promise<DashboardDayRecords|null> {
+    const {start,end}=dashboardDayBounds(day);
+    // Read both D1 layouts in one snapshot. Non-ISO legacy timestamps SQLite
+    // cannot interpret are left to the domain's existing Date.parse filter.
+    const row=await this.db.prepare(`WITH workspace AS (
+      SELECT revision,storage_version FROM workspaces WHERE owner=?1
+    ), saved_attempts AS (
+      SELECT a.data,a.timestamp,a.position FROM workspace w JOIN attempts a ON a.owner=?1 WHERE w.storage_version=2
+      UNION ALL
+      SELECT a.value,json_extract(a.value,'$.timestamp'),a.key FROM workspaces w,json_each(w.data,'$.attempts') a
+      WHERE w.owner=?1 AND w.storage_version=1
+    )
+    SELECT revision,(
+      SELECT json_group_array(json_object(
+        'id',json_extract(data,'$.id'),'provider',json_extract(data,'$.provider'),
+        'providerId',json_extract(data,'$.providerId'),'title',json_extract(data,'$.title'),
+        'verdict',json_extract(data,'$.verdict'),'timestamp',timestamp,'problemUrl',json_extract(data,'$.problemUrl')
+      ))
+      FROM (
+        SELECT data,timestamp FROM saved_attempts
+        WHERE timestamp IS NOT NULL AND COALESCE(julianday(timestamp)>=?2 AND julianday(timestamp)<?3,1)
+        ORDER BY position
+      )
+    ) AS attempts FROM workspace`).bind(owner,toJulianDay(start),toJulianDay(end)).first<{revision:number;attempts:string}>();
+    return row?{revision:row.revision,attempts:JSON.parse(row.attempts) as AttemptReference[]}:null;
+  }
   async tracker(owner:string):Promise<TrackerRecords> {
     const rows=await this.db.batch<{data:string}>(['problems','attempts','tasks'].map(table=>this.db.prepare(`SELECT data FROM ${table} WHERE owner=?`).bind(owner)));
     return {problems:parsed<Problem>(rows[0]),attempts:parsed<Attempt>(rows[1]),tasks:parsed<Task>(rows[2])};
