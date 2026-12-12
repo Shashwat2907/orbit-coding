@@ -1,41 +1,16 @@
 import type {Connection,SubmissionCheck,Workspace} from '../domain/types';
-import {codeforcesContests,newestSubmissionTime,providerProfile,recordSubmissionCheck,submissionTime,type CodeforcesCursor} from '../domain/profile';
+import {codeforcesContests,newestSubmissionTime,providerProfile,recordSubmissionCheck,type CodeforcesCursor} from '../domain/profile';
 import {problemIdentity} from '../domain/problem-history';
 import {learningAttempt} from '../domain/learning-evidence';
-import {codeforcesParticipationHistory,participationFromAuthor} from '../domain/codeforces-participation';
+import {codeforcesParticipationHistory} from '../domain/codeforces-participation';
 import {capture} from './capture';
-
-type Request=(url:string)=>Promise<Response>;
-type Submission={id:number;creationTimeSeconds:number;author?:unknown;problem:{contestId:number;index:string;name:string;tags?:string[];rating?:number};verdict?:string;programmingLanguage:string;timeConsumedMillis?:number;memoryConsumedBytes?:number;source?:{code?:string};sourceCode?:string};
-const pageSize=100;
-function rows(value:unknown,limit:number):Array<Submission&{timestamp:string}>{
- if(!Array.isArray(value)||value.length>limit)throw new Error('Codeforces returned an invalid submission page. Saved history is retained.');
- for(const a of value)if(!a||!Number.isSafeInteger(a.id)||a.id<=0||!Number.isSafeInteger(a.creationTimeSeconds)||a.creationTimeSeconds<=0||!Number.isSafeInteger(a.problem?.contestId)||a.problem.contestId<=0||typeof a.problem.index!=='string'||!(/^[a-z0-9]+$/i.test(a.problem.index))||typeof a.problem.name!=='string'||typeof a.programmingLanguage!=='string')throw new Error('Codeforces returned an unsupported problem identity. Saved history is retained; coverage is incomplete.');
- for(let i=1;i<value.length;i++)if(value[i].id>=value[i-1].id)throw new Error('Codeforces submission order changed. History will be retried.');
- return value.map((a:Submission)=>({...a,timestamp:submissionTime(a.creationTimeSeconds)}));
-}
-async function result(request:Request,url:string):Promise<unknown>{
- const response=await request(url);
- if(!response.ok)throw new Error('Codeforces could not return this data.');
- const body=await response.json() as {status?:unknown;result?:unknown}|null;
- if(body?.status!=='OK')throw new Error('Codeforces could not return this data. Check its availability and your account permissions.');
- return body.result;
-}
-export async function codeforcesStatusUrl(c:Record<string,string|undefined>,handle:string,from=1,count=pageSize){
- const params=new URLSearchParams({handle,from:String(from),count:String(count)});
- if(c.CODEFORCES_API_KEY&&c.CODEFORCES_API_SECRET){
-  params.set('includeSources','true');params.set('apiKey',c.CODEFORCES_API_KEY);params.set('time',String(Math.floor(Date.now()/1000)));params.sort();
-  const prefix=Array.from(crypto.getRandomValues(new Uint8Array(6))).map(v=>String(v%10)).join('');
-  const hash=await crypto.subtle.digest('SHA-512',new TextEncoder().encode(prefix+'/user.status?'+params.toString()+'#'+c.CODEFORCES_API_SECRET));
-  params.set('apiSig',prefix+Array.from(new Uint8Array(hash)).map(b=>b.toString(16).padStart(2,'0')).join(''));
- }
- return 'https://codeforces.com/api/user.status?'+params;
-}
+import {codeforcesPageSize as pageSize,codeforcesResult as result,codeforcesRows as rows,codeforcesStatusUrl,codeforcesSubmission,type ProviderRequest} from './provider-submission-head';
+export {codeforcesStatusUrl};
 
 /** Always refresh the head; import one older page per pass. Both anchors must
  * survive pagination shifts before advancing. A completed sweep restarts so old
  * rejudges are eventually revisited. No page limit is portrayed as lifetime data. */
-export async function refreshCodeforces(s:Workspace,owner:string,connection:Connection,handle:string,c:Record<string,string|undefined>,request:Request){
+export async function refreshCodeforces(s:Workspace,owner:string,connection:Connection,handle:string,c:Record<string,string|undefined>,request:ProviderRequest){
  const previous=providerProfile(connection),saved=previous.codeforcesHistory;
  const valid=saved?.handle===handle.toLowerCase()&&Number.isSafeInteger(saved.headId)&&Number.isSafeInteger(saved.boundaryId)&&Number.isSafeInteger(saved.boundaryOffset)&&saved.boundaryOffset>=pageSize;
  const cursor=valid?saved:undefined;
@@ -69,13 +44,7 @@ export async function refreshCodeforces(s:Workspace,owner:string,connection:Conn
   const consume=async(page:typeof latest)=>{
    for(const a of page){
     await capture(s,owner,{
-    provider:'codeforces',providerId:String(a.id),
-    codeforcesParticipation:participationFromAuthor(a.problem.contestId,a.author),
-    // Codeforces uses six-digit contest IDs for Gym/mashup problems.
-    problemUrl:a.problem.contestId>=100000?`https://codeforces.com/gym/${a.problem.contestId}/problem/${a.problem.index}`:`https://codeforces.com/problemset/problem/${a.problem.contestId}/${a.problem.index}`,
-    title:a.problem.name,verdict:a.verdict||'Pending',timestamp:a.timestamp,language:a.programmingLanguage,
-    ...(typeof a.timeConsumedMillis==='number'?{runtime:a.timeConsumedMillis+' ms'}:{}),
-    ...(typeof a.memoryConsumedBytes==='number'?{memory:Math.round(a.memoryConsumedBytes/1024)+' KB'}:{}),
+    provider:'codeforces',...codeforcesSubmission(a),
     code:a.source?.code||a.sourceCode||undefined,platformTags:a.problem.tags,platformRating:a.problem.rating,
     });
     savedAt=newestSubmissionTime(savedAt,a.timestamp);

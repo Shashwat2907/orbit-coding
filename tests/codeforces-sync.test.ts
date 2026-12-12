@@ -1,3 +1,4 @@
+import * as submissionHead from '../lib/server/provider-submission-head.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {moduleAt} from './fixtures/module-at.ts';
@@ -14,7 +15,7 @@ function submission(id:number,extra={}){return {id,creationTimeSeconds:170000000
 function fixture(count=250){
  let submissions=Array.from({length:count},(_,i)=>submission(count-i));const requests:URL[]=[],codes=new Map<string,string>();let fail='',malformed=false;
  const capture=moduleAt<typeof import('../lib/server/capture.ts')>('lib/server/capture.ts',{'../domain/learning-evidence':evidence,'../domain/attempt-target':targets,'../domain/diff':{diffLines},'../domain/planning':planning,'../domain/problem-history':history,'./store':{snapshot:async(owner:string,id:string,code:string)=>{if(code==='unavailable')throw new Error('Fixture source storage unavailable');codes.set(owner+'/'+id,code);return owner+'/'+id;},readCode:async(_owner:string,key:string)=>codes.get(key)||''}});
- const sync=moduleAt<typeof import('../lib/server/codeforces-sync.ts')>('lib/server/codeforces-sync.ts',{'../domain/codeforces-participation':participation,'../domain/profile':profile,'../domain/problem-history':history,'../domain/learning-evidence':evidence,'./capture':capture},{URLSearchParams});
+ const sync=moduleAt<typeof import('../lib/server/codeforces-sync.ts')>('lib/server/codeforces-sync.ts',{'./provider-submission-head':submissionHead,'../domain/codeforces-participation':participation,'../domain/profile':profile,'../domain/problem-history':history,'../domain/learning-evidence':evidence,'./capture':capture},{URLSearchParams});
  const s=initialWorkspace();s.identity!.handles.codeforces='Fixture';s.tasks=[];s.attempts=[];s.problems=[];s.jobs=[];s.sessions=[];const connection=s.connections.find(c=>c.id==='codeforces')!;
  const request=async(input:string)=>{const u=new URL(input);requests.push(u);const method=u.pathname.split('/').at(-1)!;
   if(fail===method||fail==='older'&&Number(u.searchParams.get('from'))>1)return Response.json({status:'FAILED',comment:'private provider diagnostic'});

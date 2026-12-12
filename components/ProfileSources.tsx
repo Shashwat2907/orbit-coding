@@ -43,7 +43,7 @@ function SubmissionStatus({provider,handle,check,pending,requestFailed}:{provide
    </dl>
    {provider==='leetcode'?
     <p>Checks up to 20 recent accepted submissions. For other records, open your <a href="https://leetcode.com/submissions/" target="_blank" rel="noreferrer">signed-in LeetCode submissions</a>.</p>:
-    <p>Checks up to 100 recent submissions and one older page each time. Coverage depends on what Codeforces returns for this account.</p>}
+    <p>Checks up to 100 recent public submissions. A full refresh can also check one older page.</p>}
   </>}
  </div>;
 }

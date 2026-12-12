@@ -1,3 +1,4 @@
+import * as submissionHead from '../lib/server/provider-submission-head.ts';
 import {workspaceSearchEntries} from '../lib/domain/search.ts';
 import {problemIdentity} from '../lib/domain/problem-history.ts';
 import {learningAttempt} from '../lib/domain/learning-evidence.ts';
@@ -34,8 +35,8 @@ function fixture() {
     throw new Error('Unexpected provider URL');
   };
   const http=moduleAt<typeof import('../lib/server/provider-http.ts')>('lib/server/provider-http.ts',{}, {fetch,AbortSignal,clearTimeout(){},setTimeout:(callback:()=>void)=>{queueMicrotask(callback);return 1;}});
-  const codeforces=moduleAt<typeof import('../lib/server/codeforces-sync.ts')>('lib/server/codeforces-sync.ts',{'../domain/codeforces-participation':participation,'../domain/profile':profile,'../domain/problem-history':{problemIdentity:(url:string)=>url},'../domain/learning-evidence':{learningAttempt:()=>true},'./capture':{capture:async()=>{}}},{URLSearchParams});
-  const leetcode=moduleAt<typeof import('../lib/server/leetcode-sync.ts')>('lib/server/leetcode-sync.ts',{'zod':{z},'../domain/profile':profile,'../domain/leetcode-profile':leetcodeProfile,'./capture':{capture:async(_s:Workspace,owner:string,a:Attempt)=>{captures.push({owner,provider:a.provider});}}});
+  const codeforces=moduleAt<typeof import('../lib/server/codeforces-sync.ts')>('lib/server/codeforces-sync.ts',{'./provider-submission-head':submissionHead,'../domain/codeforces-participation':participation,'../domain/profile':profile,'../domain/problem-history':{problemIdentity:(url:string)=>url},'../domain/learning-evidence':{learningAttempt:()=>true},'./capture':{capture:async()=>{}}},{URLSearchParams});
+  const leetcode=moduleAt<typeof import('../lib/server/leetcode-sync.ts')>('lib/server/leetcode-sync.ts',{'./provider-submission-head':submissionHead,'zod':{z},'../domain/profile':profile,'../domain/leetcode-profile':leetcodeProfile,'./capture':{capture:async(_s:Workspace,owner:string,a:Attempt)=>{captures.push({owner,provider:a.provider});}}});
   const providers=moduleAt<typeof import('../lib/server/providers.ts')>('lib/server/providers.ts',{
     './leetcode-sync':leetcode,'./codeforces-sync':codeforces,'./provider-http':http,'./gemini':{verifyGemini:()=>{throw new Error('No inference expected.');}},'../domain/profile':profile,
     './credentials':{config:async()=>{configured++;return {};}},'./capture':{capture:async(_s:Workspace,owner:string,a:Attempt)=>{captures.push({owner,provider:a.provider});}},

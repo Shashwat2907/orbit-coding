@@ -5,12 +5,12 @@ import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 import ts from 'typescript';
 import {diffLines} from '../lib/domain/diff.ts';
-import {problemIdentity,matchingProblemTitle} from '../lib/domain/problem-history.ts';
+import {problemIdentity,provisionalVerdict,matchingProblemTitle} from '../lib/domain/problem-history.ts';
 async function fixture(){
  const source=await readFile(new URL('../lib/server/capture.ts',import.meta.url),'utf8');
  const transpiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText.replace(/^import .*;$/gm,'').replace(/\bexport /g,'');
  const codes=new Map(),state={attempts:[],tasks:[],sessions:[],jobs:[]};
- const context=vm.createContext({attemptTarget,crypto,Date,console,diffLines,learningAttempt:()=>true,problemIdentity,matchingProblemTitle,taskForSubmission:()=>undefined,registerObservedProblem:()=>{},complete:()=>false,snapshot:async(owner,id,code)=>{codes.set(id,code);return id;},readCode:async(owner,id)=>codes.get(id)});
+ const context=vm.createContext({attemptTarget,crypto,Date,console,diffLines,learningAttempt:()=>true,problemIdentity,provisionalVerdict,matchingProblemTitle,taskForSubmission:()=>undefined,registerObservedProblem:()=>{},complete:()=>false,snapshot:async(owner,id,code)=>{codes.set(id,code);return id;},readCode:async(owner,id)=>codes.get(id)});
  vm.runInContext(transpiled,context);return {state,capture:vm.runInContext('capture',context)};
 }
 const input=(id,timestamp,code)=>({provider:'leetcode',providerId:id,title:'Two Sum',problemUrl:'https://leetcode.com/problems/two-sum/',verdict:'Accepted',language:'cpp',timestamp,code});

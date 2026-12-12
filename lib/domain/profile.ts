@@ -10,11 +10,11 @@ export function providerProfile(connection?:Pick<Connection,'data'>):ProviderPro
  const d=connection?.data;if(!d||typeof d!=='object')return {};
  return d as ProviderProfile;
 }
-export function submissionCheckFor(connection:Connection,handle:string|undefined){
+export function submissionCheckFor(connection:Pick<Connection,'submissionCheck'>,handle:string|undefined){
  const check=connection.submissionCheck;
  return handle&&check?.handle===handle.toLowerCase()?check:undefined;
 }
-export function recordSubmissionCheck(connection:Connection,handle:string,result:{
+export function recordSubmissionCheck(connection:Pick<Connection,'submissionCheck'>,handle:string,result:{
  outcome:SubmissionCheck['outcome'];returned?:number;headSucceeded?:boolean;savedAt?:string;history?:SubmissionCheck['history'];
 }){
  const previous=submissionCheckFor(connection,handle),checkedAt=new Date().toISOString();
@@ -41,7 +41,11 @@ export function submissionTime(seconds:number){
  return time.toISOString();
 }
 const finite=(n:unknown)=>typeof n==='number'&&Number.isFinite(n)&&n>0?n:null;
-export function leetcodeContests(history:any[]):ContestRecord[]{
+type LeetcodeContestEntry={
+ attended:boolean;contest:{startTime:number;title:string;titleSlug?:string};
+ rating?:number|null;ranking?:number|null;problemsSolved?:number|null;totalProblems?:number|null;finishTimeInSeconds?:number|null;
+};
+export function leetcodeContests(history:LeetcodeContestEntry[]):ContestRecord[]{
  return history.filter(c=>c.attended&&c.contest&&Number.isFinite(c.contest.startTime)).map(c=>({id:'leetcode:'+c.contest.startTime,provider:'leetcode',title:String(c.contest.title),url:c.contest.titleSlug?'https://leetcode.com/contest/'+encodeURIComponent(c.contest.titleSlug)+'/':undefined,timestamp:new Date(c.contest.startTime*1000).toISOString(),rating:finite(c.rating),rank:finite(c.ranking),solved:typeof c.problemsSolved==='number'?c.problemsSolved:null,total:finite(c.totalProblems),finishSeconds:finite(c.finishTimeInSeconds)}));
 }
 type RatingChange={contestId:number;contestName:string;ratingUpdateTimeSeconds:number;newRating:number;oldRating:number;rank:number};

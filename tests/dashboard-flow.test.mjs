@@ -5,7 +5,7 @@ import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 import ts from 'typescript';
 import {diffLines} from '../lib/domain/diff.ts';
-import {problemIdentity,taskForSubmission,registerObservedProblem,matchingProblemTitle} from '../lib/domain/problem-history.ts';
+import {problemIdentity,taskForSubmission,registerObservedProblem,provisionalVerdict,matchingProblemTitle} from '../lib/domain/problem-history.ts';
 import {learningAttempt} from '../lib/domain/learning-evidence.ts';
 import {complete} from '../lib/domain/planning.ts';
 import {dashboardNextTask,dashboardActivity} from '../lib/domain/dashboard.ts';
@@ -17,7 +17,7 @@ for(const sourceRow of [0,5])test('capture → Dashboard learning review → con
  const state={revision:1,tasks:[task],attempts:[],sessions:[],jobs:[],problems:[],messages:[]};
  const code=new Map(),source=await readFile(new URL('../lib/server/capture.ts',import.meta.url),'utf8');
  const script=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText.replace(/^import .*;$/gm,'').replace(/\bexport /g,'');
- const context=vm.createContext({attemptTarget,crypto,Date,diffLines,problemIdentity,taskForSubmission,registerObservedProblem,matchingProblemTitle,learningAttempt,complete,snapshot:async(owner,id,text)=>{const key=owner+'/attempts/'+id;code.set(key,text);return key;},readCode:async(_owner,key)=>code.get(key)});
+ const context=vm.createContext({attemptTarget,crypto,Date,diffLines,problemIdentity,taskForSubmission,registerObservedProblem,provisionalVerdict,matchingProblemTitle,learningAttempt,complete,snapshot:async(owner,id,text)=>{const key=owner+'/attempts/'+id;code.set(key,text);return key;},readCode:async(_owner,key)=>code.get(key)});
  vm.runInContext(script,context);const capture=vm.runInContext('capture',context);
  const firstSession=startTaskSession(state,task.id,'2026-10-17T07:00:00Z');
  const input=(id,at,verdict)=>({provider:'leetcode',providerId:id,title:'Two Sum',problemUrl:task.resource,timestamp:at,verdict,language:'cpp',code:'// Isolated flow fixture; no real submission'});

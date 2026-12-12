@@ -4,7 +4,7 @@ import type {Workspace,Attempt} from '../domain/types';
 import {snapshot,readCode} from './store';
 import {diffLines} from '../domain/diff';
 import {complete} from '../domain/planning';
-import {problemIdentity,taskForSubmission,registerObservedProblem,matchingProblemTitle} from '../domain/problem-history';
+import {problemIdentity,taskForSubmission,registerObservedProblem,matchingProblemTitle,provisionalVerdict} from '../domain/problem-history';
 export const canonical=problemIdentity;
 type CaptureInput={provider:Attempt['provider'];providerId:string;problemUrl:string;title:string;verdict:string;timestamp:string;language:string;codeforcesParticipation?:Attempt['codeforcesParticipation'];editorEpisodeId?:string;statement?:string;code?:string;runtime?:string;memory?:string;platformTags?:string[];platformRating?:number};
 function analyse(s:Workspace,attemptId:string){if(!s.jobs.some(j=>j.kind==='analysis'&&j.payload.attemptId===attemptId&&['pending','running'].includes(j.status)))s.jobs.push({id:crypto.randomUUID(),kind:'analysis',payload:{attemptId},status:'pending',attempts:0,nextAt:new Date().toISOString()});}
@@ -33,12 +33,12 @@ export async function capture(s:Workspace,owner:string,input:CaptureInput){
   let changed=statementChanged||titleChanged||beforeMetadata!==JSON.stringify([problem?.platformTags,problem?.platformRating]);if(statementChanged&&existing.codeKey)analyse(s,existing.id);
   if(input.provider==='codeforces'&&input.codeforcesParticipation&&JSON.stringify(existing.codeforcesParticipation)!==JSON.stringify(input.codeforcesParticipation)){existing.codeforcesParticipation=input.codeforcesParticipation;changed=true;}
   if(input.provider==='leetcode'&&matchingProblemTitle(input.problemUrl,input.title)&&existing.title!==input.title){existing.titleHistory=[...(existing.titleHistory||[]),{title:existing.title,at:new Date().toISOString()}];existing.title=input.title;changed=true;}
-  if(!/pending|testing|running|submitted|queued/i.test(input.verdict)){
+  if(!provisionalVerdict(input.verdict)){
    for(const key of ['runtime','memory'] as const)if(input[key]!==undefined&&input[key]!==existing[key]){existing[key]=input[key];changed=true;}
   }
   if(input.editorEpisodeId&&!existing.editorEpisodeId){existing.editorEpisodeId=input.editorEpisodeId;changed=true;}
   if(input.code&&!existing.codeKey){await attachCode(s,owner,existing,input.code);changed=true;}
-  if(existing.verdict!==input.verdict&&!(['Accepted','OK'].includes(existing.verdict)&&/pending|testing|running|submitted|queued/i.test(input.verdict))){
+  if(existing.verdict!==input.verdict&&!(['Accepted','OK'].includes(existing.verdict)&&provisionalVerdict(input.verdict))){
    existing.verdictHistory=[...(existing.verdictHistory||[{verdict:existing.verdict,observedAt:existing.timestamp}]),{verdict:input.verdict,observedAt:new Date().toISOString()}];existing.verdict=input.verdict;registerObservedProblem(s,input);changed=true;
    if(['Accepted','OK'].includes(input.verdict))markSolved(s,existing.taskId);
    if(existing.codeKey)analyse(s,existing.id);

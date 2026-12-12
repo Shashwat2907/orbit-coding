@@ -59,7 +59,7 @@ export async function synchronize(owner:string,options:SyncOptions={}) {
     // Retention is privacy/storage maintenance, not optional analysis. Its
     // existing bounded cleanup must still run without loading workspace history.
     stage='replay retention';await expireReplay(owner);guard.check();
-    await options.onDeferred?.(guard,usage);return {running:true as const,deferred:'database_budget',recheckAt:usage.recheckAt};
+    stage='deferred processing';await options.onDeferred?.(guard,usage);return {running:true as const,deferred:'database_budget',recheckAt:usage.recheckAt};
    }
    // An unchanged extension poll leaves provider-only refreshes to the visible browser and daily fallback.
    const includeProviderDue=!(options.skipIdle&&options.source==='device');

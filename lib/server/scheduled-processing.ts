@@ -1,4 +1,6 @@
 import {timingSafeEqual} from 'node:crypto';
+import {transferPeriod,type DatabaseUsage} from '../domain/database-usage.ts';
+import type {SyncGuard} from './sync-runner.ts';
 import {workerConfiguration} from './worker-config.ts';
 import {workerTick,type WorkerDependencies} from './worker-loop.ts';
 
@@ -14,8 +16,23 @@ function authorized(request:Request,secret:string|undefined){
  return actual.length===expected.length&&timingSafeEqual(actual,expected);
 }
 
+export type ScheduledDependencies=WorkerDependencies & {
+ importSubmissions?(owner:string,guard:SyncGuard):Promise<void>;
+};
+
+// This is headroom on the app's monthly estimate, not a provider quota reading.
+// Only the private daily job can spend it, never browser/extension polling.
+function canImport(usage:DatabaseUsage,rawCeiling:string|undefined,now:number){
+ if(!rawCeiling||!/^\d{1,10}$/.test(rawCeiling))return false;
+ const ceiling=Number(rawCeiling);
+ return ceiling<=4_000_000_000 && usage.enabled && usage.state==='paused' && usage.optionalWorkPaused
+  && usage.period===transferPeriod(now) && new Date(now).getUTCHours()>=2
+  && [usage.estimatedBytes,usage.queries,usage.transactions,usage.pauseBytes].every(n=>Number.isSafeInteger(n)&&n>=0)
+  && usage.pauseBytes>0 && usage.estimatedBytes>=usage.pauseBytes && usage.estimatedBytes<=ceiling-1_000_000;
+}
+
 /** One private owner, one bounded existing worker pass. Never discover accounts. */
-export async function scheduledProcessing(request:Request,env:Record<string,string|undefined>,deps:WorkerDependencies){
+export async function scheduledProcessing(request:Request,env:Record<string,string|undefined>,deps:ScheduledDependencies){
  if(!authorized(request,env.CRON_SECRET))return Response.json({error:'Unauthorized.'},{status:401,headers});
  if(request.method!=='GET')return Response.json({error:'Method not allowed.'},{status:405,headers:{...headers,Allow:'GET'}});
  if(env.ORBIT_SCHEDULED_PROCESSING_ENABLED!=='1')return Response.json({error:'Scheduled processing is disabled.'},{status:503,headers});
@@ -41,7 +58,18 @@ export async function scheduledProcessing(request:Request,env:Record<string,stri
     }
     await deps.write(owner,key,value,token);
    },
-   synchronize:(owner,options)=>deps.synchronize(owner,{...options,timeoutMs:150000,analysisBatch:3}),
+   synchronize:(owner,options)=>deps.synchronize(owner,{...options,timeoutMs:150000,analysisBatch:3,
+    onDeferred:async(guard,usage)=>{
+     // Reserve tomorrow's window under the lease before any outbound requests.
+     // Analysis stays paused. Each provider saves its own submission receipt.
+     if(!options.onDeferred)return;
+     await options.onDeferred(guard,usage);
+     guard.check();
+     if(deps.importSubmissions && canImport(usage,env.ORBIT_DAILY_IMPORT_CEILING_BYTES,now())){
+      await deps.importSubmissions(owner,guard);
+     }
+    },
+   }),
   },signal);
   const failed=signal.aborted||result.failed>0;
   return Response.json({...result,...(signal.aborted?{interrupted:true}:{})},{status:failed?503:200,headers});

@@ -13,6 +13,7 @@ export function problemIdentity(value:string):string {
   }catch{return value.trim().toLowerCase();}
 }
 export const accepted=(a:Pick<Attempt,'verdict'>)=>/^(accepted|ok)$/i.test(a.verdict);
+export const provisionalVerdict=(verdict:string)=>/pending|testing|running|submitted|queued/i.test(verdict);
 export function matchingProblemTitle(url:string,title:string){
  const identity=problemIdentity(url);
  if(!identity.startsWith('leetcode:'))return false;
@@ -56,9 +57,12 @@ export function taskForSubmission(tasks:import('./types.ts').Task[],sessions:imp
  // The fallback still cannot turn a historical solve into a future task's work.
  return candidates.find(t=>t.id===active?.taskId)||candidates.filter(t=>t.date<=day).sort((a,b)=>b.date.localeCompare(a.date)||a.id.localeCompare(b.id))[0];
 }
+export function observedProblem(input:Pick<Attempt,'title'|'problemUrl'|'provider'>):import('./types.ts').Problem{
+ return {id:crypto.randomUUID(),title:input.title,url:input.problemUrl,difficulty:'Unknown',topic:'',pattern:'',assistance:'Unknown',notes:'',lastSolved:'',submissionUrl:'',timeReported:'',source:`Observed ${input.provider} submission`,revision:'No',sourceRow:0};
+}
 export function registerObservedProblem(s:import('./types.ts').Workspace,input:Pick<Attempt,'title'|'problemUrl'|'provider'|'verdict'|'timestamp'>&{platformTags?:string[];platformRating?:number}){
  let problem=s.problems.find(p=>problemIdentity(p.url)===problemIdentity(input.problemUrl));
- if(!problem){problem={id:crypto.randomUUID(),title:input.title,url:input.problemUrl,difficulty:'Unknown',topic:'',pattern:'',assistance:'Unknown',notes:'',lastSolved:'',submissionUrl:'',timeReported:'',source:`Observed ${input.provider} submission`,revision:'No',sourceRow:0};s.problems.push(problem);}
+ if(!problem){problem=observedProblem(input);s.problems.push(problem);}
  if(problem.source.startsWith('Observed ')&&!matchingProblemTitle(problem.url,problem.title)&&matchingProblemTitle(input.problemUrl,input.title)){
   problem.titleHistory=[...(problem.titleHistory||[]),{title:problem.title,at:new Date().toISOString()}];problem.title=input.title;
  }

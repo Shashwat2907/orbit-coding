@@ -1,3 +1,4 @@
+import * as submissionHead from '../lib/server/provider-submission-head.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {z} from 'zod';
@@ -15,7 +16,7 @@ function fixture(){
  const s=initialWorkspace(),c=s.connections.find(c=>c.id==='leetcode')!;s.identity!.handles.leetcode='Fixture';
  const captures:{owner:string;providerId:string}[]=[],requests:{handle:string;query:string}[]=[];
  let list=[submitted],errorPath:string[]|undefined,failedCapture='';
- const sync=moduleAt<typeof import('../lib/server/leetcode-sync.ts')>('lib/server/leetcode-sync.ts',{'zod':{z},'../domain/profile':profile,'../domain/leetcode-profile':lc,'./capture':{capture:async(_s:Workspace,owner:string,a:{providerId:string})=>{if(a.providerId===failedCapture)throw new Error('private storage diagnostic');captures.push({owner,providerId:a.providerId});}}});
+ const sync=moduleAt<typeof import('../lib/server/leetcode-sync.ts')>('lib/server/leetcode-sync.ts',{'./provider-submission-head':submissionHead,'zod':{z},'../domain/profile':profile,'../domain/leetcode-profile':lc,'./capture':{capture:async(_s:Workspace,owner:string,a:{providerId:string})=>{if(a.providerId===failedCapture)throw new Error('private storage diagnostic');captures.push({owner,providerId:a.providerId});}}});
  let fail='',malformedCalendar=false,ranking:unknown=null;
  const run=()=>sync.refreshLeetcode(s,'owner-A',c,'Fixture',async(_url,options)=>{
   const body=JSON.parse(String(options?.body));requests.push({handle:body.variables.username,query:body.query});

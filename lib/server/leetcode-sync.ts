@@ -1,23 +1,14 @@
 import {z} from 'zod';
 import type {Workspace,Connection} from '../domain/types';
-import {newestSubmissionTime,providerProfile,recordSubmissionCheck,submissionTime} from '../domain/profile';
+import {newestSubmissionTime,providerProfile,recordSubmissionCheck} from '../domain/profile';
 import {applyLeetcodeProfile,leetcodeSolves} from '../domain/leetcode-profile';
 import {capture} from './capture';
-type Request=(url:string,options?:RequestInit)=>Promise<Response>;
-const recent=z.array(z.object({id:z.union([z.string().regex(/^\d+$/),z.number().int().positive()]),title:z.string().min(1).max(300),titleSlug:z.string().regex(/^[a-z0-9-]+$/),timestamp:z.union([z.string().regex(/^\d+$/),z.number().int().positive()])})).max(20);
-const graphqlResult=z.object({
- data:z.record(z.string(),z.unknown()),
- errors:z.array(z.object({path:z.array(z.union([z.string(),z.number()])).optional()})).optional(),
-});
-function field(response:z.infer<typeof graphqlResult>,name:string){
- if(response.errors?.some(error=>!error.path?.length||error.path[0]===name))throw new Error('LeetCode could not return this field.');
- return response.data[name];
-}
-export async function refreshLeetcode(s:Workspace,owner:string,c:Connection,handle:string,request:Request){
+import {leetcodeField as field,leetcodeQuery,leetcodeSubmissionQuery,leetcodeSubmissions,type ProviderRequest} from './provider-submission-head';
+export async function refreshLeetcode(s:Workspace,owner:string,c:Connection,handle:string,request:ProviderRequest){
  const at=new Date().toISOString(),observe={source:'public' as const,at};
- async function query(query:string){const r=await request('https://leetcode.com/graphql',{method:'POST',headers:{'Content-Type':'application/json','User-Agent':'Orbit personal learning workspace'},body:JSON.stringify({query,variables:{username:handle}})});if(!r.ok)throw new Error('LeetCode could not return this data.');return graphqlResult.parse(await r.json());}
+ const query=(query:string)=>leetcodeQuery(request,handle,query);
  const [solves,contests,calendar]=await Promise.allSettled([
-  query('query ($username: String!) { matchedUser(username:$username) { submitStatsGlobal { acSubmissionNum { difficulty count } } } recentAcSubmissionList(username:$username,limit:20) { id title titleSlug timestamp } }'),
+  query(leetcodeSubmissionQuery(true)),
   query('query ($username: String!) { userContestRanking(username:$username) { attendedContestsCount rating globalRanking totalParticipants topPercentage } userContestRankingHistory(username:$username) { attended rating ranking problemsSolved totalProblems finishTimeInSeconds contest { title titleSlug startTime } } }'),
   query('query ($username: String!) { matchedUser(username:$username) { userCalendar { submissionCalendar } } }'),
  ]);
@@ -35,10 +26,10 @@ export async function refreshLeetcode(s:Workspace,owner:string,c:Connection,hand
  let headSucceeded=false;
  try{
   if(solves.status==='rejected')throw Error();
-  const list=recent.parse(field(solves.value,'recentAcSubmissionList')).map(a=>({...a,timestamp:submissionTime(Number(a.timestamp))}));
+  const list=leetcodeSubmissions(solves.value);
   returned=list.length;
   for(const a of list){
-   await capture(s,owner,{provider:'leetcode',providerId:String(a.id),problemUrl:`https://leetcode.com/problems/${a.titleSlug}/`,title:a.title,verdict:'Accepted',timestamp:a.timestamp,language:'Unknown'});
+   await capture(s,owner,{provider:'leetcode',...a});
    savedAt=newestSubmissionTime(savedAt,a.timestamp);
   }
   c.data={...providerProfile(c),recentSubmissionCount:returned};
