@@ -3,6 +3,7 @@ import {checkConversationReset,type ResetContextResult,type ResetConversation,ty
 import type {Workspace} from '../domain/types';
 import {syncFence} from './sync-fence.ts';
 import {editingActivityRestore} from './editing-restore.ts';
+import type {DeviceGrantKey} from './storage-types.ts';
 export {stageEditingActivityRestore,type EditingActivityRow} from './editing-restore.ts';
 // The domain does not depend on D1: a Postgres implementation can satisfy this boundary.
 export interface WorkspaceRepository {load(owner:string):Promise<Workspace|null>;commit(owner:string,state:Workspace,expected:number):Promise<boolean>;}
@@ -13,6 +14,17 @@ export class D1WorkspaceRepository implements WorkspaceRepository {
  private db:D1Database;
  constructor(db:D1Database){this.db=db;}
  async readRevision(owner:string){const row=await this.db.prepare('SELECT revision FROM workspaces WHERE owner=?').bind(owner).first<{revision:number}>();return row?.revision??null;}
+ async hasDeviceGrant(owner:string,claims:DeviceGrantKey):Promise<boolean>{
+  const row=await this.db.prepare(`SELECT EXISTS (
+    SELECT 1 FROM workspaces w,json_each(CASE WHEN json_valid(w.data) THEN w.data END,'$._extensionDevices') pairing
+    WHERE w.owner=? AND typeof(pairing.key)='integer' AND CASE WHEN pairing.type='object' THEN
+      json_type(pairing.value,'$.id')='text' AND json_extract(pairing.value,'$.id')=?
+      AND json_type(pairing.value,'$.extensionId')='text' AND json_extract(pairing.value,'$.extensionId')=?
+      AND json_type(pairing.value,'$.expiresAt') IN ('integer','real') AND json_extract(pairing.value,'$.expiresAt')=?
+    END
+  ) AS paired`).bind(owner,claims.device,claims.extensionId,claims.expiresAt).first<{paired:number}>();
+  return row?.paired===1;
+ }
  async resetConversationContext(owner:string,input:ResetConversation):Promise<ResetContextResult>{
   type Row=Omit<NonNullable<Parameters<typeof checkConversationReset>[0]>,'contextReset'>&{contextReset:string|null;storage_version:number};
   for(let attempt=0;attempt<3;attempt++){

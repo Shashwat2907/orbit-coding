@@ -5,6 +5,7 @@ import type {EditingActivityRow, ActivityVersion} from './editing-restore';
 import type {HistoryKind, HistoryOptions,RuntimeValueKey} from './storage-types.ts';
 import {MissingCodeError} from './code-unavailable.ts';
 import {databaseUsage} from '../domain/database-usage.ts';
+import type {SyncPreflight,SyncPreflightOptions} from './postgres-sync-preflight';
 export async function databaseTransferStatus(owner:string){if(!owner)throw new Error('A workspace is required.');return databaseUsage({enabled:false,budgetBytes:1_000_000_000},null);}
 
 function database() {const db = environment().DB; if (!db) throw new Error('Structured storage is unavailable.'); return db;}
@@ -69,6 +70,6 @@ export async function readHistory(owner: string, kind: HistoryKind, options: His
 }
 
 // Legacy/local storage keeps its existing full-pass behavior.
-export async function syncPreflight(owner:string):Promise<import('./postgres-sync-preflight').SyncPreflight|null>{void owner;return null;}
+export async function syncPreflight(owner:string,options?:SyncPreflightOptions):Promise<SyncPreflight|null>{void owner;void options;return null;}
 
 export async function recordSyncCheckpoint(owner:string,value:Record<string,unknown>,token:string):Promise<void>{void owner;void value;void token;throw new Error('Sync checkpoints require the independent database.');}

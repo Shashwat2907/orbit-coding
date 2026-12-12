@@ -74,8 +74,62 @@ test('a connected platform becomes due without a capture or a workspace edit',as
   await values.write(alice,'last-sync',{lastRun:new Date(now).toISOString(),observedRevision:state.revision,activityVersion:'0'});
   assert.equal((await postgresSyncPreflight(f.sql!,alice,now+14*60_000))?.reason,'idle');
   assert.equal((await postgresSyncPreflight(f.sql!,alice,now+15*60_000))?.reason,'due_provider');
+  assert.equal((await postgresSyncPreflight(f.sql!,alice,now+15*60_000,{includeProviderDue:false}))?.reason,'idle');
  }finally{await f.close();}
 });
+
+test('an unchanged device poll skips provider-only work while a visible browser refreshes the same sources',async()=>{
+ const state=workerState(false);state.jobs=[];
+ const f=await workerStorage(state);f.stateControl.preflight=true;
+ try{
+  const checkpoint={mode:'sync',source:'device',lastRun:new Date().toISOString(),observedRevision:state.revision,activityVersion:'0'};
+  await f.values.write(alice,'last-sync',checkpoint);
+  const load=f.store.load;
+  f.store.load=async()=>{throw new Error('An unchanged device poll must not load the workspace');};
+  const result=await f.sync.synchronize(alice,{skipIdle:true,source:'device'});
+  assert.equal('skipped' in result?result.skipped:undefined,'idle');
+  assert.deepEqual(await f.values.read(alice,'last-sync'),checkpoint);
+  assert.equal(await f.repository.readRevision(alice),state.revision);
+  assert.deepEqual(f.providers,[]);
+  assert.deepEqual(f.requests,[]);
+  f.store.load=load;
+  assert.equal((await f.sync.synchronize(alice,{skipIdle:true,source:'browser'})).running,false);
+  assert.deepEqual(f.providers,['leetcode','codeforces']);
+  assert.equal((await f.values.read(alice,'last-sync'))?.source,'browser');
+ }finally{await f.close();}
+});
+
+for(const wake of ['daily','capture','activity','eligible AI'] as const){
+ test('a device poll still runs for '+wake+' with both providers due',async()=>{
+  const state=workerState(false);
+  if(wake!=='eligible AI')state.jobs=[];
+  const f=await workerStorage(state);f.stateControl.preflight=true;
+  try{
+   const lastRun=new Date(Date.now()-(wake==='daily'?86400000:0)).toISOString();
+   await f.values.write(alice,'last-sync',{lastRun,observedRevision:state.revision,activityVersion:'0'});
+   if(wake==='capture'){
+    const captured=(await f.repository.load(alice))!;
+    captured.attempts.push({id:'new-capture',provider:'leetcode',providerId:'222',title:'Sum',
+     problemUrl:'https://leetcode.com/problems/sum/',language:'cpp',timestamp:lastRun,verdict:'Accepted',assistance:'Unknown'});
+    assert(await f.repository.commit(alice,captured,captured.revision));
+   }
+   if(wake==='activity'){
+    await ownedTransaction(f.sql!,alice,tx=>tx.query(
+     "INSERT INTO orbit_runtime.editing_activity(owner,day,version) VALUES($1,'2026-11-02',1)",[alice],
+    ));
+   }
+   const status=await postgresSyncPreflight(f.sql!,alice,Date.now(),{includeProviderDue:false});
+   assert.equal(status?.reason,wake==='eligible AI'?'due_ai':wake==='daily'?'daily':'changed');
+   assert.equal((await f.sync.synchronize(alice,{skipIdle:true,source:'device'})).running,false);
+   assert.deepEqual(f.providers,['leetcode','codeforces']);
+   assert.deepEqual(f.requests,wake==='eligible AI'?['coaching']:[]);
+   const checkpoint=await f.values.read(alice,'last-sync');
+   assert.equal(checkpoint?.source,'device');
+   assert.equal(checkpoint?.observedRevision,await f.repository.readRevision(alice));
+   assert.equal(checkpoint?.activityVersion,wake==='activity'?'1':'0');
+  }finally{await f.close();}
+ });
+}
 
 test('a saved GitHub handle and stale repository refresh time do not wake synchronization',async()=>{
  const state=workerState(false);

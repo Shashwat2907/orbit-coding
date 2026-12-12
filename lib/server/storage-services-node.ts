@@ -1,4 +1,4 @@
-import {postgresSyncPreflight} from './postgres-sync-preflight.ts';
+import {postgresSyncPreflight,type SyncPreflightOptions} from './postgres-sync-preflight.ts';
 import {environment} from './runtime-node.ts';
 import {createPostgresConnection} from './postgres-connection.ts';
 import {PostgresWorkspaceRepository} from './postgres-repository.ts';
@@ -41,6 +41,6 @@ export async function readHistory(owner: string, kind: HistoryKind, options: His
 
 export async function closeStorage() {await connection?.close();connection=undefined;objects=undefined;repository=undefined;}
 
-export function syncPreflight(owner:string){return postgresSyncPreflight(postgresConnection(),requiredOwner(owner));}
+export function syncPreflight(owner:string,options?:SyncPreflightOptions){return postgresSyncPreflight(postgresConnection(),requiredOwner(owner),undefined,options);}
 
 export function recordSyncCheckpoint(owner:string,value:Record<string,unknown>,token:string){return writeRuntimeValue(requiredOwner(owner),'last-sync',value,token);}

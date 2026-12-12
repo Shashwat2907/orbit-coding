@@ -8,17 +8,35 @@ import type {Workspace} from '../lib/domain/types';
 const input={provider:'leetcode',providerId:'123',problemUrl:'https://leetcode.com/problems/subsets/',title:'Subsets',verdict:'Accepted',timestamp:'2026-11-04T00:00:00.000Z',language:'cpp'};
 function fixture(options:{denied?:boolean;duplicate?:boolean}={}){
  let authorizations=0,loads=0,projections=0,serializations=0,writes=0;
+ const syncCalls:{owner:string;options:import('../lib/server/synchronization').SyncOptions}[]=[];
  const stored=initialWorkspace();stored.messages=Array.from({length:500},(_,i)=>({id:'fixture-'+i,role:'assistant',text:'synthetic fixture '.repeat(500),timestamp:input.timestamp,conversationId:'general',intent:'hint',evidenceIds:[]}));
  class Conflict extends Error{};class HttpError extends Error{status:number;constructor(status:number,message:string){super(message);this.status=status;}}
  const http={endpoint:async(run:()=>Promise<Response>)=>{try{return await run();}catch(error){return Response.json({error: error instanceof Error?error.message:'Fixture error'},{status:error instanceof z.ZodError?400:error instanceof HttpError?error.status:422});}},owner:async()=>{authorizations++;if(options.denied)throw new HttpError(401,'Pair this extension.');return 'owner';},body:(r:Request)=>r.json(),json:(value:unknown,status=200)=>{serializations+=Buffer.byteLength(JSON.stringify(value));return Response.json(value,{status});},HttpError};
  const dependencies={'@/lib/server/http':http,'@/lib/server/store':{Conflict,load:async()=>{loads++;return structuredClone(stored);},save:async(_owner:string,s:Workspace)=>{writes++;return s;}},'@/lib/server/credentials':{publicState:(s:Workspace)=>{projections++;return s;}},'@/lib/server/capture':{capture:async(s:Workspace)=>{if(options.duplicate)return false;s.attempts.push({...input,provider:'leetcode',id:'new-attempt',assistance:'Unknown'});return true;}},zod:{z}};
  const service=moduleAt<typeof import('../lib/server/capture-request.ts')>('lib/server/capture-request.ts',dependencies);
- const modules={...dependencies,'@/lib/server/capture-request':service,'@/lib/server/synchronization':{},'@/lib/server/voice':{},'@/lib/server/speech':{},'@/app/api/capture/profile/route':{},'@/app/api/editor/route':{},'@/lib/server/coaching-request':{},'@/lib/domain/chat-library':{},'@/lib/server/device-access':{corsDeviceResponse:(_r:Request,response:Response)=>response}};
+ const synchronization={synchronize:async(owner:string,options:import('../lib/server/synchronization').SyncOptions)=>{
+  syncCalls.push({owner,options});return {running:true,skipped:'idle'};
+ }};
+ const modules={...dependencies,'@/lib/server/capture-request':service,'@/lib/server/synchronization':synchronization,'@/lib/server/voice':{},'@/lib/server/speech':{},'@/app/api/capture/profile/route':{},'@/app/api/editor/route':{},'@/lib/server/coaching-request':{},'@/lib/domain/chat-library':{},'@/lib/server/device-access':{corsDeviceResponse:(_r:Request,response:Response)=>response}};
  const device=moduleAt<typeof import('../app/api/extension/device/[operation]/route.ts')>('app/api/extension/device/[operation]/route.ts',modules);
  const website=moduleAt<typeof import('../app/api/capture/route.ts')>('app/api/capture/route.ts',modules);
  const request=(body:unknown=input,owner='owner')=>new Request('https://orbit.example/api/extension/device/capture',{method:'POST',headers:{'X-Orbit-Owner':owner},body:JSON.stringify(body)});
- return {device,website,request,counts:()=>({authorizations,loads,projections,serializations,writes})};
+ return {device,website,request,syncCalls,counts:()=>({authorizations,loads,projections,serializations,writes})};
 }
+
+test('the device sync route identifies an extension poll to synchronization',async()=>{
+ const f=fixture();
+ const request=new Request('https://orbit.example/api/extension/device/sync',{method:'POST'});
+ const response=await f.device.POST(request,{params:Promise.resolve({operation:'sync'})});
+ assert.equal(response.status,200);
+ assert.deepEqual(await response.json(),{ok:true,running:true,skipped:'idle'});
+ assert.equal(f.syncCalls.length,1);
+ const [{owner,options}]=f.syncCalls;
+ assert.equal(owner,'owner');
+ assert.equal(options.source,'device');
+ assert.equal(options.skipIdle,true);
+ assert.equal(options.signal,request.signal);
+});
 test('device capture validates once and commits without serializing unrelated chat history',async t=>{
  const f=fixture(),response=await f.device.POST(f.request(),{params:Promise.resolve({operation:'capture'})});
  assert.equal(response.status,200);assert.match(response.headers.get('Server-Timing')||'',/^capture;dur=\d+\.\d, load;dur=\d+\.\d, prepare;dur=\d+\.\d, commit;dur=\d+\.\d$/);assert.deepEqual(await response.json(),{ok:true});assert.deepEqual(f.counts(),{authorizations:1,loads:1,projections:0,serializations:11,writes:1});

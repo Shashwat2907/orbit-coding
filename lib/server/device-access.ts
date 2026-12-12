@@ -1,4 +1,4 @@
-import {environment,load,save,Conflict} from './store';
+import {environment,hasDeviceGrant,load,save,Conflict} from './store';
 import {mintDeviceToken,verifyDeviceToken} from '../domain/device-token';
 import {deviceAudience,pairingAudience,extensionRequestOrigin,deviceCors} from '../domain/device-policy';
 import {independentRuntime} from '@/lib/server/identity';
@@ -13,7 +13,8 @@ export async function deviceOwner(r:Request){
  const token=r.headers.get('authorization')?.match(/^Bearer (.+)$/)?.[1];if(!token)throw new Error('Pair this extension once from your signed-in Orbit page.');
  const c=await verifyDeviceToken(secret,token,audience,deviceOrigin(r));
  if(independentRuntime&&!pairedAccountAllowed(c.owner,environment()))throw new Error('This account no longer has workspace access.');
- const s=await load(c.owner);if(!s._extensionDevices?.some(d=>d.id===c.device&&d.extensionId===c.extensionId&&d.expiresAt===c.expiresAt))throw new Error('Device pairing was revoked. Pair again.');return c.owner;
+ if(!await hasDeviceGrant(c.owner,c))throw new Error('Device pairing was revoked. Pair again.');
+ return c.owner;
 }
 export async function pairDevice(owner:string,r:Request,extensionId:string,extensionOrigin?:string){
  const audience=assertPairingRequest(r);

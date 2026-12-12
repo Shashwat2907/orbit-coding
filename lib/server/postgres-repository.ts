@@ -5,6 +5,7 @@ import {checkConversationReset,type ResetContextResult,type ResetConversation,ty
 import type {Workspace} from '../domain/types';
 import {collections, splitWorkspace, joinWorkspace, type Collection, type RecordRow} from './records.ts';
 import {editingActivityRestore, type EditingActivityRow, type ActivityVersion} from './editing-restore.ts';
+import type {DeviceGrantKey} from './storage-types.ts';
 
 export interface SqlTransaction {
   query<T>(sql: string, parameters?: unknown[]): Promise<{rows: T[]}>;
@@ -67,6 +68,18 @@ export class PostgresWorkspaceRepository {
     return this.owned(owner, async tx => {
       const {rows} = await tx.query<{revision: number}>('SELECT revision FROM orbit_runtime.workspaces WHERE owner=$1', [owner]);
       return rows[0]?.revision ?? null;
+    });
+  }
+
+  async hasDeviceGrant(owner:string,claims:DeviceGrantKey):Promise<boolean>{
+    return this.owned(owner,async tx=>{
+      const {rows}=await tx.query<{paired:boolean}>(`SELECT EXISTS (
+        SELECT 1 FROM orbit_runtime.workspaces WHERE owner=$1
+        AND metadata->'_extensionDevices' @> jsonb_build_array(
+          jsonb_build_object('id',$2::text,'extensionId',$3::text,'expiresAt',$4::numeric)
+        )
+      ) AS paired`,[owner,claims.device,claims.extensionId,claims.expiresAt]);
+      return rows[0]?.paired===true;
     });
   }
 

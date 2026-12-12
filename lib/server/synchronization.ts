@@ -61,7 +61,9 @@ export async function synchronize(owner:string,options:SyncOptions={}) {
     stage='replay retention';await expireReplay(owner);guard.check();
     await options.onDeferred?.(guard,usage);return {running:true as const,deferred:'database_budget',recheckAt:usage.recheckAt};
    }
-   const preflight=typeof syncPreflight==='function'?await syncPreflight(owner):null;guard.check();
+   // An unchanged extension poll leaves provider-only refreshes to the visible browser and daily fallback.
+   const includeProviderDue=!(options.skipIdle&&options.source==='device');
+   const preflight=typeof syncPreflight==='function'?await syncPreflight(owner,{includeProviderDue}):null;guard.check();
    if(options.skipIdle&&preflight&&!preflight.shouldRun)return {running:true as const,skipped:'idle' as const};
    let base=await load(owner),s=structuredClone(base),changed=false;
    const checkpoint=async(action:string,validate?:(current:Workspace)=>void)=>{
