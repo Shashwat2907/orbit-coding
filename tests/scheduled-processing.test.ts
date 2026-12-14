@@ -69,13 +69,15 @@ test('failed runs return a retryable status without exposing account or provider
  const f=fixture();f.setMode('fail');const response=await scheduledProcessing(request(),env,f.deps);
  assert.equal(response.status,503);assert.deepEqual(await response.json(),{completed:0,failed:1,waiting:0});
  assert.equal(f.saved?.status,'retrying');assert.equal(f.saved?.lastSuccessAt,undefined);assert.equal(f.saved?.nextRun,'2026-11-03T02:00:00.000Z');
+ assert.deepEqual(f.saved?.scheduledTransferDays,[{date:'2026-11-02',mode:'full',status:'retrying',transfer:null}]);
  assert(!JSON.stringify(f.logs).includes('provider content'));assert(!JSON.stringify(f.logs).includes(owner));
 });
-test('a failed locked pre-check keeps the previous scheduled proof and transfer total',async()=>{
+test('a failed locked pre-check keeps the previous scheduled proof, transfer total and daily samples',async()=>{
  const f=fixture(),read=f.deps.read;
  const scheduledRun={mode:'full',startedAt:'2026-11-01T02:00:00.000Z',providers:{leetcode:{outcome:'complete'}}};
  const scheduledTransferMonth={period:'2026-11-01',runs:1,bytes:100,queries:4,transactions:2};
- f.setSaved({nextRun:'2026-11-02T02:00:00.000Z',failures:0,scheduledRun,scheduledTransferMonth});
+ const scheduledTransferDays=[{date:'2026-11-01',mode:'full',status:'completed',transfer:{bytes:100,queries:4,transactions:2}}];
+ f.setSaved({nextRun:'2026-11-02T02:00:00.000Z',failures:0,scheduledRun,scheduledTransferMonth,scheduledTransferDays});
  let reads=0;
  f.deps.read=async owner=>{if(++reads===2)throw new Error('Locked pre-check failed');return read(owner);};
  f.deps.synchronize=async(_owner,options)=>{
@@ -87,6 +89,7 @@ test('a failed locked pre-check keeps the previous scheduled proof and transfer 
  assert.equal(f.saved?.status,'retrying');
  assert.deepEqual(f.saved?.scheduledRun,scheduledRun);
  assert.deepEqual(f.saved?.scheduledTransferMonth,scheduledTransferMonth);
+ assert.deepEqual(f.saved?.scheduledTransferDays,scheduledTransferDays);
 });
 test('the next daily window handles exact boundaries and month/year rollover',()=>{
  for(const [now,expected] of [['2026-11-02T01:59:59Z','2026-11-02T02:00:00.000Z'],['2026-11-02T02:00:00Z','2026-11-03T02:00:00.000Z'],['2026-12-31T23:59:00Z','2027-01-01T02:00:00.000Z']])assert.equal(nextDailyProcessing(Date.parse(now)),expected);
@@ -171,6 +174,7 @@ test('scheduled receipts attribute only this run and count a measured daily samp
   assert.equal(startedAt,'2026-11-02T02:59:00.000Z');
   assert.deepEqual(f.saved?.scheduledRun,{mode:'recent',startedAt,providers:{},transfer:{bytes:130,queries:4,transactions:4}});
   assert.deepEqual(f.saved?.scheduledTransferMonth,{period:'2026-11-01',runs:0,bytes:0,queries:0,transactions:0});
+  assert.deepEqual(f.saved?.scheduledTransferDays,[]);
   sample(60);
  };
  const first=await scheduledProcessing(request(),importEnv,f.deps);
@@ -180,8 +184,11 @@ test('scheduled receipts attribute only this run and count a measured daily samp
   providers:{},transfer:{bytes:195,queries:6,transactions:6},
  });
  assert.deepEqual(f.saved?.scheduledTransferMonth,{period:'2026-11-01',runs:1,bytes:195,queries:6,transactions:6});
+ const recent={date:'2026-11-02',mode:'recent',status:'paused',transfer:{bytes:195,queries:6,transactions:6}};
+ assert.deepEqual(f.saved?.scheduledTransferDays,[recent]);
  await scheduledProcessing(request(),importEnv,f.deps);
  assert.deepEqual(f.saved?.scheduledTransferMonth,{period:'2026-11-01',runs:1,bytes:195,queries:6,transactions:6});
+ assert.deepEqual(f.saved?.scheduledTransferDays,[recent]);
  f.setTime('2026-11-03T02:01:00Z');f.setUsage({...paused(),state:'unavailable'});
  await scheduledProcessing(request(),importEnv,f.deps);
  assert.deepEqual(f.saved?.scheduledRun,{
@@ -189,6 +196,9 @@ test('scheduled receipts attribute only this run and count a measured daily samp
   providers:{},transfer:{bytes:130,queries:4,transactions:4},
  });
  assert.deepEqual(f.saved?.scheduledTransferMonth,{period:'2026-11-01',runs:2,bytes:325,queries:10,transactions:10});
+ assert.deepEqual(f.saved?.scheduledTransferDays,[
+  {date:'2026-11-03',mode:'blocked',status:'paused',transfer:{bytes:130,queries:4,transactions:4}},recent,
+ ]);
  f.setTime('2026-12-01T02:01:00Z');f.setMode('observe');
  const response=await scheduledProcessing(request(),importEnv,f.deps);
  assert.deepEqual(await response.json(),{completed:1,failed:0,waiting:0});
@@ -198,5 +208,111 @@ test('scheduled receipts attribute only this run and count a measured daily samp
   transfer:{bytes:125,queries:4,transactions:4},
  });
  assert.deepEqual(f.saved?.scheduledTransferMonth,{period:'2026-12-01',runs:1,bytes:125,queries:4,transactions:4});
+ assert.deepEqual(f.saved?.scheduledTransferDays,[
+  {date:'2026-12-01',mode:'full',status:'completed',transfer:{bytes:125,queries:4,transactions:4}},
+ ]);
  assert(!JSON.stringify(f.saved).includes('private-handle'));
+});
+
+test('daily samples keep only the last seven UTC dates across gaps and year rollover',async()=>{
+ const f=fixture(),revision=f.deps.revision;
+ let bytes=10;
+ f.deps.revision=async id=>{
+  observeScheduledTransfer(id,{bytes:bytes++,queries:1,transactions:1});
+  return revision(id);
+ };
+ const dates=['2026-12-26','2026-12-28','2026-12-29','2026-12-30','2026-12-31','2027-01-01','2027-01-02','2027-01-03'];
+ for(const date of dates){
+  f.setTime(date+'T02:59:00Z');
+  assert.equal((await scheduledProcessing(request(),env,f.deps)).status,200);
+  if(date==='2027-01-02')assert.equal((f.saved?.scheduledTransferDays as unknown[]).length,6);
+ }
+ const days=dates.slice(1).map((date,index)=>({
+  date,mode:'full',status:'completed',transfer:{bytes:index+11,queries:1,transactions:1},
+ })).reverse();
+ assert.deepEqual(f.saved?.scheduledTransferDays,days);
+ assert(Buffer.byteLength(JSON.stringify(days))<2_000);
+
+ f.setSaved({...f.saved,nextRun:'2027-01-03T02:00:00.000Z'});
+ f.setTime('2027-01-03T03:00:00Z');
+ assert.equal((await scheduledProcessing(request(),env,f.deps)).status,200);
+ assert.deepEqual(f.saved?.scheduledTransferDays,[
+  {...days[0],transfer:{bytes:18,queries:1,transactions:1}},...days.slice(1),
+ ]);
+});
+
+test('daily samples project valid stored entries and preserve unavailable measurement as null',async()=>{
+ const f=fixture();
+ const previous={date:'2026-11-01',mode:'full',status:'completed',transfer:{bytes:5,queries:1,transactions:1}};
+ f.setSaved({nextRun:'2026-11-02T02:00:00.000Z',failures:0,scheduledTransferDays:[
+  {...previous,provider:'private',transfer:{...previous.transfer,sql:'private'}},
+  {...previous,date:'2026-11-00'},
+  {...previous,date:'2026-11-03'},
+  {...previous,date:'2026-10-31',mode:'arbitrary'},
+  {...previous,date:'2026-10-30',status:'arbitrary'},
+  {...previous,date:'2026-10-29',transfer:{...previous.transfer,bytes:Number.MAX_SAFE_INTEGER+1}},
+  {...previous,date:'2026-10-28',transfer:undefined},
+  {...previous,date:'2026-10-27'},
+ ]});
+ assert.equal((await scheduledProcessing(request(),env,f.deps)).status,200);
+ assert.deepEqual(f.saved?.scheduledTransferDays,[
+  {date:'2026-11-02',mode:'full',status:'completed',transfer:null},previous,
+ ]);
+});
+
+test('the UTC start date anchors the full checkpoint and final sample across midnight',async()=>{
+ const f=fixture(),previous={date:'2026-12-25',mode:'recent',status:'paused',transfer:null};
+ const startedAt='2026-12-31T23:59:59.999Z';
+ f.setTime(startedAt);
+ f.setSaved({nextRun:startedAt,failures:0,scheduledRun:{mode:'full',startedAt},scheduledTransferDays:[previous]});
+ f.deps.synchronize=async(_owner,options)=>{
+  assert(await options.beforeStart?.(f.guard));
+  f.setTime('2027-01-01T00:00:00.000Z');
+  const checkpoint=options.scheduledProviderCheckpoint?.('leetcode',{handle:'private',checkedAt:startedAt,outcome:'complete'});
+  assert.deepEqual(checkpoint?.scheduledTransferDays,[previous]);
+  await options.onComplete?.({running:false,changed:false,pending:0,connections:[]},f.guard);
+  return {running:false};
+ };
+ assert.equal((await scheduledProcessing(request(),env,f.deps)).status,200);
+ assert.deepEqual(f.saved?.scheduledTransferDays,[
+  {date:'2026-12-31',mode:'full',status:'completed',transfer:null},previous,
+ ]);
+ assert.deepEqual(f.saved?.scheduledRun,{
+  mode:'full',startedAt:'2026-12-31T23:59:59.998Z',finishedAt:'2027-01-01T00:00:00.000Z',providers:{},transfer:null,
+ });
+});
+
+test('an interrupted recent pass leaves the prior daily samples through its reservation',async()=>{
+ const f=fixture(),stop=new AbortController();
+ const previous=[{date:'2026-11-01',mode:'full',status:'completed',transfer:null}];
+ f.setSaved({nextRun:'2026-11-02T02:00:00.000Z',failures:0,scheduledTransferDays:previous});
+ f.setMode('pause');
+ f.guard.check=()=>stop.signal.throwIfAborted();
+ f.deps.importSubmissions=async()=>{
+  assert.deepEqual(f.saved?.scheduledTransferDays,previous);
+  stop.abort();
+ };
+ const response=await scheduledProcessing(new Request(request(),{signal:stop.signal}),importEnv,f.deps);
+ assert.equal(response.status,503);
+ assert.deepEqual(f.saved?.scheduledTransferDays,previous);
+ assert.equal((f.saved?.scheduledRun as {finishedAt?:string}).finishedAt,undefined);
+});
+
+test('a failed final status save cannot replace an earlier sample during failure bookkeeping',async()=>{
+ const f=fixture(),write=f.deps.write;
+ const previous=[{date:'2026-11-02',mode:'blocked',status:'paused',transfer:null}];
+ f.setSaved({nextRun:'2026-11-02T02:00:00.000Z',failures:0,scheduledTransferDays:previous});
+ f.deps.write=async(...args)=>{
+  if(args[1]==='worker-status'&&args[2].status==='completed')throw new Error('Status write failed');
+  return write(...args);
+ };
+ f.deps.synchronize=async(_owner,options)=>{
+  assert(await options.beforeStart?.(f.guard));
+  try{await options.onComplete?.({running:false,changed:false,pending:0,connections:[]},f.guard);}
+  catch(error){await options.onFailure?.(f.guard);throw error;}
+  throw new Error('Expected final status save to fail');
+ };
+ assert.equal((await scheduledProcessing(request(),env,f.deps)).status,503);
+ assert.equal(f.saved?.status,'retrying');
+ assert.deepEqual(f.saved?.scheduledTransferDays,previous);
 });

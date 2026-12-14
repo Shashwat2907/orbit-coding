@@ -61,6 +61,8 @@ test('an interrupted full scheduled pass retains its committed provider receipts
   const state=workerState(false);state.jobs=[];state.settings.calendars=['https://calendar.invalid/private'];
   const f=await workerStorage(state);try{
     const transfer={bytes:10,queries:1,transactions:1};
+    const previousDay={date:'2026-11-01',mode:'blocked',status:'paused',transfer:{bytes:5,queries:1,transactions:1}};
+    await f.values.write(alice,'worker-status',{nextRun:startedAt,failures:0,scheduledTransferDays:[previousDay]});
     const deps={...f.deps,now:()=>Date.parse(startedAt),revision:async(owner:string)=>{
       observeScheduledTransfer(owner,transfer);return f.deps.revision(owner);
     }};
@@ -78,6 +80,7 @@ test('an interrupted full scheduled pass retains its committed provider receipts
     }});
     assert.equal(receipt?.nextRun,startedAt);assert.equal(receipt?.failures,0);assert.equal(receipt?.lastSuccessAt,undefined);
     assert.deepEqual(receipt?.scheduledTransferMonth,{period:'2026-11-01',runs:0,bytes:0,queries:0,transactions:0});
+    assert.deepEqual(receipt?.scheduledTransferDays,[previousDay]);
     assert.equal(await f.values.read(bob,'worker-status'),null);
 
     const base=(await f.repository.load(alice))!,manual=structuredClone(base);
@@ -94,6 +97,7 @@ test('an interrupted full scheduled pass retains its committed provider receipts
     assert.deepEqual(f.providers,['leetcode','codeforces']);
     assert.deepEqual((final?.scheduledRun as {providers:unknown})?.providers,{});
     assert.deepEqual(final?.scheduledTransferMonth,{period:'2026-11-01',runs:1,...transfer});
+    assert.deepEqual(final?.scheduledTransferDays,[{date:'2026-11-02',mode:'full',status:'completed',transfer},previousDay]);
   }finally{await f.close();}
 });
 

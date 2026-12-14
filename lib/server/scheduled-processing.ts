@@ -1,6 +1,6 @@
 import {timingSafeEqual} from 'node:crypto';
 import {transferPeriod,type DatabaseUsage} from '../domain/database-usage.ts';
-import {addScheduledSample,scheduledMonth,scheduledProviderReceipt,type ScheduledRun} from './scheduled-import-receipt.ts';
+import {addScheduledSample,scheduledMonth,scheduledProviderReceipt,scheduledTransferDays,type ScheduledRun,type ScheduledTransferDayInput} from './scheduled-import-receipt.ts';
 import {measureScheduledTransfer} from './scheduled-transfer.ts';
 import type {SyncGuard} from './sync-runner.ts';
 import {workerConfiguration} from './worker-config.ts';
@@ -52,20 +52,33 @@ export async function scheduledProcessing(request:Request,env:Record<string,stri
   const result=await measureScheduledTransfer(config.owners[0],snapshot=>{
    let latestStatus:Record<string,unknown>|null=null,reservation:Record<string,unknown>|undefined;
    let run:ScheduledRun|undefined,month:ReturnType<typeof scheduledMonth>|undefined;
+   let finalStatusWriteFailed=false;
    const writeStatus=async(owner:string,value:Record<string,unknown>,token:string,final:boolean)=>{
     // Keep the nominal daily window even when Vercel starts late in the hour.
-    const scheduled=nextDailyProcessing(now()),saved=value.status==='paused'&&typeof value.nextRun==='string'?value.nextRun:scheduled;
+    const at=now(),scheduled=nextDailyProcessing(at),saved=value.status==='paused'&&typeof value.nextRun==='string'?value.nextRun:scheduled;
     value={...value,nextRun:Date.parse(saved)>Date.parse(scheduled)?saved:scheduled,
      intervalSeconds:86400,source:'vercel-cron',schedule:'daily',scheduleWindowSeconds:3600};
+    let latestDay:ScheduledTransferDayInput|undefined;
     if(run&&month){
      const transfer=snapshot();
-     value={...value,scheduledRun:{...run,transfer,...(final?{finishedAt:new Date(now()).toISOString()}:{})},
+     // Failure bookkeeping after a rejected final write leaves finalized samples intact.
+     if(final&&!signal.aborted&&value.code!=='timeout'&&!finalStatusWriteFailed){
+      latestDay={date:run.startedAt.slice(0,10),mode:run.mode,status:value.status,transfer};
+     }
+     value={...value,scheduledRun:{...run,transfer,...(final?{finishedAt:new Date(at).toISOString()}:{})},
       scheduledTransferMonth:final&&transfer?addScheduledSample(month,transfer):month};
     }else if(latestStatus){
      const {scheduledRun,scheduledTransferMonth}=latestStatus;
      value={...value,scheduledRun,scheduledTransferMonth};
     }
-    await deps.write(owner,'worker-status',value,token);
+    try{
+     await deps.write(owner,'worker-status',{
+      ...value,scheduledTransferDays:scheduledTransferDays(latestStatus?.scheduledTransferDays,run?Date.parse(run.startedAt):at,latestDay),
+     },token);
+    }catch(error){
+     if(final)finalStatusWriteFailed=true;
+     throw error;
+    }
    };
    return workerTick({...config,intervalMs:86400000},{...deps,
     read:async owner=>{latestStatus=await deps.read(owner);return latestStatus;},
@@ -82,8 +95,10 @@ export async function scheduledProcessing(request:Request,env:Record<string,stri
       if(due){
        const previous=latestStatus?.scheduledRun as {mode?:unknown;startedAt?:unknown}|undefined;
        let startedAt=new Date(start).toISOString();
-       // The start also identifies the run when merging durable checkpoints.
-       if(previous?.mode==='full'&&previous.startedAt===startedAt)startedAt=new Date(start+1).toISOString();
+       // Keep the checkpoint identifier unique without changing its UTC date.
+       if(previous?.mode==='full'&&previous.startedAt===startedAt){
+        startedAt=new Date(start+(startedAt.endsWith('T23:59:59.999Z')?-1:1)).toISOString();
+       }
        run={startedAt,mode:'full',providers:{},transfer:null};
        month=scheduledMonth(latestStatus?.scheduledTransferMonth,transferPeriod(start));
       }
@@ -106,6 +121,7 @@ export async function scheduledProcessing(request:Request,env:Record<string,stri
       nextRun:run.startedAt,failures:0,
       scheduledRun:{...run,providers:{...run.providers,[provider]:scheduledProviderReceipt(check)},transfer:snapshot()},
       scheduledTransferMonth:month,
+      scheduledTransferDays:scheduledTransferDays(latestStatus?.scheduledTransferDays,Date.parse(run.startedAt)),
      }:undefined,
      onProviderObservation:(provider,check)=>{if(run)run.providers[provider]=scheduledProviderReceipt(check);},
     }),
