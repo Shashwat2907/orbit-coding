@@ -1,3 +1,4 @@
+import * as geminiModel from '../lib/domain/gemini-model.ts';
 import * as learningProfile from '../lib/domain/learning-profile.ts';
 import * as sessionGemini from '../lib/server/session-gemini.ts';
 import * as contexts from '../lib/domain/conversation-context.ts';
@@ -216,3 +217,24 @@ test('the model receives the attached excerpt for that turn without automatic at
 });
 
 function coachingReply(coach:typeof import('../lib/server/coach.ts'),state:Parameters<typeof coach.reply>[0],input:Parameters<typeof coach.reply>[2]){return coach.reply(state,'owner',input,'fixture-session-key-no-external-use');}
+
+test('Gemini verifies the available fallback model and only retries a missing unpinned model',async()=>{
+ const key='fixture-session-key-no-external-use';
+ let discoveries=0;
+ const gemini=moduleAt<typeof import('../lib/server/gemini.ts')>('lib/server/gemini.ts',{'../domain/gemini-model':geminiModel},{AbortSignal,URLSearchParams,fetch:async(url:string,options:RequestInit)=>{
+  assert.equal(new URL(url).origin,'https://generativelanguage.googleapis.com');
+  assert.equal(new Headers(options.headers).get('x-goog-api-key'),key);
+  assert.equal(options.redirect,'error');assert.equal(options.cache,'no-store');discoveries++;
+  return Response.json({models:[{name:'models/gemini-3.1-flash-lite',supportedGenerationMethods:['generateContent']}]});
+ }});
+ const state={connections:[]} as unknown as Parameters<typeof gemini.requestGeminiContent>[0];
+ const models:string[]=[];
+ const verified=await gemini.verifyGemini(key);
+ const fallback=await gemini.requestGeminiContent(state,undefined,key,async model=>{
+  models.push(model);return new Response(null,{status:model===verified?200:404});
+ });
+ assert.deepEqual(models,[geminiModel.liteModels[0],verified]);assert.equal(fallback.model,verified);assert.equal(discoveries,2);
+ await gemini.requestGeminiContent(state,undefined,key,async()=>new Response(null,{status:403}));
+ await gemini.requestGeminiContent(state,'operator-selected-model',key,async()=>new Response(null,{status:404}));
+ assert.equal(discoveries,2);
+});
