@@ -1,7 +1,7 @@
 import {constants} from 'node:fs';
 import {mkdir,open,lstat,readdir} from 'node:fs/promises';
 import {resolve,join} from 'node:path';
-import {canonical,digest,evidenceDigest,referencedObjects,validateSnapshot,snapshotCounts} from '../lib/server/migration-snapshot.ts';
+import {canonical,digest,evidenceDigest,referencedObjects,validateSnapshot,snapshotCounts,withoutSavedGemini} from '../lib/server/migration-snapshot.ts';
 
 const maxSnapshot=100_000_000,maxObject=5_000_000;
 /** @returns {never} */
@@ -32,7 +32,7 @@ async function batches(values,operation) {
 /** Local private archive only. A manifest is published only after all bytes and source rows are rechecked. */
 export async function createMigrationArchive({directory,readSnapshot,readObject}) {
   const root=resolve(directory);await mkdir(root,{mode:0o700});await mkdir(join(root,'objects'),{mode:0o700});
-  const snapshot=validateSnapshot(await readSnapshot()),snapshotBytes=Buffer.from(canonical(snapshot)+'\n');
+  const snapshot=withoutSavedGemini(validateSnapshot(await readSnapshot())),snapshotBytes=Buffer.from(canonical(snapshot)+'\n');
   if(snapshotBytes.byteLength>maxSnapshot)fail();
   const references=referencedObjects(snapshot),objects=[],saved=new Set();
   await writePrivate(join(root,'snapshot.json'),snapshotBytes);
@@ -43,13 +43,13 @@ export async function createMigrationArchive({directory,readSnapshot,readObject}
     objects.push({sourceKey,sha256,bytes:bytes.byteLength,contentType:sourceKey.startsWith(snapshot.owner+'/replay/')?'application/json':'text/plain'});
   });
   const sourceDigest=evidenceDigest(snapshot);
-  if(sourceDigest!==evidenceDigest(validateSnapshot(await readSnapshot())))fail();
+  if(sourceDigest!==evidenceDigest(withoutSavedGemini(validateSnapshot(await readSnapshot()))))fail();
   // Legacy code keys can be mutable. A second byte pass catches changes during export.
   await batches(objects,async row=>{
     const bytes=await readObject(row.sourceKey);
     if(!(bytes instanceof Uint8Array)||bytes.byteLength!==row.bytes||digest(bytes)!==row.sha256)fail();
   });
-  if(sourceDigest!==evidenceDigest(validateSnapshot(await readSnapshot())))fail();
+  if(sourceDigest!==evidenceDigest(withoutSavedGemini(validateSnapshot(await readSnapshot()))))fail();
   objects.sort((a,b)=>a.sourceKey.localeCompare(b.sourceKey));
   const manifest={format:'orbit-private-archive',version:1,createdAt:new Date().toISOString(),snapshotSha256:digest(snapshotBytes),sourceDigest,objects,
     sourceStableDuringRead:true,writersPaused:false,ownerMappingVerified:false,readyForCutover:false};

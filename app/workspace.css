@@ -656,8 +656,11 @@ button{transition:background-color 120ms,color 120ms,border-color 120ms;filter:n
 .review-overview h2,.review-overview p { margin:0; }
 .review-overview .section-header { display:flex; align-items:start; justify-content:space-between; flex-wrap:wrap; gap:8px 16px; }
 .review-overview .section-header .quiet-note { margin-top:4px; }
-.review-observation-summary,.review-observation-detail { display:grid; gap:6px; }
-.review-observation-detail { padding-bottom:7px; }
+.review-observation-summary { display:grid; gap:8px; min-width:0; overflow-wrap:anywhere; }
+.review-observation-summary .button { min-height:44px; max-width:100%; text-align:start; white-space:normal; }
+.review-observation-records { display:grid; gap:6px; margin:8px 0; padding:0; list-style:none; }
+.review-observation-records li { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:8px; }
+.review-observation-records li > span { color:var(--muted); font-size:13px; }
 .review-evidence-disclosure > p,.review-evidence-disclosure > button { margin-bottom:8px; text-align:start; }
 .review-evidence-disclosure .text-button { min-height:36px; text-align:start; }
 .review-snapshot-metrics { display:flex; flex-wrap:wrap; gap:12px 24px; margin:0; }

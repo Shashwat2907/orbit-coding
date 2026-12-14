@@ -34,7 +34,7 @@ export function deviceCors(request:Request,response:Response,appOrigin:string|un
  if(origin&&(/^chrome-extension:\/\/[a-p]{32}$/.test(origin)||firefoxExtensionOrigin.test(origin)||safariExtensionOrigin.test(origin))){
   response.headers.set('Access-Control-Allow-Origin',origin);
   response.headers.append('Vary','Origin');
-  response.headers.set('Access-Control-Allow-Headers','Authorization,Content-Type,X-Orbit-Owner');
+  response.headers.set('Access-Control-Allow-Headers','Authorization,Content-Type,X-Orbit-Owner,X-Orbit-Gemini-Key');
   response.headers.set('Access-Control-Allow-Methods','POST,OPTIONS');
  }
  response.headers.set('Cache-Control','private, no-store');

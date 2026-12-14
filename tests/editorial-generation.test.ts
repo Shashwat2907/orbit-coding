@@ -1,3 +1,4 @@
+import * as sessionGemini from '../lib/server/session-gemini.ts';
 import * as generation from '../lib/domain/editorial-generation.ts';
 import * as grounding from '../lib/domain/review-grounding.ts';
 import {attemptTarget} from '../lib/domain/attempt-target.ts';
@@ -22,15 +23,15 @@ const state=()=>({settings:{aiConsent:true},connections:[],aiUsage:{date:today()
 function reviewer(response:unknown,status=200,source:string|Record<string,string>=code,metadata:Record<string,unknown>={}){
  const calls:Record<string,unknown>[]=[];
  const modules:Record<string,unknown>={
-  '../domain/editorial-generation':generation,'../domain/learning-evidence':evidence,'./gemini':{coachingModel:()=> 'fixture'},'./credentials':{config:async()=>({GEMINI_API_KEY:'isolated-test-key'})},
-  './store':{readCode:async(owner:string,key:string)=>{assert.equal(owner,'owner');assert(key.startsWith('owner/'));if(typeof source==='string'){assert.equal(key,'owner/a.cpp');return source;}assert(Object.hasOwn(source,key));return source[key];}},
+  '../domain/editorial-generation':generation,'../domain/learning-evidence':evidence,'./gemini':{coachingModel:()=> 'fixture',requestGeminiContent:async(_state:unknown,_configured:unknown,_key:string,send:(model:string)=>Promise<Response>)=>({model:'fixture',response:await send('fixture')})},'./credentials':{config:async()=>({GEMINI_API_KEY:'isolated-test-key'})},
+  './session-gemini':sessionGemini,'./store':{environment:()=>({}),readCode:async(owner:string,key:string)=>{assert.equal(owner,'owner');assert(key.startsWith('owner/'));if(typeof source==='string'){assert.equal(key,'owner/a.cpp');return source;}assert(Object.hasOwn(source,key));return source[key];}},
   './capture':{canonical:problemIdentity},'./coach':{redact:(text:string)=>text},'../domain/planning':{today},
   '../domain/attempt-review':schema,'../domain/ai-queue':queue,'../domain/ai-budget.mjs':budget,
   '../domain/editorial-quality':quality,'../domain/editorial-prompt':{submissionReviewPrompt},'../domain/review-grounding':grounding,'../domain/attempt-target':{attemptTarget},'../domain/editorial-references':references,
  };
  const output=ts.transpileModule(readFileSync('lib/server/submission-review.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
  const context=vm.createContext({exports:{},require:(name:string)=>{if(!(name in modules))throw new Error('Unexpected dependency '+name);return modules[name];},AbortSignal,Date,JSON,crypto,fetch:async(url:string,options:{body:string})=>{assert.match(url,/generativelanguage.googleapis.com/);calls.push(JSON.parse(options.body));return {ok:status===200,status,json:async()=>({...metadata,candidates:[{content:{parts:[{text:JSON.stringify(response)}]}}]})};}});
- vm.runInContext(output,context);return {review:context.exports.reviewSubmission as (s:Workspace,owner:string,id:string)=>Promise<void>,calls};
+ vm.runInContext(output,context);const review=context.exports.reviewSubmission as typeof import('../lib/server/submission-review.ts').reviewSubmission;return {review:(state:Workspace,owner:string,id:string,lifecycle?:Parameters<typeof review>[4])=>review(state,owner,id,'fixture-session-key-no-external-use',lifecycle),calls};
 }
 test('provider output with reference stubs never replaces an existing review or personal edition',async()=>{
  const s=state(),old={...generated(),generatedAt:'old',evidenceIds:['a']} as AttemptReview;s.attempts[0].review=old;s.problems[0].editorialEdits={a:{text:'My explanation',version:2,updatedAt:'before'}};
@@ -46,7 +47,7 @@ test('wrong reference signatures and blank explanations fail before publication'
  for(const kind of ['signature','blank']){const s=state(),result=generated();if(kind==='signature')result.editorial[0].cpp='int other(int n){return n*2;}';else result.uncertainty='';const f=reviewer(result);await assert.rejects(f.review(s,'owner','a'),/incomplete/);assert.equal(s.attempts[0].review,undefined);assert.equal(s.insights.length,0);}
 });
 test('exhausted analysis budget stops before a provider request and keeps existing evidence',async()=>{
- const s=state();s.aiUsage={date:today(),count:30,operations:{analysis:30}};const f=reviewer(generated());await assert.rejects(f.review(s,'owner','a'),/budget/);assert.equal(f.calls.length,0);assert.equal(s.aiUsage.count,30);
+ const s=state();s.aiUsage={date:today(),count:30,operations:{analysis:30}};const f=reviewer(generated());await assert.rejects(f.review(s,'owner','a'),/allowance/);assert.equal(f.calls.length,0);assert.equal(s.aiUsage.count,30);
 });
 test('quota exhaustion remains a deferred condition rather than publishing a partial editorial',async()=>{
  const s=state(),f=reviewer({},429);await assert.rejects(f.review(s,'owner','a'),queue.DeferredAiError);assert.equal(s.attempts[0].review,undefined);assert.equal(s.insights.length,0);
@@ -82,7 +83,7 @@ test('provider quota failures have a receipt but never invent token counts',asyn
 });
 
 test('failed reservation rolls back the unsent receipt and allowance',async()=>{
- const s=state(),f=reviewer(generated());const run=f.review as (s:Workspace,owner:string,id:string,lifecycle:unknown)=>Promise<void>;
+ const s=state(),f=reviewer(generated());const run=f.review;
  await assert.rejects(run(s,'owner','a',{beforeRequest:async()=>{assert.equal(s.attempts[0].editorialGenerations?.[0].outcome,'requesting');throw new Error('Reservation rejected');}}),/Reservation rejected/);
  assert.equal(f.calls.length,0);assert.equal(s.aiUsage.count,0);assert.equal(s.attempts[0].editorialGenerations,undefined);
 });

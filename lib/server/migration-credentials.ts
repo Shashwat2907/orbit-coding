@@ -5,7 +5,7 @@ export async function verifyMigrationCredentials(snapshot:MigrationSnapshot,enco
   const sealed=snapshot.root.metadata._credentials;
   if(sealed===undefined)return {sealedCredentials:0,decryptionVerified:true};
   if(!sealed||typeof sealed!=='object'||Array.isArray(sealed))throw new Error('Invalid sealed credential metadata.');
-  const values=Object.values(sealed);if(!values.length)return {sealedCredentials:0,decryptionVerified:true};
+  const values=Object.entries(sealed).flatMap(([name,value])=>name==='GEMINI_API_KEY'?[]:[value]);if(!values.length)return {sealedCredentials:0,decryptionVerified:true};
   try {
     if(!encodedKey||!/^[A-Za-z0-9+/]{43}=$/.test(encodedKey))throw new Error('Missing key.');
     const raw=Buffer.from(encodedKey,'base64');if(raw.byteLength!==32)throw new Error('Invalid key.');

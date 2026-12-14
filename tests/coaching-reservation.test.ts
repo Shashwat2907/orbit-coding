@@ -1,3 +1,4 @@
+import * as sessionGemini from '../lib/server/session-gemini.ts';
 import * as contexts from '../lib/domain/conversation-context.ts';
 import * as dsaWorkspace from '../lib/domain/dsa-workspace.ts';
 import * as attachments from '../lib/server/chat-attachments.ts';
@@ -14,19 +15,21 @@ import * as threads from '../lib/domain/coaching-thread.ts';
 import * as chats from '../lib/domain/chat-library.ts';
 import {MissingCodeError} from '../lib/server/code-unavailable.ts';
 import type {Workspace} from '../lib/domain/types';
+import {HttpError} from '../lib/server/http-error.ts';
+const sessionKey='fixture-session-key-no-external-use';
 async function fixture() {
  let authorizations=0,projections=0;
  const state=workerState(false);state.jobs=[];state.messages=[];const f=await workerStorage(state);
  const dependencies={
-  '../domain/conversation-context':contexts,'@/lib/domain/ai-budget.mjs':budget,'@/lib/domain/ai-queue':queue,'@/lib/domain/coaching-thread':threads,
+  './session-gemini':sessionGemini,'../domain/conversation-context':contexts,'@/lib/domain/ai-budget.mjs':budget,'@/lib/domain/ai-queue':queue,'@/lib/domain/coaching-thread':threads,
   '@/lib/server/store':f.store,'@/lib/server/credentials':{publicState:(s:Workspace)=>{projections++;const copy=structuredClone(s);delete copy._credentials;return copy;}},
   '@/lib/server/coach':f.coach,'./chat-attachments':attachments,'@/lib/server/synchronization':f.sync,'zod':{z},
-  '@/lib/server/http':{version:z.number().int().positive(),owner:async()=>{authorizations++;return alice;},body:(r:Request)=>r.json(),json:(v:unknown)=>Response.json(v),endpoint:async(run:()=>Promise<Response>)=>{try{return await run();}catch(error){return Response.json({error:String(error)},{status:error instanceof f.store.Conflict?409:422});}}},
+  '@/lib/server/http':{version:z.number().int().positive(),owner:async()=>{authorizations++;return alice;},body:(r:Request)=>r.json(),json:(v:unknown)=>Response.json(v),endpoint:async(run:()=>Promise<Response>)=>{try{return await run();}catch(error){return Response.json({error:String(error)},{status:error instanceof f.store.Conflict?409:error instanceof HttpError?error.status:422});}}},
  };
  const service=moduleAt<typeof import('../lib/server/coaching-request.ts')>('lib/server/coaching-request.ts',dependencies,{AbortController,AbortSignal,ReadableStream});
  const route=moduleAt<typeof import('../app/api/coach/route.ts')>('app/api/coach/route.ts',{...dependencies,'@/lib/server/coaching-request':service,'@/lib/server/code-unavailable':{MissingCodeError}});
  const device=moduleAt<typeof import('../app/api/extension/device/[operation]/route.ts')>('app/api/extension/device/[operation]/route.ts',{...dependencies,'@/lib/server/coaching-request':service,'@/lib/server/capture-request':{},'@/lib/server/voice':{},'@/lib/server/speech':{},'@/app/api/capture/profile/route':{},'@/app/api/editor/route':{},'@/lib/domain/chat-library':{},'@/lib/server/device-access':{corsDeviceResponse:(_r:Request,response:Response)=>response},'@/lib/server/transfer-context':transferContext});
- return {...f,counts:()=>({authorizations,projections}),deviceSend:(input:Record<string,unknown>={},owner=alice)=>device.POST(new Request('http://orbit.invalid/api/extension/device/coaching',{method:'POST',headers:{'X-Orbit-Owner':owner},body:JSON.stringify({text:'Help me reason about the boundary.',intent:'hint',...input})}),{params:Promise.resolve({operation:'coaching'})}),send:(input:Record<string,unknown>={},stream=false)=>route.POST(new Request('http://orbit.invalid/api/coach',{method:'POST',headers:stream?{Accept:'application/x-ndjson'}:{},body:JSON.stringify({text:'Help me reason about the boundary.',intent:'hint',...input})}))};
+ return {...f,counts:()=>({authorizations,projections}),deviceSend:(input:Record<string,unknown>={},owner=alice)=>device.POST(new Request('http://orbit.invalid/api/extension/device/coaching',{method:'POST',headers:{'X-Orbit-Owner':owner,[sessionGemini.geminiKeyHeader]:sessionKey},body:JSON.stringify({text:'Help me reason about the boundary.',intent:'hint',...input})}),{params:Promise.resolve({operation:'coaching'})}),send:(input:Record<string,unknown>={},stream=false,key:string|null=sessionKey)=>route.POST(new Request('http://orbit.invalid/api/coach',{method:'POST',headers:{...(stream?{Accept:'application/x-ndjson'}:{}),...(key?{[sessionGemini.geminiKeyHeader]:key}:{})},body:JSON.stringify({text:'Help me reason about the boundary.',intent:'hint',...input})}))};
 }
 test('interactive coaching persists its allowance before inference and counts it once after saving the reply',async()=>{
  const f=await fixture();try {
@@ -237,5 +240,31 @@ test('a screenshot reaches Gemini, stays out of stored records, and retries with
   assert.equal((await f.send(payload)).status,200);
   assert.equal(f.requests.length,2);
   assert.equal((await f.send({attachment:{...attachment,type:'application/pdf'}})).status,422);
+ }finally{await f.close();}
+});
+
+test('a missing key preserves the draft before a write and a rejected key permits the same request ID to recover',async()=>{
+ const f=await fixture();try{
+  const requestId=crypto.randomUUID();
+  assert.equal((await f.send({requestId},false,null)).status,428);
+  assert.equal((await f.repository.load(alice))!.messages.length,0);
+  f.stateControl.response=()=>new Response(sessionKey,{status:403});
+  const rejected=await (await f.send({requestId})).text();assert.match(rejected,/403/);assert(!rejected.includes(sessionKey));
+  f.stateControl.response=undefined;
+  assert.equal((await f.send({requestId})).status,200);
+  const saved=(await f.repository.load(alice))!;
+  assert.equal(saved.messages.length,2);assert.equal(saved.jobs.length,1);assert.equal(saved.jobs[0].status,'done');
+  assert(!JSON.stringify(saved).includes(sessionKey));
+ }finally{await f.close();}
+});
+
+test('coaching redacts a key echoed in consecutive provider events before streaming or saving it',async()=>{
+ const f=await fixture();try{
+  const event=(text:string,finishReason?:string)=>'data: '+JSON.stringify({candidates:[{content:{parts:[{text}]},finishReason}]})+'\n\n';
+  f.stateControl.response=()=>new Response(event('Prefix '+sessionKey.slice(0,10))+event(sessionKey.slice(10)+' suffix','STOP'));
+  const raw=await (await f.send({},true)).text();assert(!raw.includes(sessionKey));
+  const events=raw.trim().split('\n').map(line=>JSON.parse(line));
+  assert.equal(events.filter(event=>event.type==='delta').map(event=>event.text).join(''),'Prefix [private] suffix');
+  assert.equal((await f.repository.load(alice))!.messages.at(-1)?.text,'Prefix [private] suffix');
  }finally{await f.close();}
 });

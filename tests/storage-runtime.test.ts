@@ -5,7 +5,7 @@ import {workspaceSearchEntries} from '../lib/domain/search.ts';
 import {contestReviewsSchema} from '../lib/domain/contest-review.ts';
 import {changePracticeReview,practiceEditSchema,practiceReview,practiceReviewsSchema} from '../lib/domain/practice-schedule.ts';
 import {problemIdentity} from '../lib/domain/problem-history.ts';
-import {learningAttempt} from '../lib/domain/learning-evidence.ts';
+import {learningAttempt,recentWorkspaceAttempts,recentWorkspaceSessions} from '../lib/domain/learning-evidence.ts';
 import {MissingCodeError} from '../lib/server/code-unavailable.ts';
 import {retireSheets} from '../lib/domain/retired-integrations.ts';
 import {developmentLinksSchema,developmentOutcome,linkDevelopment} from '../lib/domain/development.ts';
@@ -55,7 +55,7 @@ async function fixture() {
     editingActivityVersions:services.workspace.editingActivityVersions.bind(services.workspace)};
   const store=moduleAt<typeof import('../lib/server/store.ts')>('lib/server/store.ts',{'@/lib/server/runtime':{environment:()=>({})},'@/lib/server/storage-services':storage,
     '../domain/retired-integrations':{retireSheets},'./sync-fence':syncFence,'../domain/search':{indexWorkspace},'../domain/review':{deriveInsights},'@/lib/server/initial-workspace':{initialWorkspace},'../domain/company-tags':{enrichCompanies}});
-  const credentials=moduleAt<typeof import('../lib/server/credentials.ts')>('lib/server/credentials.ts',{'./capture-receipt.ts':{captureReceiptKey:'_captureReceipt'},'../domain/problem-history':{problemIdentity},'../domain/learning-evidence':{learningAttempt},'../domain/retired-integrations':{retireSheets},'../domain/review':{deriveInsights},'../domain/search':{workspaceSearchEntries},'../domain/attempt-target':{associatedInsights},'./store':store,'@/lib/server/provider-defaults':{providerDefaults:()=>({})}});
+  const credentials=moduleAt<typeof import('../lib/server/credentials.ts')>('lib/server/credentials.ts',{'./capture-receipt.ts':{captureReceiptKey:'_captureReceipt'},'../domain/problem-history':{problemIdentity},'../domain/learning-evidence':{learningAttempt,recentWorkspaceAttempts,recentWorkspaceSessions},'../domain/retired-integrations':{retireSheets},'../domain/review':{deriveInsights},'../domain/search':{workspaceSearchEntries},'../domain/attempt-target':{associatedInsights},'./store':store,'@/lib/server/provider-defaults':{providerDefaults:()=>({})}});
   const backup=moduleAt<typeof import('../lib/server/backup.ts')>('lib/server/backup.ts',{'./capture-receipt.ts':{captureReceiptKey:'_captureReceipt'},'@/lib/domain/conversation-context':contexts,'@/lib/domain/coaching-thread':threads,'@/lib/domain/github-projects':{githubProjectsSchema},'@/lib/domain/development':{developmentLinksSchema,developmentOutcome},'@/lib/domain/resource-learning':{learningUnitSchema,savedResourceSchema,resourceUrl,taskResourceKind},'@/lib/domain/review-feedback':{reviewFeedbackSchema},'@/lib/domain/revision-lists':{revisionListsSchema},'@/lib/domain/practice-schedule':{practiceReviewsSchema},'@/lib/domain/contest-review':{contestReviewsSchema},'zod':{z},'./store':store,'./editing-restore':restore,'@/lib/server/storage-services':storage,'./credentials':credentials,'./code-unavailable.ts':{MissingCodeError}});
   class HttpError extends Error {status:number;constructor(status:number,message:string){super(message);this.status=status;}}
   const history=moduleAt<typeof import('../app/api/history/route.ts')>('app/api/history/route.ts',{'zod':{z},'@/lib/server/storage-services':storage,
@@ -81,13 +81,14 @@ test('native storage supports save, reopen, paged route history and private code
     state.attempts=['a','b'].map(id=>({id,provider:'leetcode',providerId:id,problemUrl:'https://leetcode.com/problems/two-sum/',
       title:'Two Sum',verdict:'Accepted',timestamp:'2026-10-15T10:00:00Z',language:'cpp',assistance:'Unknown',codeKey:id==='a'?first:changed}));
     state.chatTitles={'chat:one':'Keep this title'};
-    state._credentials={GEMINI_API_KEY:'sealed-test-metadata'};
+    state._credentials={GEMINI_API_KEY:'sealed-retired-key',CODEFORCES_API_KEY:'sealed-test-metadata'};
     state._extensionDevices=[{id:'device',extensionId:'extension',expiresAt:123}];
     await f.store.save(owner,state,1,'Captured work');
     const current:Workspace=await f.store.load(owner);
     assert.equal(current.revision,2);assert.equal(current.attempts.length,2);
     assert.equal(current.chatTitles?.['chat:one'],'Keep this title');
-    assert.equal(current._credentials?.GEMINI_API_KEY,'sealed-test-metadata');
+    assert.equal(current._credentials?.GEMINI_API_KEY,undefined);
+    assert.equal(current._credentials?.CODEFORCES_API_KEY,'sealed-test-metadata');
     assert.equal((await f.store.load(other)).attempts.length,0);assert.equal((await f.store.load(other)).githubProjects,undefined);
     const response=await f.history.GET(new Request('http://orbit.invalid/api/history?kind=attempts&limit=1'));
     const pageSchema=z.object({records:z.array(z.object({id:z.string()})),next:z.string().nullable()});
@@ -172,7 +173,7 @@ test('native backup and restore preserve code, allow empty setup, and retain cur
     assert.equal(practiceReview(restored,bookmarked)?.due,'2026-10-22');
     await assert.rejects(f.backup.restoreBackup(owner,current,{...archive,workspace:{...archive.workspace,practiceReviews:{[problemIdentity(bookmarked.url)]:{...practiceReview(restored,bookmarked),due:'2026-02-30'}}}}),/date/i);
     assert.equal(Object.values(restored.reviewFeedback||{})[0].correction,'Preserve my review correction');
-    assert.equal(restored._credentials?.GEMINI_API_KEY,'sealed-current');assert.equal(restored._credentials?.GITHUB_TOKEN,'sealed-archived-github');assert.equal(restored._extensionDevices?.[0].id,'current-device');
+    assert.equal(restored._credentials?.GEMINI_API_KEY,undefined);assert.equal(restored._credentials?.GITHUB_TOKEN,'sealed-archived-github');assert.equal(restored._extensionDevices?.[0].id,'current-device');
     await f.store.save(owner,restored,3,'Restore archive');
     const final:Workspace=await f.store.load(owner);
     assert.equal(await f.store.readCode(owner,final.attempts[0].codeKey),'int answer = 42;');

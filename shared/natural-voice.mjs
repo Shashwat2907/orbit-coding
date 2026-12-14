@@ -38,8 +38,8 @@ export function naturalVoice({request,warmup,onNotice,fallback=browserSpeak,make
  }
  return {speak,prepareSpeech,cancelSpeech,disposeSpeech};
 }
-export async function requestSpeech(payload,signal){
- const r=await fetch('/api/speech',{method:'POST',headers:{'Content-Type':'application/json',...('text' in payload?{Accept:'application/x-ndjson'}:{})},body:JSON.stringify(payload),signal});
+export async function requestSpeech(payload,signal,headers={}){
+ const r=await fetch('/api/speech',{method:'POST',headers:{'Content-Type':'application/json',...('text' in payload?{Accept:'application/x-ndjson'}:{}),...headers},body:JSON.stringify(payload),signal,redirect:'error'});
  if(r.ok&&r.headers.get('Content-Type')?.startsWith('application/x-ndjson'))return {ok:true,audioStream:speechChunks(r,signal)};
  const data=await r.json();
  if(!r.ok)throw new Error(data.error||'Natural voice is unavailable.');return data;

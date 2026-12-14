@@ -1,7 +1,7 @@
 import {endpoint,owner,json,body} from '@/lib/server/http';
 import {synchronize} from '@/lib/server/synchronization';
-import {transcribe} from '@/lib/server/voice';
-import {synthesize,streamSpeech} from '@/lib/server/speech';
+import {voiceRequest} from '@/lib/server/voice';
+import {speechRequest} from '@/lib/server/speech';
 import {load} from '@/lib/server/store';
 import {captureRequest} from '@/lib/server/capture-request';
 import {POST as profile} from '@/app/api/capture/profile/route';
@@ -18,8 +18,8 @@ export async function POST(r:Request,{params}:{params:Promise<{operation:string}
   const deliver=async()=>{const id=await owner(r,true);
   if(operation==='capture')return captureRequest(r,id,true);
   if(operation==='sync')return json({ok:true,...await synchronize(id,{signal:r.signal,skipIdle:true,source:'device'})});
-  if(operation==='voice')return json(await transcribe(id,await body(r)));
-  if(operation==='speech'){const value=await body(r);return r.headers.get('Accept')==='application/x-ndjson'?streamSpeech(id,value,r.signal):json(await synthesize(id,value));}
+  if(operation==='voice')return voiceRequest(r,id);
+  if(operation==='speech')return speechRequest(r,id);
   if(operation==='thread'){const b=await body(r);if(typeof b.conversationId!=='string'||b.conversationId.length>180||b.before!==undefined&&typeof b.before!=='string')throw new Error('Invalid conversation.');const s=await load(id),page=conversationPage(s.messages,b.conversationId,b.before);return json({ok:true,...page,messages:page.messages.map(m=>({id:m.id,role:m.role,text:m.text,intent:m.intent,timestamp:m.timestamp,pending:m.pending}))});}
   if(operation==='context'){const s=await load(id);return json({ok:true,ownerId:id,leetcodeHandle:s.identity?.handles.leetcode,theme:s.settings.theme});}
   if(operation==='coaching')return coachingRequest(r,id,true);

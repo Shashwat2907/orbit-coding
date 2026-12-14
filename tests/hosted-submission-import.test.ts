@@ -101,7 +101,7 @@ test('a full public head refresh uses compact SQL and preserves private metadata
   assert.equal(cf.lastSync,original.lastSync);
   assert.equal(cf.submissionCheck?.history,'traversed');
   assert.equal(cf.submissionCheck?.returned,100);
-  assert.deepEqual(current._credentials,f.state._credentials);
+  assert.deepEqual(current._credentials,{CODEFORCES_API_KEY:f.state._credentials!.CODEFORCES_API_KEY});
   assert.deepEqual(current.messages,f.state.messages);
   assert.deepEqual(current.jobs,f.state.jobs);
   assert.deepEqual((await f.repository.load(bob))!.attempts.map(a=>a.id),['other-owner']);

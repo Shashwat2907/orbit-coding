@@ -47,7 +47,7 @@ test('timed-out provider work retains earlier checkpoints, saves retry status, r
     const available=await f.leases.acquire(alice);assert(available);await f.leases.release(alice,available);
     f.stateControl.onProvider=undefined;
     assert.equal((await workerTick({owners:[alice],intervalMs:15000},{...f.deps,now:()=>Date.now()+60000},signal())).completed,1);
-    assert.deepEqual(f.requests,['coaching']);assert.equal((await f.repository.load(alice))!.messages.filter(m=>m.role==='assistant').length,1);
+    assert.deepEqual(f.requests,[]);assert.equal((await f.repository.load(alice))!.messages.filter(m=>m.role==='assistant').length,0);
   }finally{await f.close();}
 });
 
@@ -98,20 +98,6 @@ test('an interrupted full scheduled pass retains its committed provider receipts
     assert.deepEqual((final?.scheduledRun as {providers:unknown})?.providers,{});
     assert.deepEqual(final?.scheduledTransferMonth,{period:'2026-11-01',runs:1,...transfer});
     assert.deepEqual(final?.scheduledTransferDays,[{date:'2026-11-02',mode:'full',status:'completed',transfer},previousDay]);
-  }finally{await f.close();}
-});
-
-test('timeout during inference preserves its durable claim and allowance for a bounded later retry',async()=>{
-  const f=await workerStorage(workerState(false));try{
-    let reached=false;f.stateControl.onRequest=async(_kind,signal)=>{reached=true;await waitForAbort(signal);};
-    const deps={...f.deps,synchronize:(owner:string,options:Parameters<typeof f.sync.synchronize>[1])=>f.sync.synchronize(owner,{...options,timeoutMs:500})};
-    assert.equal((await workerTick({owners:[alice],intervalMs:15000},deps,signal())).failed,1);assert(reached);
-    const saved=(await f.repository.load(alice))!;assert.equal(saved.jobs[0].status,'running');assert.equal(saved.aiUsage.operations?.coaching,1);assert(saved.activeCoachRequest);
-    assert.equal(saved.messages.filter(m=>m.role==='assistant').length,0);
-    const expired=structuredClone(saved);expired.jobs[0].nextAt=new Date(0).toISOString();expired.activeCoachRequest!.expiresAt=new Date(0).toISOString();
-    assert(await f.repository.commit(alice,expired,saved.revision));f.stateControl.onRequest=undefined;
-    assert.equal((await workerTick({owners:[alice],intervalMs:15000},{...f.deps,now:()=>Date.now()+60000},signal())).completed,1);
-    const complete=(await f.repository.load(alice))!;assert.equal(complete.jobs[0].status,'done');assert.equal(complete.aiUsage.operations?.coaching,2);assert.equal(complete.messages.filter(m=>m.role==='assistant').length,1);
   }finally{await f.close();}
 });
 

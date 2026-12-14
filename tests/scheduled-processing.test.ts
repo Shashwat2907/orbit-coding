@@ -17,9 +17,9 @@ function fixture(){
  const deps:ScheduledDependencies={now:()=>time,log:event=>logs.push(event),revision:async id=>{assert.equal(id,owner);reads++;return 1;},read:async()=>saved,
   write:async(id,key,value,token)=>{assert.equal(id,owner);assert.equal(token,guard.token);if(key==='worker-status')saved=value;},
   synchronize:async(id,options)=>{
-   assert.equal(id,owner);assert.equal(options.timeoutMs,150000);assert.equal(options.analysisBatch,3);
+   assert.equal(id,owner);assert.equal(options.timeoutMs,150000);assert(!Object.hasOwn(options,'analysisBatch'));
    if(!await options.beforeStart?.(guard))return {running:true};calls++;
-   if(mode==='fail'){await options.onFailure?.(guard,{stage:'analysis',code:'unavailable'});throw new Error('Do not expose provider content or secrets');}
+   if(mode==='fail'){await options.onFailure?.(guard,{stage:'provider refresh',code:'unavailable'});throw new Error('Do not expose provider content or secrets');}
    if(mode==='pause'){
     try{await options.onDeferred?.(guard,usage??paused());}
     catch(error){await options.onFailure?.(guard,{stage:'deferred processing',code:'unavailable'});throw error;}

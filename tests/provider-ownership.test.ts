@@ -1,7 +1,7 @@
 import * as submissionHead from '../lib/server/provider-submission-head.ts';
 import {workspaceSearchEntries} from '../lib/domain/search.ts';
 import {problemIdentity} from '../lib/domain/problem-history.ts';
-import {learningAttempt} from '../lib/domain/learning-evidence.ts';
+import {learningAttempt,recentWorkspaceAttempts,recentWorkspaceSessions} from '../lib/domain/learning-evidence.ts';
 import {retireSheets} from '../lib/domain/retired-integrations.ts';
 import {deriveInsights} from '../lib/domain/review.ts';
 import {test} from 'node:test';
@@ -92,12 +92,15 @@ test('native credentials exclude global personal keys while preserving each user
   assert.equal(legacyDefaults(env).GITHUB_TOKEN,'global-personal-token');
   const credentials=moduleAt<typeof import('../lib/server/credentials.ts')>('lib/server/credentials.ts',{
     './capture-receipt.ts':{captureReceiptKey:'_captureReceipt'},
-    '../domain/problem-history':{problemIdentity},'../domain/learning-evidence':{learningAttempt},'../domain/retired-integrations':{retireSheets},'../domain/review':{deriveInsights},'../domain/search':{workspaceSearchEntries},'../domain/attempt-target':{associatedInsights},'./store':{environment:()=>env},'@/lib/server/provider-defaults':{providerDefaults},
+    '../domain/problem-history':{problemIdentity},'../domain/learning-evidence':{learningAttempt,recentWorkspaceAttempts,recentWorkspaceSessions},'../domain/retired-integrations':{retireSheets},'../domain/review':{deriveInsights},'../domain/search':{workspaceSearchEntries},'../domain/attempt-target':{associatedInsights},'./store':{environment:()=>env},'@/lib/server/provider-defaults':{providerDefaults},
   },{atob,btoa});
   const first=initialWorkspace(),second=initialWorkspace();
   assert.deepEqual(JSON.parse(JSON.stringify(await credentials.config(first))),{GEMINI_MODEL:'model-preference'});
-  first._credentials={GEMINI_API_KEY:await credentials.seal('first-user-owned-key')};
-  assert.equal((await credentials.config(first)).GEMINI_API_KEY,'first-user-owned-key');
+  first._credentials={GEMINI_API_KEY:await credentials.seal('retired-user-key'),CODEFORCES_API_KEY:await credentials.seal('first-user-owned-key')};
+  assert.equal(credentials.credentialKeys.has('GEMINI_API_KEY'),false);
+  assert.equal((await credentials.config(first)).GEMINI_API_KEY,undefined);
+  assert.equal((await credentials.config(first)).CODEFORCES_API_KEY,'first-user-owned-key');
+  assert.equal((await credentials.config(second)).CODEFORCES_API_KEY,undefined);
   assert.equal((await credentials.config(second)).GEMINI_API_KEY,undefined);
   assert.equal((await credentials.config(first)).ORBIT_DATABASE_URL,undefined);
 });
@@ -119,7 +122,7 @@ test('connection setup still saves owned coding handles and retires GitHub write
     '@/lib/server/store':{load:async()=>structuredClone(state),save:async(owner:string,next:Workspace,revision:number)=>{assert.equal(owner,'account-A');assert.equal(revision,state.revision);next.revision++;state=next;return next;},environment:()=>({})},
     '@/lib/server/credentials':{credentialKeys:new Set(['GITHUB_TOKEN']),seal:()=>{throw new Error('No replacement key should be sealed.');},publicState:(s:Workspace)=>{const copy=structuredClone(s);delete copy._credentials;return copy;}},
     '@/lib/server/providers':{refreshProvider:async(s:Workspace,owner:string,provider:string)=>{refreshed.push({owner,provider,handle:handleProvider(provider)?s.identity?.handles[provider]:undefined});}},
-    '@/lib/server/synchronization':{},
+    '@/lib/server/synchronization':{},'@/lib/server/gemini':{},'@/lib/server/session-gemini':{},
     '@/lib/server/calendar':{refreshCalendar:()=>{throw new Error('Calendar must not be called.');}},'@/lib/server/sheets':{runJobs:()=>{throw new Error('Sheets must not be called.');}},
     '@/lib/domain/provider-handle':{handleProvider,providerHandle,setProviderHandle},'@/lib/server/provider-defaults':{providerDefaults},zod:{z},
   });

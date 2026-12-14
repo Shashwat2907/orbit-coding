@@ -6,7 +6,7 @@ import {resolve,join,dirname} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {z} from 'zod';
 import {decryptOwnerRecovery} from '../lib/auth/owner-recovery.ts';
-import {digest,evidenceDigest,referencedObjects,snapshotCounts,validateSnapshot} from '../lib/server/migration-snapshot.ts';
+import {canonical,digest,evidenceDigest,referencedObjects,snapshotCounts,validateSnapshot,withoutSavedGemini} from '../lib/server/migration-snapshot.ts';
 import {verifyMigrationCredentials} from '../lib/server/migration-credentials.ts';
 import {readRecoveryBundle,readPrivateRecoveryFile} from './recovery-bundle.mjs';
 
@@ -65,6 +65,15 @@ async function validatePayload(input,owner,secret){
  await verifyMigrationCredentials(snapshot,secret);
  return {files,coverage:{records:snapshotCounts(snapshot).records,availableFiles:manifest.objects.length,missingFiles:unavailable.length},snapshotCreatedAt:snapshot.root.updatedAt};
 }
+function sanitizeLearningFiles(files){
+ const snapshot=withoutSavedGemini(validateSnapshot(JSON.parse(files.get('learning/snapshot.json').toString('utf8'))));
+ const snapshotBytes=Buffer.from(canonical(snapshot)+'\n');
+ const manifestPath=files.has('learning/recovery.json')?'learning/recovery.json':'learning/manifest.json';
+ const manifest=JSON.parse(files.get(manifestPath).toString('utf8'));
+ files.set('learning/snapshot.json',snapshotBytes);
+ files.set(manifestPath,Buffer.from(canonical({...manifest,snapshotSha256:digest(snapshotBytes),sourceDigest:evidenceDigest(snapshot)})+'\n'));
+ return files;
+}
 async function readArtifact(path){
  const file=await open(path,constants.O_RDONLY|constants.O_NOFOLLOW);
  try{const stat=await file.stat();if(!stat.isFile()||stat.size>maxArtifact)throw fail();const bytes=await file.readFile();if(bytes.length>maxArtifact)throw fail();return bytes;}
@@ -81,7 +90,9 @@ export async function packPortableRecovery({accountFile,learningDirectory,output
   add('learning/'+manifest,await readPrivateRecoveryFile(join(learningDirectory,manifest),15_000_000));
   const copied=new Set();for(const row of archive.manifest.objects){if(copied.has(row.sha256))continue;copied.add(row.sha256);add('learning/objects/'+row.sha256,Buffer.from(await archive.readObject(row.sourceKey)));}
   const payload={format:'orbit-portable-recovery',version:1,owner,createdAt:new Date().toISOString(),files};
-  const checked=await validatePayload(payload,owner,credentialKey),bytes=seal(payload,owner,credentialKey);
+  const checked=await validatePayload(payload,owner,credentialKey);
+  payload.files=Array.from(sanitizeLearningFiles(checked.files),([path,bytes])=>({path,bytes:bytes.length,sha256:digest(bytes),data:bytes.toString('base64')}));
+  const bytes=seal(payload,owner,credentialKey);
   await validatePayload(unseal(bytes,owner,credentialKey),owner,credentialKey);
   const path=resolve(output);if(!path.endsWith('.orbit-backup'))throw fail();
   const parent=await lstat(dirname(path));if(!parent.isDirectory()||parent.isSymbolicLink())throw fail();
@@ -98,7 +109,7 @@ export async function unpackPortableRecovery({file,directory,owner,credentialKey
   const bytes=await readArtifact(file),checked=await validatePayload(unseal(bytes,owner,credentialKey),owner,credentialKey),root=resolve(directory);
   await mkdir(root,{mode:0o700});
   await mkdir(join(root,'account'),{mode:0o700});await mkdir(join(root,'learning'),{mode:0o700});await mkdir(join(root,'learning','objects'),{mode:0o700});
-  for(const [path,value]of checked.files)await writeFile(join(root,path),value,{flag:'wx',mode:0o600});
+  for(const [path,value]of sanitizeLearningFiles(checked.files))await writeFile(join(root,path),value,{flag:'wx',mode:0o600});
   await readRecoveryBundle(join(root,'learning'));
   const receipt={encryptedSha256:digest(bytes),...checked.coverage,privateFilesVerified:true,originalKeyRequired:true,productionRestorePerformed:false};
   await writeFile(join(root,'unpack-receipt.json'),JSON.stringify(receipt,null,2)+'\n',{flag:'wx',mode:0o600});return receipt;

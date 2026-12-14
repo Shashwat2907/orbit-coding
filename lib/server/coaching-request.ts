@@ -9,6 +9,7 @@ import {reply} from '@/lib/server/coach';
 import {persistObservation} from '@/lib/server/synchronization';
 import {z} from 'zod';
 import {attachmentContent,attachmentSchema} from './chat-attachments';
+import {geminiErrorMessage,omitGeminiKey,requestGeminiKey} from './session-gemini';
 import type {Workspace} from '../domain/types';
 import {coachingJobInContext,contextChangedMessage,contextSegmentSchema,conversationReset} from '../domain/conversation-context';
 type CoachingResult={messageId?:unknown;replyId?:unknown;duplicate?:boolean;pendingReason?:string};
@@ -18,7 +19,8 @@ function response(s:Workspace,result:CoachingResult,compact:boolean){
  return json({ok:true,text:latest?.text,messageId:result.messageId,replyId:result.replyId,pendingReason:result.pendingReason,conversationId:latest?.conversationId});
 }
 export async function coachingRequest(r:Request,id:string,compact=false){
- const b=z.object({revision:version.optional(),requestId:z.string().guid().optional(),text:z.string().min(1).max(6000),excerpt:z.string().max(coachingExcerptLimit).refine(value=>Boolean(value.trim())).optional(),attachment:attachmentSchema.optional(),conversationId:z.string().max(180).optional(),contextSegmentId:contextSegmentSchema.nullable().optional(),includeContext:z.boolean().optional(),interactionMode:z.enum(['text','voice']).default('text'),inputSource:z.enum(['typed','dictation','voice']).optional(),context:z.object({problemUrl:z.string().url().max(1000).optional(),title:z.string().max(200).optional(),statement:z.string().max(6000).optional(),code:z.string().max(100000).nullable().optional(),visibleCode:z.string().max(10000).optional(),line:z.number().int().positive().optional(),column:z.number().int().positive().optional(),language:z.string().max(100).optional()}).optional(),intent:z.enum(['auto','discuss','debug','reasoning','complexity','hint','solution','review']),taskId:z.string().optional(),fullSolution:z.boolean().default(false)}).parse(await body(r));
+ const geminiKey=requestGeminiKey(r);
+ const b=z.object({revision:version.optional(),requestId:z.string().guid().optional(),text:z.string().min(1).max(6000),excerpt:z.string().max(coachingExcerptLimit).refine(value=>Boolean(value.trim())).optional(),attachment:attachmentSchema.optional(),conversationId:z.string().max(180).optional(),contextSegmentId:contextSegmentSchema.nullable().optional(),includeContext:z.boolean().optional(),interactionMode:z.enum(['text','voice']).default('text'),inputSource:z.enum(['typed','dictation','voice']).optional(),context:z.object({problemUrl:z.string().url().max(1000).optional(),title:z.string().max(200).optional(),statement:z.string().max(6000).optional(),code:z.string().max(100000).nullable().optional(),visibleCode:z.string().max(10000).optional(),line:z.number().int().positive().optional(),column:z.number().int().positive().optional(),language:z.string().max(100).optional()}).optional(),intent:z.enum(['auto','discuss','debug','reasoning','complexity','hint','solution','review']),taskId:z.string().optional(),fullSolution:z.boolean().default(false)}).parse(JSON.parse(omitGeminiKey(JSON.stringify(await body(r)),geminiKey)));
  if(r.headers.has('X-Orbit-Owner')&&r.headers.get('X-Orbit-Owner')!==id)throw new Error('The paired workspace changed. Reconnect the extension.');
  if(b.intent==='solution'&&!b.fullSolution)throw new Error('Confirm before revealing a full solution.');
  const intent=b.intent==='auto'?inferHelpIntent(b.text):b.intent;
@@ -59,12 +61,12 @@ export async function coachingRequest(r:Request,id:string,compact=false){
    if(!coachingJobInContext(s,existing))return json({code:'conversation_context_changed',error:contextChangedMessage,revision:s.revision,contextReset:reset??null},409);
    const savedFile=existing.payload.attachment as typeof file;
    if((file||savedFile)&&(file?.id!==savedFile?.id||file?.name!==savedFile?.name||file?.type!==savedFile?.type||file?.size!==savedFile?.size||typeof existing.payload.userMessageId!=='string'))throw new Error('This request belongs to a different attachment.');
-   if(!file||existing.status==='done')return response(s,{messageId:existing.payload.userMessageId,replyId:existing.payload.replyId,duplicate:true,pendingReason:existing.error},compact);
+   if(existing.status==='done'||(existing.status==='running'||!file&&existing.status==='pending')&&Date.parse(existing.nextAt)>Date.now())return response(s,{messageId:existing.payload.userMessageId,replyId:existing.payload.replyId,duplicate:true,pendingReason:existing.error},compact);
   }
   if(s.activeCoachRequest&&Date.parse(s.activeCoachRequest.expiresAt)>Date.now())throw new Error('Orby is answering another question. Your draft is preserved; send it when the response finishes.');
   const revision=s.revision,expiresAt=new Date(Date.now()+120000).toISOString();
   if(existing){
-   // Attachment retries can supply the same bytes after a dropped response.
+   // A foreground retry can reuse a saved question after a failed response.
    // The saved question still controls the context and routing.
    payload=existing.payload as Payload;
    existing.status='running';
@@ -87,21 +89,21 @@ export async function coachingRequest(r:Request,id:string,compact=false){
   if(!job||!coachingJobInContext(current,job))throw new Conflict(contextChangedMessage);
   if(current.activeCoachRequest?.id!==jobId||current.activeCoachRequest.expiresAt!==beforeReply.activeCoachRequest?.expiresAt||Date.parse(current.activeCoachRequest.expiresAt)<=Date.now()||job.status!=='running')throw new Conflict('This coaching request was resumed elsewhere. Refresh to see its saved result.');
  };
- try{await reply(s,id,{...payload,filePart},{onText,signal,beforeRequest:async()=>{
+ try{await reply(s,id,{...payload,filePart},geminiKey,{onText,signal,beforeRequest:async()=>{
   await persistObservation(id,beforeReply,s,'Reserve coaching allowance',undefined,current=>{
    validateClaim(current);
-   if(!current.settings.aiConsent||JSON.stringify(current._credentials)!==JSON.stringify(beforeReply._credentials))throw new DeferredAiError('Coaching settings changed. Your question remains saved.','setup');
+   if(!current.settings.aiConsent)throw new DeferredAiError('Coaching settings changed. Your question remains saved.','setup');
    const date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date());
-   if(!aiAvailable(current.aiUsage,'coaching',date))throw new DeferredAiError(payload.attachment?'Today’s coaching allowance is used. Retry this attachment tomorrow.':'Today’s coaching allowance is used. Your question remains queued.','budget');
+   if(!aiAvailable(current.aiUsage,'coaching',date))throw new DeferredAiError(payload.attachment?'Today’s coaching allowance is used. Retry this attachment tomorrow.':'Today’s coaching allowance is used. Retry tomorrow from your session.','budget');
   });beforeReply=structuredClone(s);
  }});replyId=s.messages.at(-1)?.id;s.jobs.find(j=>j.id===jobId)!.status='done';s.jobs.find(j=>j.id===jobId)!.payload.replyId=replyId;}
- catch(e){const job=s.jobs.find(j=>j.id===jobId)!;if(!deferAiJob(job,e)){job.status='failed';job.error=e instanceof Error?e.message:'Coaching unavailable';job.nextAt=new Date(Date.now()+3600000).toISOString();}const connection=s.connections.find(c=>c.id==='gemini')!;connection.status='partial';connection.message=job.error||'Coaching is queued.';}
+ catch(e){const job=s.jobs.find(j=>j.id===jobId)!;if(!deferAiJob(job,e)){job.status='failed';job.error=geminiErrorMessage(e,geminiKey,'Coaching unavailable.');job.nextAt=new Date(Date.now()+3600000).toISOString();}const connection=s.connections.find(c=>c.id==='gemini')!;connection.status='partial';connection.message=job.error||'Your question is saved. Retry from your session.';}
  delete s.activeCoachRequest;
  const pendingReason=s.jobs.find(j=>j.id===jobId)?.error,result=await persistObservation(id,beforeReply,s,'Save coaching response or pending analysis',undefined,validateClaim);
  return response(result,{messageId:payload.userMessageId,replyId,pendingReason},compact);
  }
  // Explicit opt-in keeps already installed extension/worker JSON contracts intact.
- if(compact||r.headers.get('Accept')!=='application/x-ndjson')return run();
+ if(compact||r.headers.get('Accept')!=='application/x-ndjson')return run(undefined,r.signal);
  const abort=new AbortController(),encoder=new TextEncoder();let closed=false;
  const stream=new ReadableStream<Uint8Array>({
   async start(controller){

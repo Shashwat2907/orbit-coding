@@ -65,6 +65,17 @@ export function validateSnapshot(input:unknown):MigrationSnapshot {
   referencedObjects(s);return s;
 }
 
+// Sanitize new exports and destinations after validating an older archive's original digest.
+export function withoutSavedGemini(snapshot:MigrationSnapshot):MigrationSnapshot {
+ const metadata={...snapshot.root.metadata},sealed=metadata._credentials;
+ if(sealed&&typeof sealed==='object'&&!Array.isArray(sealed)){
+  const credentials={...sealed} as Record<string,unknown>;
+  delete credentials.GEMINI_API_KEY;
+  metadata._credentials=credentials;
+ }
+ return {...snapshot,root:{...snapshot.root,metadata},runtime:snapshot.runtime.filter(row=>row.name!=='speech-model')};
+}
+
 const referenceFields=new Set(['codeKey','patchKey','objectKey','object_key']);
 function visit(value:unknown,reference:(key:string)=>string):unknown {
   if(Array.isArray(value))return value.map(item=>visit(item,reference));
@@ -101,7 +112,7 @@ export function destinationSnapshot(source:MigrationSnapshot,targetOwner:string)
   for(const row of s.events)row.objectKey=remap(row.objectKey);
   for(const row of s.deletions)row.objectKey=remap(row.objectKey);
   for(const row of s.runtime)row.data=visit(row.data,remap) as Record<string,unknown>;
-  return validateSnapshot(s);
+  return withoutSavedGemini(validateSnapshot(s));
 }
 /** Ignore only transient leases when checking whether a live source changed. */
 export function evidenceDigest(s:MigrationSnapshot) {return digest(canonical({...s,operational:{...s.operational,leases:[]}}));}

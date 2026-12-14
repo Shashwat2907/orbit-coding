@@ -111,5 +111,5 @@ test('daily hosted receipts allow the scheduler timing window and describe close
  const late=processingStatus({...base,checkedAt:'2026-10-20T13:00:01.000Z',worker});assert.equal(late.state,'late');assert.match(late.message,/hosted scheduler/);assert(!late.message.includes('computer'));
  const {ProcessingStatusView}=moduleAt<typeof import('../components/ProcessingStatus')>('components/ProcessingStatus.tsx',{'react':await import('react'),'react/jsx-runtime':await import('react/jsx-runtime')});
  const html=renderToStaticMarkup(createElement(ProcessingStatusView,{data,loading:false,error:'',refresh:()=>{}}));
- assert.match(html,/once a day/);assert.match(html,/computer can be off/);assert.match(html,/at most one due AI job/);assert.match(html,/minute-precise/);
+ assert.match(html,/once a day/);assert.match(html,/computer can be off/);assert.match(html,/AI replies and editorial generation use your session key when you request them/);assert.match(html,/minute-precise/);
 });

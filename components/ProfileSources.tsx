@@ -6,6 +6,7 @@ import {providerProfileUrl} from '@/lib/domain/provider-handle';
 import type {Connection,SubmissionCheck,Workspace} from '@/lib/domain/types';
 import PlatformIcon from './PlatformIcon';
 import {OrbyMark} from './Orby';
+import {useGeminiSession} from '@/lib/client/gemini-session';
 
 const dateFormat=new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'});
 function CheckTime({value}:{value:string}){
@@ -61,6 +62,7 @@ export default function ProfileSources({connections,handles,busy,configure,refre
  connections:Workspace['connections'];handles:NonNullable<Workspace['identity']>['handles']|undefined;busy:boolean;
  configure:(id:string)=>void;refresh:(id:string)=>Promise<Workspace|null>;
 }){
+ const hasSessionKey=useGeminiSession();
  const [pending,setPending]=useState<CodingPlatform>();
  const [failed,setFailed]=useState<CodingPlatform>();
  async function refreshSubmissions(provider:CodingPlatform){
@@ -78,7 +80,7 @@ export default function ProfileSources({connections,handles,busy,configure,refre
     const handle=provider?handles?.[provider]:undefined;
     const url=provider&&providerProfileUrl(provider,handle);
     const title=c.id==='gemini'?'Orby intelligence':c.label;
-    const status=provider&&!handle?'not_connected':c.status;
+    const status=c.id==='gemini'?(hasSessionKey?'synced':'not_connected'):provider&&!handle?'not_connected':c.status;
     const updatedAt=profileUpdatedAt(c,provider,handle);
     const check=submissionCheckFor(c,handle);
     const profile=providerProfile(c);
@@ -88,15 +90,15 @@ export default function ProfileSources({connections,handles,busy,configure,refre
       {provider?<PlatformIcon provider={provider} size={25}/>:c.id==='icloud'?<CalendarDays size={25}/>:c.id==='gemini'?<OrbyMark/>:<Code2 size={25}/>}
      </div>
      <div className="connection-copy">
-      <div className="connection-title"><h2>{title}</h2><span className={'connection-status '+status}><i/>{status==='partial'?'Partial coverage':status.replace(/_/g,' ').replace(/^./,char=>char.toUpperCase())}</span></div>
+      <div className="connection-title"><h2>{title}</h2><span className={'connection-status '+status}><i/>{c.id==='gemini'?(hasSessionKey?'Key active for this session':'No session key'):status==='partial'?'Partial coverage':status.replace(/_/g,' ').replace(/^./,char=>char.toUpperCase())}</span></div>
       {provider&&<SubmissionStatus provider={provider} handle={handle} check={check} pending={pending===provider} requestFailed={failed===provider}/>}
-      {profileAvailable&&!check&&<p>{c.message}</p>}
+      {c.id==='gemini'?<p>Use your own Gemini key for on-demand coaching. Tracking and revision work without a key.</p>:profileAvailable&&!check&&<p>{c.message}</p>}
       {provider&&check&&<>
        <p>{provider==='codeforces'?'Source code requires authenticated Codeforces API access or the extension. Replay and active time require the extension.':'Use the extension to capture source and replay. Unranked contest entries are shown separately.'}</p>
        {[profile.profileError,profile.contestError,profile.calendarError].filter(Boolean).map(message=><p key={message}>{message}</p>)}
       </>}
-      {c.stats&&profileAvailable&&<div className="provider-stats">{Object.entries(c.stats).map(([label,value])=><span key={label}><strong>{String(value)}</strong>{label==='contests'&&c.id==='leetcode'?'reported entries':label}</span>)}</div>}
-      {updatedAt&&(provider?<small className="submission-source-update">Last profile update <CheckTime value={updatedAt}/></small>:
+      {c.id!=='gemini'&&c.stats&&profileAvailable&&<div className="provider-stats">{Object.entries(c.stats).map(([label,value])=><span key={label}><strong>{String(value)}</strong>{label==='contests'&&c.id==='leetcode'?'reported entries':label}</span>)}</div>}
+      {c.id!=='gemini'&&updatedAt&&(provider?<small className="submission-source-update">Last profile update <CheckTime value={updatedAt}/></small>:
        <small>Last successful refresh: {new Date(updatedAt).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})}</small>)}
      </div>
      <div className="connection-actions">
@@ -104,7 +106,7 @@ export default function ProfileSources({connections,handles,busy,configure,refre
        <Settings2 size={18}/>{provider&&!handle&&'Configure'}
       </button>
       {provider&&handle&&<button type="button" className="button secondary" aria-label={'Refresh '+title} aria-disabled={busy||!!pending} onClick={()=>void refreshSubmissions(provider)}><RefreshCw size={15}/>Refresh</button>}
-      {!provider&&<button type="button" className="button secondary" disabled={busy} onClick={()=>void refresh(c.id)}><RefreshCw size={15}/>Refresh</button>}
+      {!provider&&c.id!=='gemini'&&<button type="button" className="button secondary" disabled={busy} onClick={()=>void refresh(c.id)}><RefreshCw size={15}/>Refresh</button>}
       {url&&<a className="icon-button" aria-label={'Open '+title+' profile'} target="_blank" rel="noreferrer" href={url}><ArrowUpRight size={17}/></a>}
      </div>
     </section>;

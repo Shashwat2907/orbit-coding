@@ -29,7 +29,9 @@ test('full private archive imports all 15 collections, replay, versions, sealed 
     assert.equal(result.result,'imported');assert.equal(result.discardedLeases,1);assert.equal(result.ownerMappingVerified,false);
     const current=(await readPostgresSnapshot(f.sql,targetOwner))!;assert.equal(canonical(current),canonical(destinationSnapshot(source,targetOwner)));
     assert.equal(current.records.find(row=>row.kind==='problems')!.version,4);assert.equal(current.activity[0].version,7);
-    assert.deepEqual(current.root.metadata._credentials,source.root.metadata._credentials);
+    assert.deepEqual(current.root.metadata._credentials,{CODEFORCES_API_SECRET:'sealed-other-fixture'});
+    assert.deepEqual(archive.snapshot.root.metadata._credentials,current.root.metadata._credentials);
+    assert.equal((source.root.metadata._credentials as Record<string,unknown>).GEMINI_API_KEY,'sealed-private-fixture');
     assert.deepEqual(current.root.metadata._extensionDevices,source.root.metadata._extensionDevices);
     assert.equal(current.records.find(row=>row.kind==='problems')!.data.notes,'My private notes');
     assert.equal(canonical(await readPostgresSnapshot(f.sql,otherOwner)),canonical(other));
@@ -182,4 +184,27 @@ test('post-switch recovery archive retains new chats, attempt/code, editorial ed
     assert.equal(evidenceDigest(restored),evidenceDigest(expected));
     f.values.set(otherOwner+'/attempts/new.txt',Buffer.from('corrupt'));await assert.rejects(verifyMigrationArchive({db:f.sql,objects:f.objects,archive:recovery,targetOwner:otherOwner}));
   }finally{await f.close();}
+});
+
+test('older imports and the credential scrub retain progress and other account credentials',async()=>{
+ const f=await migrationFixture();try{
+  const {archive}=await archived(f),legacy=readD1Snapshot(f.path);
+  await importMigrationArchive({db:f.sql,objects:f.objects,archive:{...archive,snapshot:legacy},targetOwner});
+  const repository=new PostgresWorkspaceRepository(f.sql),before=(await repository.load(targetOwner))!;
+  assert.deepEqual(before._credentials,{CODEFORCES_API_SECRET:'sealed-other-fixture'});
+  await ownedTransaction(f.sql,targetOwner,async tx=>{
+   await tx.query(`UPDATE orbit_runtime.workspaces SET metadata=jsonb_set(metadata,'{_credentials,GEMINI_API_KEY}',to_jsonb('legacy-key'::text)) WHERE owner=$1`,[targetOwner]);
+   await tx.query(`INSERT INTO orbit_runtime.runtime_values(owner,name,data) VALUES ($1,'speech-model','{"fingerprint":"retired"}'),($1,'last-sync','{"status":"retained"}')`,[targetOwner]);
+  });
+  assert.deepEqual((await readPostgresSnapshot(f.sql,targetOwner))?.root.metadata._credentials,before._credentials);
+  const migration=await readFile('supabase/migrations/20261214000000_remove_saved_gemini_credentials.sql','utf8');
+  await f.db.exec('RESET ROLE; BEGIN;'+migration+'COMMIT; SET ROLE orbit_test;');
+  const after=(await repository.load(targetOwner))!;
+  assert.deepEqual(after._credentials,before._credentials);assert.equal(after.revision,before.revision+1);
+  assert.deepEqual(after.messages,before.messages);assert.deepEqual(after.problems,before.problems);
+  const names=await ownedTransaction(f.sql,targetOwner,tx=>tx.query(`SELECT name FROM orbit_runtime.runtime_values WHERE owner=$1`,[targetOwner]));
+  assert.deepEqual(names.rows,[{name:'last-sync'}]);
+  await f.db.exec('RESET ROLE; BEGIN;'+migration+'COMMIT; SET ROLE orbit_test;');
+  assert.equal(await repository.readRevision(targetOwner),after.revision);
+ }finally{await f.close();}
 });

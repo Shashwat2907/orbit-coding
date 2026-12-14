@@ -19,7 +19,7 @@ function harness(store=drafts.createWorkspaceDraftStore(),thread='chat:a',networ
  const react={useSyncExternalStore:(_s:unknown,get:()=>unknown)=>get(),useState:(initial:unknown)=>{const i=cursor++;if(!(i in slots))slots[i]=typeof initial==='function'?initial():initial;return [slots[i],(v:unknown)=>{const next=typeof v==='function'?v(slots[i]):v;if(!Object.is(next,slots[i])){slots[i]=next;dirty=true;}}];},useRef:(initial:unknown)=>{const i=cursor++;if(!(i in slots))slots[i]={current:initial};return slots[i];},useEffect:(effect:()=>void|(()=>void),deps?:unknown[])=>{const i=cursor++,old=effects[i];if(!old||!deps||!old.deps||deps.some((v,j)=>!Object.is(v,old.deps![j]))){old?.cleanup?.();effects[i]={deps};pending.set(i,()=>{effects[i].cleanup=effect()||undefined;});}}};
  const reactHooks={...react,useLayoutEffect:react.useEffect};
  const jsx=(type:unknown,props:Props)=>({type,props});
- const component=moduleAt<{default:(p:Record<string,unknown>)=>Element}>('components/ChatsWorkspace.tsx',{react:reactHooks,'react/jsx-runtime':{jsx,jsxs:jsx,Fragment:'fragment'},'@/lib/domain/conversation-context':contexts,'@/lib/client/coaching-stream':stream,'./Dialog':{default:'dialog'},'@base-ui/react/collapsible':{Collapsible:{Root:'details',Trigger:'summary',Panel:'section'}},'lucide-react':Object.fromEntries(['ArrowUp','ArrowUpRight','MessageSquare','Mic','AudioLines','Plus','Pencil','Search','ChevronLeft','ChevronDown','ArrowDown','Code2','RefreshCw','FlaskConical','Check','ShieldCheck'].map(k=>[k,k])),'@/lib/client/workspace-drafts':drafts,'@/lib/domain/coaching-thread':coaching,'@/lib/domain/chat-library':chatLibrary,'./LearningResponse':{default:'response'},'@/lib/client/chat-attachments':attachments,'./ChatAttachment':{AttachmentPreview:'preview',SavedAttachment:'attachment'},'./Orby':{default:'orby',OrbyMark:'mark'},'./PlatformIcon':{default:'icon'},'@/shared/voice-call.mjs':{voiceCall:()=>{}},'@/shared/natural-voice.mjs':{},'@/shared/voice-feedback.mjs':{voiceFeedback:()=>{}},'@/shared/voice-session.mjs':{},'@/shared/learning-response.mjs':{spokenResponse:(s:string)=>s}},{AbortController,location,history:{replaceState:(_a:unknown,_b:unknown,url:URL)=>{location.href=String(url);}},requestAnimationFrame:()=>1,matchMedia:()=>({matches:false,addEventListener:()=>{},removeEventListener:()=>{}}),ResizeObserver:class{observe(){}disconnect(){}},setTimeout:(fn:()=>void)=>{timers.set(++timer,fn);return timer;},clearTimeout:(id:number)=>timers.delete(id),fetch:async(input:string)=>{if(network)return network(input);const q=new URL(input,'https://orbit.invalid').searchParams,key=q.get('thread');if(key)return {ok:true,json:async()=>({title:key==='chat:a'?'Alpha':'Beta',messages:[],before:null})};return {ok:true,json:async()=>({chats:[{id:'chat:a',title:'Alpha',preview:'A message',updatedAt:'2026-11-05T10:00:00Z',count:1},{id:'chat:b',title:'Beta',preview:'B message',updatedAt:'2026-11-05T10:00:00Z',count:1}],next:null})};}}).default;
+ const component=moduleAt<{default:(p:Record<string,unknown>)=>Element}>('components/ChatsWorkspace.tsx',{react:reactHooks,'react/jsx-runtime':{jsx,jsxs:jsx,Fragment:'fragment'},'@/lib/domain/conversation-context':contexts,'@/lib/client/coaching-stream':stream,'@/lib/client/gemini-session':{useGeminiSession:()=>true,geminiSessionHeaders:()=>({})},'./Dialog':{default:'dialog'},'@base-ui/react/collapsible':{Collapsible:{Root:'details',Trigger:'summary',Panel:'section'}},'lucide-react':Object.fromEntries(['ArrowUp','ArrowUpRight','MessageSquare','Mic','AudioLines','Plus','Pencil','Search','ChevronLeft','ChevronDown','ArrowDown','Code2','RefreshCw','FlaskConical','Check','ShieldCheck'].map(k=>[k,k])),'@/lib/client/workspace-drafts':drafts,'@/lib/domain/coaching-thread':coaching,'@/lib/domain/chat-library':chatLibrary,'./LearningResponse':{default:'response'},'@/lib/client/chat-attachments':attachments,'./ChatAttachment':{AttachmentPreview:'preview',SavedAttachment:'attachment'},'./Orby':{default:'orby',OrbyMark:'mark'},'./PlatformIcon':{default:'icon'},'@/shared/voice-call.mjs':{voiceCall:()=>{}},'@/shared/natural-voice.mjs':{},'@/shared/voice-feedback.mjs':{voiceFeedback:()=>{}},'@/shared/voice-session.mjs':{},'@/shared/learning-response.mjs':{spokenResponse:(s:string)=>s}},{AbortController,location,history:{replaceState:(_a:unknown,_b:unknown,url:URL)=>{location.href=String(url);}},requestAnimationFrame:()=>1,matchMedia:()=>({matches:false,addEventListener:()=>{},removeEventListener:()=>{}}),ResizeObserver:class{observe(){}disconnect(){}},setTimeout:(fn:()=>void)=>{timers.set(++timer,fn);return timer;},clearTimeout:(id:number)=>timers.delete(id),fetch:async(input:string)=>{if(network)return network(input);const q=new URL(input,'https://orbit.invalid').searchParams,key=q.get('thread');if(key)return {ok:true,json:async()=>({title:key==='chat:a'?'Alpha':'Beta',messages:[],before:null})};return {ok:true,json:async()=>({chats:[{id:'chat:a',title:'Alpha',preview:'A message',updatedAt:'2026-11-05T10:00:00Z',count:1},{id:'chat:b',title:'Beta',preview:'B message',updatedAt:'2026-11-05T10:00:00Z',count:1}],next:null})};}}).default;
  const s=initialWorkspace();s.settings.aiConsent=true;s.connections.find(c=>c.id==='gemini')!.lastSync='2026-11-05T10:00:00Z';
  const props={s,draftStore:store,handoffs:undefined as ReadonlyMap<string,ChatHandoff>|undefined,configure:()=>{},mutate:async(_path:string,payload:Record<string,unknown>,_method?:string,progress?:{onText:(text:string)=>void})=>{const reply=deferred<Workspace|null>();sends.push({payload,reply,progress});return reply.promise;}};
  const render=()=>{let cycles=0;do{dirty=false;cursor=0;tree=component(props);const run=[...pending.values()];pending.clear();run.forEach(fn=>fn());if(++cycles>20)throw Error('Unstable render');}while(dirty);};
@@ -27,11 +27,11 @@ function harness(store=drafts.createWorkspaceDraftStore(),thread='chat:a',networ
  const text=(v:unknown=tree):string=>Array.isArray(v)?v.map(x=>text(x??null)).join(' '):v&&typeof v==='object'&&'props' in v?text((v as Element).props.children??null):typeof v==='string'||typeof v==='number'?String(v):'';
  const find=(fn:(e:Element)=>boolean)=>{const e=nodes().find(fn);assert.ok(e,'Expected chat control');return e;};
  const edit=(value:string)=>{find(e=>e.type==='textarea'&&e.props['aria-label']==='Message Orby').props.onChange!({target:{value}});render();};
- const settle=async()=>{for(let i=0;i<10;i++)await Promise.resolve();render();};
+ const settle=async()=>{for(let i=0;i<24;i++)await Promise.resolve();render();};
  const tick=()=>{const run=[...timers.values()];timers.clear();run.forEach(fn=>fn());render();};
  const choose=(name:string)=>{find(e=>e.type==='button'&&e.props.className==='room-chat-row'&&text(e).includes(name)).props.onClick!({currentTarget:{focus:()=>{}}});render();};
  const send=()=>{find(e=>e.type==='form'&&e.props.className==='room-compose').props.onSubmit!({preventDefault:()=>{}});render();};
- const ack=async(index=0)=>{sends[index].reply.resolve({...s,messages:[],coachingResult:{pendingReason:'Question saved; answer pending'}} as Workspace);await settle();};
+ const ack=async(index=0)=>{sends[index].reply.resolve({...s,messages:[{id:'reply',role:'assistant',text:'Saved reply',timestamp:'2026-11-05T10:00:00Z',intent:'discuss',evidenceIds:[]}],coachingResult:{replyId:'reply'}} as Workspace);await settle();};
  render();tick();return {store,props,render,settle,tick,edit,choose,send,sends,ack,text,find,location,draft:()=>find(e=>e.type==='textarea'&&e.props['aria-label']==='Message Orby').props.value,dispose:()=>effects.forEach(e=>e?.cleanup?.())};
 }
 test('chat drafts stay with their thread across selection and component unmount',async()=>{
@@ -145,7 +145,7 @@ test('a file draft survives a failed send and a replacement gets a new request',
  store.setAttachment('chat:a',second);h.render();h.send();await h.settle();
  assert.notEqual(h.sends[0].payload.requestId,h.sends[1].payload.requestId);
  assert.equal((h.sends[1].payload.attachment as {id:string}).id,second.id);
- h.sends[1].reply.resolve({...h.props.s,messages:[],coachingResult:{replyId:'reply'}} as Workspace);await h.settle();
+ h.sends[1].reply.resolve({...h.props.s,messages:[{id:'reply',role:'assistant',text:'Saved reply',timestamp:'2026-11-05T10:00:00Z',intent:'discuss',evidenceIds:[]}],coachingResult:{replyId:'reply'}} as Workspace);await h.settle();
  assert.equal(store.attachment('chat:a'),undefined);
  h.edit('What comes next?');h.send();await h.settle();
  assert.equal(h.sends[2].payload.attachment,undefined);
@@ -212,4 +212,15 @@ test('test-chat visibility resets paging without moving the current thread or dr
  assert.equal(h.draft(),'Keep my question');
  assert.match(h.location.href,/chat%3Aa/);
  h.dispose();
+});
+
+test('a saved question with no reply keeps the draft and reuses its request ID',async()=>{
+ const h=harness();await h.settle();h.edit('Retry after adding a key');h.send();
+ const pending={...h.props.s,coachingResult:{pendingReason:'Add the key and retry'}};
+ h.sends[0].reply.resolve(pending);
+ await h.settle();
+ assert.equal(h.draft(),'Retry after adding a key');
+ assert.match(h.text(),/Add the key and retry/);
+ h.send();assert.equal(h.sends[1].payload.requestId,h.sends[0].payload.requestId);
+ await h.ack(1);assert.equal(h.draft(),'');h.dispose();
 });

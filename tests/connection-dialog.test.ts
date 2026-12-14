@@ -9,12 +9,20 @@ type Reply={ok:boolean;json:()=>Promise<unknown>};
 function deferred<T>(){let resolve!:(value:T)=>void,reject!:(reason:Error)=>void;const promise=new Promise<T>((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject};}
 function harness(provider='leetcode'){
  const states:unknown[]=[],effects:{deps:unknown[];cleanup?:()=>void}[]=[],pending:(()=>void)[]=[],timers=new Map<number,()=>void>(),reads:{signal:AbortSignal;reply:ReturnType<typeof deferred<Reply>>}[]=[],calls:{path:string;payload:Record<string,unknown>;method?:string;result:ReturnType<typeof deferred<Workspace|null>>}[]=[];
- let cursor=0,timerId=0,closed=0,tree:Element;
+ let cursor=0,timerId=0,closed=0,tree:Element,activeKey=false;
+ const verifies:{key:string;revision:number;signal:AbortSignal;ready:ReturnType<typeof deferred<()=>boolean>>}[]=[];
+ const session={
+  forgetGeminiSession(){activeKey=false;},
+  useGeminiSession:()=>activeKey,
+  verifyGeminiSession(key:string,revision:number,signal:AbortSignal){
+   const ready=deferred<()=>boolean>();verifies.push({key,revision,signal,ready});return ready.promise;
+  },
+ };
  const effect=(fn:()=>void|(()=>void),deps:unknown[])=>{const i=cursor++,old=effects[i];if(!old||deps.some((v,j)=>!Object.is(v,old.deps[j]))){old?.cleanup?.();effects[i]={deps};pending.push(()=>{effects[i].cleanup=fn()||undefined;});}};
  const react={useState:(value:unknown)=>{const i=cursor++;if(!(i in states))states[i]=value;return [states[i],(v:unknown)=>{states[i]=typeof v==='function'?v(states[i]):v;}];},useRef:(value:unknown)=>{const i=cursor++;if(!(i in states))states[i]={current:value};return states[i];},useEffect:effect,useLayoutEffect:effect};
  const jsx=(type:unknown,props:Element['props'])=>({type,props});
  const component=moduleAt<{default:(props:Record<string,unknown>)=>Element}>('components/ConnectionDialog.tsx',{
-  react,'react/jsx-runtime':{jsx,jsxs:jsx},'lucide-react':{ExternalLink:'external'},'./Dialog':{default:'dialog'},'@/lib/domain/provider-handle':handles,
+  react,'react/jsx-runtime':{jsx,jsxs:jsx},'lucide-react':{ExternalLink:'external'},'./Dialog':{default:'dialog'},'@/lib/domain/provider-handle':handles,'@/lib/client/gemini-session':session,
  },{AbortController,fetch:(_url:string,{signal}:{signal:AbortSignal})=>{const reply=deferred<Reply>();reads.push({signal,reply});return reply.promise;},setTimeout:(fn:()=>void)=>{timers.set(++timerId,fn);return timerId;},clearTimeout:(id:number)=>timers.delete(id)}).default;
  const props={provider,s:initialWorkspace(),busy:false,mutate:(path:string,payload:Record<string,unknown>,method?:string)=>{const result=deferred<Workspace|null>();calls.push({path,payload:structuredClone(payload),method,result});return result.promise;},onClose:()=>{closed++;}};
  props.s.identity={name:'Synthetic learner',username:'preview',handles:{leetcode:'preview',codeforces:'preview',github:'preview'}};
@@ -29,7 +37,8 @@ function harness(provider='leetcode'){
  const settle=async()=>{for(let i=0;i<10;i++)await Promise.resolve();render();};
  const answer=async(index:number,value:Workspace|null)=>{if(value)props.s=value;calls[index].result.resolve(value);await settle();};
  const health=async(index=0,value:unknown={credentialStorageReady:true,coachingKeySaved:true},ok=true)=>{reads[index].reply.resolve({ok,json:async()=>value});await settle();};
- render();return {props,render,text,find,button,input,type,click,calls,reads,answer,health,settle,closed:()=>closed,dispose:()=>effects.forEach(e=>e?.cleanup?.()),tick:()=>{[...timers.values()].forEach(fn=>fn());timers.clear();render();}};
+ const activate=async(index=0)=>{verifies[index].ready.resolve(()=>{activeKey=true;return true;});await settle();};
+ render();return {props,render,text,find,button,input,type,click,calls,reads,answer,health,settle,verifies,activate,closed:()=>closed,dispose:()=>effects.forEach(e=>e?.cleanup?.()),tick:()=>{[...timers.values()].forEach(fn=>fn());timers.clear();render();}};
 }
 function success(h:ReturnType<typeof harness>){const s=structuredClone(h.props.s);s.connections.find(c=>c.id===h.props.provider)!.status='synced';return s;}
 test('connection failure is visible inside the form and retains entries for an explicit retry',async()=>{
@@ -41,22 +50,36 @@ test('successful earlier save cannot close or clear newer username and secret en
 test('a closed form ignores its late completion without affecting a newly opened provider',async()=>{
  const old=harness('codeforces');old.click('Save & verify');old.dispose();const fresh=harness('gemini');fresh.type('Gemini API key','synthetic-new-draft');await old.answer(0,success(old));assert.equal(old.closed(),0);assert.equal(fresh.closed(),0);assert.equal(fresh.input('Gemini API key').props.value,'synthetic-new-draft');fresh.dispose();
 });
-test('duplicate clicks and checkbox writes are blocked during the current operation',async()=>{
- const h=harness('gemini');h.type('Gemini API key','synthetic-key');const save=h.button('Save securely').props.onClick!;save();save();h.render();assert.equal(h.calls.length,1);assert.equal(h.button('Saving…').props.disabled,true);assert.equal(h.input('Enable coaching under this provider policy').props.disabled,true);h.calls[0].result.reject(Error('Interrupted'));await h.settle();assert.match(h.text(),/could not be confirmed/);assert.equal(h.input('Gemini API key').props.value,'synthetic-key');h.dispose();
+test('session verification sends a separate request and clears the verified input',async()=>{
+ const h=harness('gemini');h.type('Gemini API key','synthetic-key');
+ const verify=h.button('Verify for this session').props.onClick!;verify();verify();h.render();
+ assert.equal(h.verifies.length,1);assert.equal(h.verifies[0].key,'synthetic-key');assert.equal(h.calls.length,0);
+ assert.equal(h.button('Checking…').props.disabled,true);
+ assert.equal(h.input('Enable coaching under this provider policy').props.disabled,true);
+ await h.activate();
+ assert.match(h.text(),/Key active for this session/);assert.equal(h.input('Gemini API key').props.value,'');
+ h.click('Forget key');assert.match(h.text(),/No session key/);h.dispose();
 });
-test('provider verification errors stay visible and do not clear the entered key',async()=>{
- const h=harness('gemini');h.type('Gemini API key','synthetic-key');h.click('Save securely');const result=success(h),c=result.connections.find(c=>c.id==='gemini')!;c.status='error';c.message='Synthetic provider rejected this key.';await h.answer(0,result);assert.equal(h.closed(),0);assert.match(h.text(),/Synthetic provider rejected this key/);assert.equal(h.input('Gemini API key').props.value,'synthetic-key');h.dispose();
+test('provider verification errors stay visible and leave the entered key available for retry',async()=>{
+ const h=harness('gemini');h.type('Gemini API key','synthetic-key');h.click('Verify for this session');
+ h.verifies[0].ready.reject(Error('Gemini could not verify this key.'));await h.settle();
+ assert.equal(h.closed(),0);assert.match(h.text(),/Gemini could not verify this key/);
+ assert.equal(h.input('Gemini API key').props.value,'synthetic-key');assert.match(h.text(),/No session key/);h.dispose();
 });
 test('connection status failure and timeout offer a scoped retry; unrelated revisions do not reread it',async()=>{
  const h=harness();await h.health(0,{},false);assert.match(h.text(),/Connection status could not load/);h.click('Retry status');assert.equal(h.reads.length,2);await h.health(1);assert.match(h.text(),/Encrypted storage ready/);h.props.s={...h.props.s,revision:100};h.render();assert.equal(h.reads.length,2);h.dispose();const timed=harness();timed.tick();assert.match(timed.text(),/Connection status could not load/);assert.equal(timed.reads[0].signal.aborted,true);await timed.health(0);assert.doesNotMatch(timed.text(),/Encrypted storage ready/);timed.dispose();
 });
-test('status JSON arriving after unmount is ignored and a reopened form starts without secret drafts',async()=>{
- const h=harness('gemini'),json=deferred<unknown>();h.reads[0].reply.resolve({ok:true,json:()=>json.promise});await h.settle();h.type('Gemini API key','synthetic-secret-draft');h.dispose();json.resolve({credentialStorageReady:true,coachingKeySaved:true});await h.settle();assert.doesNotMatch(h.text(),/Encrypted storage ready/);const fresh=harness('gemini');assert.equal(fresh.input('Gemini API key').props.value,'');fresh.dispose();
+test('edited and dismissed verification requests cannot activate an old key',async()=>{
+ const h=harness('gemini');h.type('Gemini API key','first-key');h.click('Verify for this session');h.type('Gemini API key','newer-key');
+ await h.activate();assert.match(h.text(),/No session key/);assert.equal(h.input('Gemini API key').props.value,'newer-key');
+ h.click('Verify for this session');h.dispose();assert.equal(h.verifies[1].signal.aborted,true);
+ h.verifies[1].ready.resolve(()=>{throw new Error('Activation after unmount');});await Promise.resolve();
+ const fresh=harness('gemini');assert.equal(fresh.input('Gemini API key').props.value,'');fresh.dispose();
 });
 test('calendar selection and coaching consent retain their existing payloads',async()=>{
  const calendar=harness('icloud');calendar.props.s.connections.find(c=>c.id==='icloud')!.data={calendars:[{name:'Synthetic calendar',url:'https://calendar.invalid/example'}]};calendar.render();calendar.input('Synthetic calendar').props.onChange!({target:{value:'',checked:true}});assert.deepEqual(calendar.calls[0].payload,{settings:{calendars:['https://calendar.invalid/example']}});assert.equal(calendar.calls[0].method,'PATCH');calendar.dispose();
  const gemini=harness('gemini');gemini.input('Enable coaching under this provider policy').props.onChange!({target:{value:'',checked:true}});assert.deepEqual(gemini.calls[0].payload,{settings:{aiConsent:true}});assert.equal(gemini.calls[0].path,'workspace');gemini.dispose();
 });
 test('invalid usernames and blank new secrets are not accidentally submitted',()=>{
- const h=harness();h.type('LeetCode username','https://not-a-username.invalid/');assert.equal(h.button('Save & verify').props.disabled,true);assert.match(h.text(),/without a profile URL/);h.dispose();const key=harness('gemini');assert.throws(()=>key.button('Save securely'));key.click('Verify connection');assert.deepEqual(key.calls[0].payload,{provider:'gemini',action:'refresh'});key.dispose();
+ const h=harness();h.type('LeetCode username','https://not-a-username.invalid/');assert.equal(h.button('Save & verify').props.disabled,true);assert.match(h.text(),/without a profile URL/);h.dispose();const key=harness('gemini');assert.equal(key.button('Verify for this session').props.disabled,true);assert.equal(key.reads.length,0);key.dispose();
 });

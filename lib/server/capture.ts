@@ -7,7 +7,6 @@ import {complete} from '../domain/planning';
 import {problemIdentity,taskForSubmission,registerObservedProblem,matchingProblemTitle,provisionalVerdict} from '../domain/problem-history';
 export const canonical=problemIdentity;
 type CaptureInput={provider:Attempt['provider'];providerId:string;problemUrl:string;title:string;verdict:string;timestamp:string;language:string;codeforcesParticipation?:Attempt['codeforcesParticipation'];editorEpisodeId?:string;statement?:string;code?:string;runtime?:string;memory?:string;platformTags?:string[];platformRating?:number};
-function analyse(s:Workspace,attemptId:string){if(!s.jobs.some(j=>j.kind==='analysis'&&j.payload.attemptId===attemptId&&['pending','running'].includes(j.status)))s.jobs.push({id:crypto.randomUUID(),kind:'analysis',payload:{attemptId},status:'pending',attempts:0,nextAt:new Date().toISOString()});}
 async function attachCode(s:Workspace,owner:string,attempt:Attempt,code:string){
  attempt.codeKey=await snapshot(owner,attempt.id,code);
  // History can arrive newest first. Recompute the next captured source as well,
@@ -18,8 +17,7 @@ async function attachCode(s:Workspace,owner:string,attempt:Attempt,code:string){
   if(position<0||position>=sources.length)continue;
   const current=sources[position],previous=sources[position-1];
   if(previous){const lines=diffLines(await readCode(owner,previous.codeKey),current.id===attempt.id?code:await readCode(owner,current.codeKey));current.changeSummary={comparedTo:previous.id,added:lines.filter(l=>l.type==='added').length,removed:lines.filter(l=>l.type==='removed').length};}
-  if(current.review&&current.review.comparedTo!==previous?.id){delete current.review;const insight=s.insights?.find(i=>i.id==='analysis-'+current.id);if(insight){insight.body='An earlier source arrived. This comparison is being reviewed against the corrected baseline.';insight.uncertainty='Previous interpretation is stale until analysis finishes.';}}
-  analyse(s,current.id);
+  if(current.review&&current.review.comparedTo!==previous?.id){delete current.review;const insight=s.insights?.find(i=>i.id==='analysis-'+current.id);if(insight){insight.body='An earlier source arrived. Generate a new comparison to use the corrected baseline.';insight.uncertainty='The previous interpretation used a different baseline.';}}
  }
 }
 function markSolved(s:Workspace,taskId:string|undefined){const task=s.tasks.find(t=>t.id===taskId);if(task&&!complete(task)&&task.status!=='solved'){task.status='solved';}}
@@ -30,7 +28,7 @@ export async function capture(s:Workspace,owner:string,input:CaptureInput){
  const problem=registerObservedProblem(s,input);const titleChanged=beforeTitle!==undefined&&beforeTitle!==problem.title;const statementChanged=!!input.statement&&problem.statement!==input.statement;if(statementChanged){problem.statement=input.statement;problem.statementCapturedAt=new Date().toISOString();}
  const existing=s.attempts.find(a=>a.provider===input.provider&&a.providerId===input.providerId);
  if(existing){
-  let changed=statementChanged||titleChanged||beforeMetadata!==JSON.stringify([problem?.platformTags,problem?.platformRating]);if(statementChanged&&existing.codeKey)analyse(s,existing.id);
+  let changed=statementChanged||titleChanged||beforeMetadata!==JSON.stringify([problem?.platformTags,problem?.platformRating]);
   if(input.provider==='codeforces'&&input.codeforcesParticipation&&JSON.stringify(existing.codeforcesParticipation)!==JSON.stringify(input.codeforcesParticipation)){existing.codeforcesParticipation=input.codeforcesParticipation;changed=true;}
   if(input.provider==='leetcode'&&matchingProblemTitle(input.problemUrl,input.title)&&existing.title!==input.title){existing.titleHistory=[...(existing.titleHistory||[]),{title:existing.title,at:new Date().toISOString()}];existing.title=input.title;changed=true;}
   if(!provisionalVerdict(input.verdict)){
@@ -41,7 +39,6 @@ export async function capture(s:Workspace,owner:string,input:CaptureInput){
   if(existing.verdict!==input.verdict&&!(['Accepted','OK'].includes(existing.verdict)&&provisionalVerdict(input.verdict))){
    existing.verdictHistory=[...(existing.verdictHistory||[{verdict:existing.verdict,observedAt:existing.timestamp}]),{verdict:input.verdict,observedAt:new Date().toISOString()}];existing.verdict=input.verdict;registerObservedProblem(s,input);changed=true;
    if(['Accepted','OK'].includes(input.verdict))markSolved(s,existing.taskId);
-   if(existing.codeKey)analyse(s,existing.id);
   }
   return changed;
  }

@@ -5,7 +5,8 @@ import {coachingSendSignature,createWorkspaceDraftStore,type DraftSource,type Wo
 import {CoachingContextChanged,type CoachingProgress} from '@/lib/client/coaching-stream';
 import type {Task,Workspace} from '@/lib/domain/types';
 import {voiceCall} from '@/shared/voice-call.mjs';
-import {naturalVoice,requestSpeech} from '@/shared/natural-voice.mjs';
+import {naturalVoice,requestSpeech as requestSpeechAudio} from '@/shared/natural-voice.mjs';
+import {geminiSessionHeaders,useGeminiSession} from '@/lib/client/gemini-session';
 import {voiceFeedback} from '@/shared/voice-feedback.mjs';
 import {voiceSession} from '@/shared/voice-session.mjs';
 import {spokenResponse} from '@/shared/learning-response.mjs';
@@ -16,6 +17,9 @@ import {search as searchWorkspace} from '@/lib/domain/search';
 import Dialog from './Dialog';
 import Orby from './Orby';
 import LearningResponse from './LearningResponse';
+
+
+const requestSpeech=(payload:Parameters<typeof requestSpeechAudio>[0],signal?:AbortSignal)=>requestSpeechAudio(payload,signal,geminiSessionHeaders());
 
 export type ChatHandoff={key:string;draft:string;source:DraftSource;includeContext:boolean;preferSavedContext?:boolean;contextSegmentId?:string;taskId?:string;context?:CoachContext};
 type Props={draftStore?:WorkspaceDraftStore;instant?:boolean;s:Workspace;context?:Task;problemContext?:CoachContext;savedConversationId?:string;initialMode:CommandMode;initialText?:string;onDraftChange:(text:string)=>void;close:()=>void;open:(kind:string,id:string)=>void;mutate:(path:string,payload:Record<string,unknown>,method?:string,progress?:CoachingProgress)=>Promise<Workspace|null>;chats:(handoff:ChatHandoff)=>void;configure:(draft:string)=>void;propose:()=>void};
@@ -34,7 +38,8 @@ export default function CommandWorkspace({draftStore,instant=false,s,context,pro
  const text=commandText(query),results=remote??searchWorkspace(s,text);
  const exact=results.some(r=>r.id.toLowerCase()===text.toLowerCase()||r.title.toLowerCase()===text.toLowerCase());
  const mode=force||resolveCommand(query,exact,results.length,searchState);
- const connection=s.connections.find(c=>c.id==='gemini'),configured=Boolean(s.settings.aiConsent&&connection?.lastSync&&connection.status!=='error');
+ const hasSessionKey=useGeminiSession();
+ const connection=s.connections.find(c=>c.id==='gemini'),configured=Boolean(s.settings.aiConsent&&hasSessionKey);
  const proposedKey=savedConversationId&&conversationReset(s,savedConversationId)?savedConversationId:threadKey({taskId:context?.id,context:problemContext,conversationId:savedConversationId});
  const proposedReset=conversationReset(s,proposedKey);
  const conversationId=proposedReset||includeUnresetContext?proposedKey:threadKey({});
@@ -61,12 +66,22 @@ export default function CommandWorkspace({draftStore,instant=false,s,context,pro
   if(!question||sending)return;
   if(!spokenQuestion&&mode==='find'){const record=results[cursor];if(record)open(record.kind,record.id);return;}
   if(!spokenQuestion&&mode==='do')return;
+  if(!configured){configure(query);return;}
   const resolvedIntent=inferHelpIntent(question);if(resolvedIntent==='solution'&&!confirmed){if(spokenQuestion){draftInputSource.current='voice';setQuery(spokenQuestion);}setConfirmSolution(true);if(spokenQuestion)throw new Error('Confirm below before revealing a complete solution.');return;}
   const sendKey=conversationId,payload={text:question,intent:'auto',inputSource,interactionMode:inputSource==='voice'&&voiceMode?'voice':'text',conversationId,contextSegmentId:segmentId,includeContext:reset?includeContext:undefined,context:includeContext?problemContext:undefined,taskId:includeContext?context?.id:undefined,fullSolution:resolvedIntent==='solution'&&confirmed};
   const requestId=store.beginSend(sendKey,coachingSendSignature(payload));if(!requestId){setError('Another question is being answered. Your draft stays here.');return;}
   const queryAtSend=query;let receivedPreview=false,acknowledged=false;setSending(true);setError('');setPreview(null);
   try{const result=await mutate('coach',{...payload,requestId},'POST',{onText:text=>{receivedPreview=true;if(mounted.current)setPreview({key:conversationId,text});}});
-   if(result){acknowledged=true;if(!spokenQuestion&&latestDraft.current===queryAtSend){draftInputSource.current='typed';setQuery('');}setForce('ask');setConfirmSolution(false);const replyId=(result as typeof result & {coachingResult?:{replyId?:string}}).coachingResult?.replyId;const response=replyId?result.messages.find(m=>m.id===replyId):undefined;if(receivedPreview&&response&&mounted.current)setStreamedReply(response.id);if(response&&confirmed&&voiceMode)void voice.current?.reply(spokenResponse(response.text));return response?.text;}else setError('Your question could not be saved. Your draft is still here.');
+   if(!result){setError('Your question could not be sent. Your draft is still here.');return;}
+   const outcome=(result as Workspace & {coachingResult?:{replyId?:string;pendingReason?:string}}).coachingResult;
+   const response=result.messages.find(m=>m.id===outcome?.replyId);
+   if(!response){setError(outcome?.pendingReason||'Question saved. Send it again from an active session to retry.');return;}
+   acknowledged=true;
+   if(!spokenQuestion&&latestDraft.current===queryAtSend){draftInputSource.current='typed';setQuery('');}
+   setForce('ask');setConfirmSolution(false);
+   if(receivedPreview&&mounted.current)setStreamedReply(response.id);
+   if(confirmed&&voiceMode)void voice.current?.reply(spokenResponse(response.text));
+   return response.text;
   }catch(e){
    if(e instanceof CoachingContextChanged){
     setPickedContext(undefined);
@@ -82,13 +97,15 @@ export default function CommandWorkspace({draftStore,instant=false,s,context,pro
  }
  useLayoutEffect(()=>{respond.current=async question=>{const response=await send(false,question);return response?spokenResponse(response):undefined;};});
  function dictate(recorded=true){
+  if(!configured){configure(query);return;}
   dictation.current?.dispose();setDictationPhase('idle');setForce('ask');setVoiceMode(true);setError('');voice.current?.dispose();
-  voice.current=voiceCall({onNotice:setError,...naturalVoice({request:requestSpeech,warmup:signal=>requestSpeech({prepare:true},signal),onNotice:setError}),respond:question=>respond.current(question),onState:(phase,level)=>{setVoicePhase(phase);setRecording(phase==='listening');voiceFeedback(audioHost.current,phase,level);},onTranscript:(final,partial)=>{setInterim(partial);setVoiceTranscript(final);},onError:setError,transcribe:async payload=>{const r=await fetch('/api/voice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}),data:any=await r.json();return r.ok?data:{ok:false,error:data.error};}});void voice.current.start(recorded);
+  voice.current=voiceCall({onNotice:setError,...naturalVoice({request:requestSpeech,warmup:signal=>requestSpeech({prepare:true},signal),onNotice:setError}),respond:question=>respond.current(question),onState:(phase,level)=>{setVoicePhase(phase);setRecording(phase==='listening');voiceFeedback(audioHost.current,phase,level);},onTranscript:(final,partial)=>{setInterim(partial);setVoiceTranscript(final);},onError:setError,transcribe:async payload=>{const r=await fetch('/api/voice',{method:'POST',headers:{'Content-Type':'application/json',...geminiSessionHeaders()},body:JSON.stringify(payload),redirect:'error'}),data:any=await r.json();return r.ok?data:{ok:false,error:data.error};}});void voice.current.start(recorded);
  }
  function dictateMessage(){
+  if(!configured){configure(query);return;}
   if(['listening','calibrating'].includes(dictationPhase)){dictation.current?.stop();return;}
   setError('');setDictationPreview('');dictation.current?.dispose();
-  dictation.current=voiceSession({onNotice:setError,onState:(p,l)=>{setDictationPhase(p);voiceFeedback(audioHost.current,p,l);},onTranscript:(final,partial)=>{setDictationPreview(partial);if(final){draftInputSource.current='dictation';setQuery(q=>[q,final].filter(Boolean).join(' '));setForce(null);setSearchState('pending');}},onError:setError,transcribe:async payload=>{const r=await fetch('/api/voice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});return await r.json();},onTurnEnd:()=>{setDictationPhase('idle');input.current?.focus();}});void dictation.current.start(true);
+  dictation.current=voiceSession({onNotice:setError,onState:(p,l)=>{setDictationPhase(p);voiceFeedback(audioHost.current,p,l);},onTranscript:(final,partial)=>{setDictationPreview(partial);if(final){draftInputSource.current='dictation';setQuery(q=>[q,final].filter(Boolean).join(' '));setForce(null);setSearchState('pending');}},onError:setError,transcribe:async payload=>{const r=await fetch('/api/voice',{method:'POST',headers:{'Content-Type':'application/json',...geminiSessionHeaders()},body:JSON.stringify(payload),redirect:'error'});return await r.json();},onTurnEnd:()=>{setDictationPhase('idle');input.current?.focus();}});void dictation.current.start(true);
  }
  function endCall(){voice.current?.end();setVoiceMode(false);setRecording(false);setVoicePhase('idle');}
 
@@ -112,9 +129,9 @@ export default function CommandWorkspace({draftStore,instant=false,s,context,pro
    </div>:mode==='do'?<div className="command-plan"><h3>Let’s review the schedule.</h3><p>Orby can bring up your recovery proposal. This request will not change dates on its own.</p><button className="button primary" onClick={propose}>Review recovery proposal</button><button className="text-button" onClick={()=>setForce('find')}>Search records instead</button></div>:<div className="command-coaching">
     <div className="command-routing" role="status"><button className="text-button" disabled={sending} onClick={()=>chats({key:conversationId,draft:text,source:draftInputSource.current,includeContext,contextSegmentId:reset?.id,taskId:reset||includeContext?context?.id:undefined,context:reset||includeContext?problemContext:undefined})}>Continue in Chats</button><span>{sending?'Thinking with your context':!configured?'Orby · connection needed':last?.pending?'Orby · response pending':'Orby · let’s work through it'}</span>{text&&results.length>0&&<button className="text-button" onClick={()=>setForce('find')}>See {results.length} matching records</button>}</div>
     {(context||problemContext)&&<button className={'context-chip '+(!includeContext?'excluded':'')} aria-pressed={includeContext} onClick={()=>reset?setPickedContext(includeContext?undefined:{segmentId:reset.id,problem:problemContext,taskId:context?.id}):setIncludeUnresetContext(v=>!v)}><span>{reset&&!includeContext?'Use this context · ':''}{problemContext?.title||context?.title}</span>{includeContext?<Check size={13}/>:<X size={13}/>}</button>}
-    {!configured&&<div className="coach-connection-note"><p>{connection?.status==='error'?connection.message:'Connect coaching once, then ask from here or beside your code. Questions are saved if the provider is unavailable.'}</p><button className="text-button" onClick={()=>configure(query)}>Set up coaching<ArrowUpRight size={14}/></button></div>}
+    {!configured&&<div className="coach-connection-note"><p>{connection?.status==='error'?connection.message:'Add a Gemini key for this session to ask Orby for AI coaching.'}</p><button className="text-button" onClick={()=>configure(query)}>Set up coaching<ArrowUpRight size={14}/></button></div>}
     {messages.some(m=>m.timestamp<openedAt)&&<button className="text-button conversation-history-toggle" aria-expanded={showHistory} onClick={()=>setShowHistory(v=>!v)}>{showHistory?'Hide earlier conversations':'Earlier conversations'}</button>}{problemContext&&includeContext&&<p className="quiet-note">Using the saved problem and code snapshot. The extension reads your live editor when you ask there.</p>}<div className={'command-messages '+(voiceMode?'voice-collapsed':'')} aria-live={sending?'off':'polite'}>{messages.filter(m=>showHistory||m.timestamp>=openedAt).map(m=><article key={m.id} className={'command-message '+m.role}><strong>{m.role==='user'?'You':'Orby'}</strong>{m.role==='assistant'?<LearningResponse text={m.text} animate={m.timestamp>=openedAt&&!sending&&m.id!==streamedReply}/>:<p>{m.text}</p>}{m.pending&&<small>{reset&&m.contextSegmentId!==segmentId?olderQuestionMessage:job?.error||'Response queued · tracking continues'}</small>}</article>)}{sending&&preview?.key===conversationId&&<article className="command-message assistant" aria-live="off"><strong>Orby · receiving answer…</strong><p className="orby-stream-preview">{preview.text}</p></article>}</div>
-    <div className="command-send"><button className="button primary" disabled={!text||sending} onClick={()=>void send()}>{sending?'Working…':configured?'Send':'Save question'}<ArrowUp size={16}/></button></div>
+    <div className="command-send"><button className="button primary" disabled={!text||sending} onClick={()=>void send()}>{sending?'Working…':'Send'}<ArrowUp size={16}/></button></div>
     {confirmSolution&&<div className="solution-confirmation"><p>Reveal a full solution? This assistance will be recorded.</p><button className="button secondary" onClick={()=>{setQuery('Give me only a hint: '+query);setConfirmSolution(false);}}>Use a hint</button><button className="button primary" onClick={()=>void send(true)}>Reveal solution</button></div>}
    </div>}
    <footer className="command-footer"><span>{voiceMode?'Pause to send · End call to finish':mode==='find'?'↑ ↓ select · Enter open':'Enter send · Shift Enter new line'}</span><span>Esc close</span><span className="command-mobile-hint">{voiceMode?'A pause sends your turn automatically':mode==='find'?'Tap a result to open it':'Your question stays editable before sending'}</span></footer>

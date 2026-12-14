@@ -88,7 +88,7 @@ export async function scheduledProcessing(request:Request,env:Record<string,stri
      await writeStatus(owner,value,token,!reserving);
      if(reserving)reservation=value;
     },
-    synchronize:(owner,options)=>deps.synchronize(owner,{...options,timeoutMs:150000,analysisBatch:3,
+    synchronize:(owner,options)=>deps.synchronize(owner,{...options,timeoutMs:150000,
      beforeStart:async guard=>{
       const start=now();
       const due=await options.beforeStart?.(guard);

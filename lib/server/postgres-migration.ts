@@ -1,5 +1,5 @@
 import {ownedTransaction,type TransactionalSql,type SqlTransaction} from './postgres-repository.ts';
-import {canonical,destinationSnapshot,digest,referencedObjects,snapshotCounts,validateSnapshot,type MigrationSnapshot} from './migration-snapshot.ts';
+import {canonical,destinationSnapshot,digest,referencedObjects,snapshotCounts,validateSnapshot,withoutSavedGemini,type MigrationSnapshot} from './migration-snapshot.ts';
 import {copyOwnedObjects,type ObjectTransfer,type PrivateObjects} from './private-objects.ts';
 import {migrationBatches} from './migration-batches.ts';
 
@@ -55,7 +55,7 @@ async function readInside(tx:SqlTransaction,owner:string):Promise<MigrationSnaps
   const deletedEpisodes=(await tx.query<MigrationSnapshot['deletedEpisodes'][number]>(`SELECT episode_id AS "episodeId",deleted_at::text AS "deletedAt" FROM orbit_runtime.deleted_editor_episodes WHERE owner=$1`,[owner])).rows;
   const runtime=(await tx.query<MigrationSnapshot['runtime'][number]>(`SELECT name,data,updated_at::text AS "updatedAt" FROM orbit_runtime.runtime_values WHERE owner=$1`,[owner])).rows;
   const leases=(await tx.query<MigrationSnapshot['operational']['leases'][number]>(`SELECT token,expires_at::text AS "expiresAt" FROM orbit_runtime.sync_leases WHERE owner=$1`,[owner])).rows;
-  return validateSnapshot({format:'orbit-owned-snapshot',version:1,backend:'postgres',owner,root,records,events,activity,deletions,deletedEpisodes,runtime,operational:{leases,legacy:null}});
+  return withoutSavedGemini(validateSnapshot({format:'orbit-owned-snapshot',version:1,backend:'postgres',owner,root,records,events,activity,deletions,deletedEpisodes,runtime,operational:{leases,legacy:null}}));
 }
 export function readPostgresSnapshot(db:TransactionalSql,owner:string) {return ownedTransaction(db,owner,tx=>readInside(tx,owner));}
 

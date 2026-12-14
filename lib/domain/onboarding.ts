@@ -12,6 +12,6 @@ export function applyOnboardingProfile(state:Workspace,input:unknown){
  return state;
 }
 export function onboardingStatus(state:Workspace,now=Date.now()){
- return {revision:state.revision,name:state.identity?.name==='Your workspace'?'':state.identity?.name||'',handles:{leetcode:state.identity?.handles.leetcode||'',codeforces:state.identity?.handles.codeforces||''},weekdayMinutes:state.settings.weekdayMinutes,weekendMinutes:state.settings.weekendMinutes,paired:Boolean(state._extensionDevices?.some(device=>device.expiresAt>now)),submissions:state.totals?.attempts??state.attempts.length,aiConsent:state.settings.aiConsent,keySaved:Boolean(state._credentials?.GEMINI_API_KEY),completed:Boolean(state.onboarding)};
+ return {revision:state.revision,name:state.identity?.name==='Your workspace'?'':state.identity?.name||'',handles:{leetcode:state.identity?.handles.leetcode||'',codeforces:state.identity?.handles.codeforces||''},weekdayMinutes:state.settings.weekdayMinutes,weekendMinutes:state.settings.weekendMinutes,paired:Boolean(state._extensionDevices?.some(device=>device.expiresAt>now)),submissions:state.totals?.attempts??state.attempts.length,aiConsent:state.settings.aiConsent,keySaved:false,completed:Boolean(state.onboarding)};
 }
 export type OnboardingStatus=ReturnType<typeof onboardingStatus>;

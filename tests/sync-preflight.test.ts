@@ -28,7 +28,7 @@ test('cold idle checks transfer compact fields, wake for changed revisions and r
  }finally{await f.close();}
 });
 
-test('quota-exhausted pending jobs and active coaching do not force a full history read every idle poll',async()=>{
+test('legacy AI jobs and active coaching do not wake idle synchronization even with budget available',async()=>{
  const state=initialWorkspace();state.settings.aiConsent=true;state._credentials={GEMINI_API_KEY:'sealed-test-only'};state.aiUsage={date:'2026-11-02',count:30,operations:{analysis:30,coaching:0,transcription:0,speech:0}};
  state.jobs=Array.from({length:50},(_,i)=>({id:'due-'+i,kind:'analysis',payload:{attemptId:'a',privateContent:'must never transfer'},status:'pending',attempts:0,nextAt:'2026-11-02T07:00:00Z'}));
  const f=await learningStorage('postgres',state,initialWorkspace());
@@ -38,7 +38,7 @@ test('quota-exhausted pending jobs and active coaching do not force a full histo
   assert.equal((await postgresSyncPreflight(f.sql!,alice,now))?.reason,'idle');
   const next=(await f.repository.load(alice))!;next.aiUsage.operations!.analysis=29;assert(await f.repository.commit(alice,next,next.revision));next.revision++;
   await values.write(alice,'last-sync',{lastRun:new Date(now).toISOString(),observedRevision:next.revision,activityVersion:'0'});
-  assert.equal((await postgresSyncPreflight(f.sql!,alice,now))?.reason,'due_ai');
+  assert.equal((await postgresSyncPreflight(f.sql!,alice,now))?.reason,'idle');
   next.activeCoachRequest={id:'active',expiresAt:'2026-11-02T08:02:00Z'};assert(await f.repository.commit(alice,next,next.revision));next.revision++;
   await values.write(alice,'last-sync',{lastRun:new Date(now).toISOString(),observedRevision:next.revision,activityVersion:'0'});
   assert.equal((await postgresSyncPreflight(f.sql!,alice,now))?.reason,'idle');
@@ -99,10 +99,9 @@ test('an unchanged device poll skips provider-only work while a visible browser 
  }finally{await f.close();}
 });
 
-for(const wake of ['daily','capture','activity','eligible AI'] as const){
+for(const wake of ['daily','capture','activity'] as const){
  test('a device poll still runs for '+wake+' with both providers due',async()=>{
   const state=workerState(false);
-  if(wake!=='eligible AI')state.jobs=[];
   const f=await workerStorage(state);f.stateControl.preflight=true;
   try{
    const lastRun=new Date(Date.now()-(wake==='daily'?86400000:0)).toISOString();
@@ -119,10 +118,10 @@ for(const wake of ['daily','capture','activity','eligible AI'] as const){
     ));
    }
    const status=await postgresSyncPreflight(f.sql!,alice,Date.now(),{includeProviderDue:false});
-   assert.equal(status?.reason,wake==='eligible AI'?'due_ai':wake==='daily'?'daily':'changed');
+   assert.equal(status?.reason,wake==='daily'?'daily':'changed');
    assert.equal((await f.sync.synchronize(alice,{skipIdle:true,source:'device'})).running,false);
    assert.deepEqual(f.providers,['leetcode','codeforces']);
-   assert.deepEqual(f.requests,wake==='eligible AI'?['coaching']:[]);
+   assert.deepEqual(f.requests,[]);
    const checkpoint=await f.values.read(alice,'last-sync');
    assert.equal(checkpoint?.source,'device');
    assert.equal(checkpoint?.observedRevision,await f.repository.readRevision(alice));

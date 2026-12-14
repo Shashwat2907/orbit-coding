@@ -20,7 +20,7 @@ export async function migrationFixture() {
   const event={eventId:randomUUID(),deviceId:randomUUID(),episodeId:randomUUID(),sequence:0,provider:'leetcode',problemUrl:'https://leetcode.com/problems/two-sum/',title:'Two Sum',language:'cpp',occurredAt:at,activeMs:3000,engagedMs:4000,kind:'checkpoint',payload:{code:'int sum(int a,int b){return a+b;}\n'}};
   const replay=Buffer.from(JSON.stringify(event));sourceValues.set(eventKey,replay);
   const {metadata}=splitWorkspace(initialWorkspace());
-  Object.assign(metadata,{revision:8,_credentials:{GEMINI_API_KEY:'sealed-private-fixture'},_extensionDevices:[{id:event.deviceId,extensionId:'local-fixture',expiresAt:1}],
+  Object.assign(metadata,{revision:8,_credentials:{GEMINI_API_KEY:'sealed-private-fixture',CODEFORCES_API_SECRET:'sealed-other-fixture'},_extensionDevices:[{id:event.deviceId,extensionId:'local-fixture',expiresAt:1}],
     customFutureField:{keep:[1,2]},chatTitles:{'chat:1':'My title'},privateText:'My private history'});
   sqlite.prepare('INSERT INTO workspaces(owner,revision,data,updated_at,storage_version,write_token) VALUES(?,?,?,?,2,?)').run(legacyOwner,8,JSON.stringify(metadata),at,'old-write-token');
   for(const [kind,table] of Object.entries(collections)) {

@@ -17,10 +17,14 @@ import LearningResponse from './LearningResponse';
 import Orby,{OrbyMark} from './Orby';
 import PlatformIcon from './PlatformIcon';
 import {voiceCall} from '@/shared/voice-call.mjs';
-import {naturalVoice,requestSpeech} from '@/shared/natural-voice.mjs';
+import {naturalVoice,requestSpeech as requestSpeechAudio} from '@/shared/natural-voice.mjs';
+import {geminiSessionHeaders,useGeminiSession} from '@/lib/client/gemini-session';
 import {voiceFeedback} from '@/shared/voice-feedback.mjs';
 import {voiceSession} from '@/shared/voice-session.mjs';
 import {spokenResponse} from '@/shared/learning-response.mjs';
+
+const requestSpeech=(payload:Parameters<typeof requestSpeechAudio>[0],signal?:AbortSignal)=>requestSpeechAudio(payload,signal,geminiSessionHeaders());
+
 type Chat=ReturnType<typeof chatLibrary>[number];
 type ChatRecord={contextReset:ConversationReset|null;revision:number;messages:Message[];before:string|null;title:string;taskId?:string;snapshot?:CoachContext&{capturedAt?:string};attemptEvidence?:Record<string,ChatAttemptEvidence|null>};
 type Props={onContextReset?:(key:string,reset:ConversationReset,revision?:number)=>void;attachmentOwner?:string;handoffs?:ReadonlyMap<string,ChatHandoff>;resolveDraft?:(handoff:ChatHandoff,keepChat:boolean)=>void;draftStore?:WorkspaceDraftStore;s:Workspace;mutate:(path:string,payload:{[key:string]:unknown},method?:string,progress?:CoachingProgress)=>Promise<Workspace|null>;configure:()=>void};
@@ -90,7 +94,7 @@ export default function ChatsWorkspace({s,mutate,onContextReset,configure,draftS
   activeHandoff?.preferSavedContext?savedContext||currentContext:currentContext||savedContext;
  const historical=reset?record?.messages.filter(message=>message.contextSegmentId!==segmentId):record?.messages;
  const currentMessages=reset?record?.messages.filter(message=>message.contextSegmentId===segmentId):undefined;
- const connection=s.connections.find(c=>c.id==='gemini'),ready=Boolean(s.settings.aiConsent&&connection?.lastSync&&connection.status!=='error');
+ const hasSessionKey=useGeminiSession(),ready=Boolean(s.settings.aiConsent&&hasSessionKey);
  const unavailableThread=Boolean(threadError&&!record);
  function cancelReads(){threadRequest.current?.abort();earlierRequest.current?.abort();threadRequest.current=null;earlierRequest.current=null;historyAnchor.current=null;}
  async function openThread(key:string,focus=false){
@@ -183,10 +187,9 @@ export default function ChatsWorkspace({s,mutate,onContextReset,configure,draftS
    resetInFlight.current=false;if(mounted.current)setResetting(false);
   }
  }
- async function send(allowSolution=false,spoken?:string){const inputSource=spoken!==undefined?'voice':store.chat(id)?.source||'typed';const text=(spoken??draft).trim();if(!text||store.pending()||loading||unavailableThread||incoming||resetInFlight.current||preparing.current.has(id))return;if(text.length>6000){setError('Messages can contain up to 6,000 characters. Shorten your draft to send it.');return;}if(inferHelpIntent(text)==='solution'&&!allowSolution){setConfirmed(true);if(spoken){store.setChat(id,text,'voice');}return;}setError('');stick.current=true;const key=id,rawDraft=draft;const {capturedAt,...savedContextPayload}=savedContext||{};
+ async function send(allowSolution=false,spoken?:string){const inputSource=spoken!==undefined?'voice':store.chat(id)?.source||'typed';const text=(spoken??draft).trim();if(!text||store.pending()||loading||unavailableThread||incoming||resetInFlight.current||preparing.current.has(id))return;if(text.length>6000){setError('Messages can contain up to 6,000 characters. Shorten your draft to send it.');return;}if(!ready){configure();return;}if(inferHelpIntent(text)==='solution'&&!allowSolution){setConfirmed(true);if(spoken){store.setChat(id,text,'voice');}return;}setError('');stick.current=true;const key=id,rawDraft=draft;const {capturedAt,...savedContextPayload}=savedContext||{};
   const context=reset?(useOfferedContext?currentContext:undefined):selectedContext===savedContext&&savedContext?savedContextPayload:selectedContext;
   const attached=spoken===undefined?attachment:undefined;
-  if(attached&&!ready){setError('Set up Orby intelligence to send an attachment.');return;}
   const {code,visibleCode,line,column,...problemContext}=context||{};
   const payload={text,attachment:attached?{id:attached.id}:undefined,intent:'auto',inputSource,interactionMode:inputSource==='voice'&&voiceMode?'voice':'text',conversationId:key,contextSegmentId:segmentId,includeContext:reset?useOfferedContext:undefined,taskId:reset?(useOfferedContext?offeredTask?.id:undefined):activeHandoff?.includeContext===false?undefined:activeHandoff?.taskId??record?.taskId,context:attached&&context?problemContext:context,fullSolution:allowSolution};const requestId=store.beginSend(key,coachingSendSignature(payload));if(!requestId)return;let acknowledged=false,receivedPreview=false;
   try{
@@ -196,22 +199,20 @@ export default function ChatsWorkspace({s,mutate,onContextReset,configure,draftS
    if(!result)throw new Error('We could not confirm this send. Your draft is preserved. Retry the same question to check it safely.');
    const outcome=(result as Workspace&{coachingResult?:{replyId?:string;pendingReason?:string}}).coachingResult;
    const reply=result.messages.find(m=>m.id===outcome?.replyId);
-   acknowledged=!attached||Boolean(outcome?.replyId);
+   acknowledged=Boolean(reply);
    if(spoken===undefined&&acknowledged){
     store.sentChat(key,rawDraft,inputSource);
     if(attached)store.sentAttachment(key,attached.id);
    }
    if(active.current===key)setConfirmed(false);
+   if(!reply&&mounted.current&&active.current===key)setError(attached?(outcome?.pendingReason||'Orby did not finish answering.')+' Your file is still attached. Send again to retry.':outcome?.pendingReason||'Question saved. Send it again from an active session to retry.');
    if(mounted.current&&active.current===key){
     setLatestReply(receivedPreview?'':reply?.id||'');
     await read(key).catch(e=>{if(mounted.current&&active.current===key)setError(e instanceof Error?e.message:'Saved messages could not refresh.');});
    }
    if(mounted.current)void list().catch(()=>{});
    const cached=localSave?await localSave:true;
-   if(!reply){
-    if(mounted.current&&active.current===key)setError(attached?(outcome?.pendingReason||'Orby did not finish answering.')+' Your file is still attached. Send again to retry.':outcome?.pendingReason||'Question saved. The answer is queued.');
-    return;
-   }
+   if(!reply)return;
    if(!cached&&mounted.current&&active.current===key)setError('The reply was saved. This browser couldn’t keep a local copy of the attachment.');
    return reply.text;
   }catch(e){if(mounted.current&&active.current===key){
@@ -229,11 +230,12 @@ export default function ChatsWorkspace({s,mutate,onContextReset,configure,draftS
    }else setError(e instanceof Error?e.message:'Connection interrupted. Your draft is preserved.');
   }}finally{if(mounted.current)setPreview(null);store.finishSend(key,requestId,acknowledged);}}
  useLayoutEffect(()=>{respond.current=async q=>{const text=await send(false,q);return text?spokenResponse(text):undefined;};});
- function call(){dictation.current?.dispose();setDictationPhase('idle');setVoiceMode(true);setError('');voice.current?.dispose();voice.current=voiceCall({onNotice:setError,...naturalVoice({request:requestSpeech,warmup:signal=>requestSpeech({prepare:true},signal),onNotice:setError}),respond:q=>respond.current(q),onState:(p,l)=>{setPhase(p);voiceFeedback(audioHost.current,p,l);},onTranscript:(final,partial)=>setTranscript(final+(partial?' '+partial:'')),onError:setError,transcribe:async payload=>{const r=await fetch('/api/voice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}),data=await r.json() as {ok?:boolean;text?:string;error?:string};return r.ok?data:{ok:false,error:data.error};}});void voice.current.start(true);}
+ function call(){if(!ready){configure();return;}dictation.current?.dispose();setDictationPhase('idle');setVoiceMode(true);setError('');voice.current?.dispose();voice.current=voiceCall({onNotice:setError,...naturalVoice({request:requestSpeech,warmup:signal=>requestSpeech({prepare:true},signal),onNotice:setError}),respond:q=>respond.current(q),onState:(p,l)=>{setPhase(p);voiceFeedback(audioHost.current,p,l);},onTranscript:(final,partial)=>setTranscript(final+(partial?' '+partial:'')),onError:setError,transcribe:async payload=>{const r=await fetch('/api/voice',{method:'POST',headers:{'Content-Type':'application/json',...geminiSessionHeaders()},body:JSON.stringify(payload),redirect:'error'}),data=await r.json() as {ok?:boolean;text?:string;error?:string};return r.ok?data:{ok:false,error:data.error};}});void voice.current.start(true);}
  function dictateMessage(){
+  if(!ready){configure();return;}
   if(['listening','calibrating'].includes(dictationPhase)){dictation.current?.stop();return;}
   const key=id;setError('');setDictationPreview('');dictation.current?.dispose();
-  dictation.current=voiceSession({onNotice:setError,onState:(p,l)=>{setDictationPhase(p);voiceFeedback(audioHost.current,p,l);},onTranscript:(final,partial)=>{if(active.current!==key)return;setDictationPreview(partial);if(final){store.setChat(key,[store.chat(key)?.text,final].filter(Boolean).join(' '),'dictation');}},onError:setError,transcribe:async payload=>{const r=await fetch('/api/voice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});return await r.json();},onTurnEnd:()=>{setDictationPhase('idle');input.current?.focus();}});void dictation.current.start(true);
+  dictation.current=voiceSession({onNotice:setError,onState:(p,l)=>{setDictationPhase(p);voiceFeedback(audioHost.current,p,l);},onTranscript:(final,partial)=>{if(active.current!==key)return;setDictationPreview(partial);if(final){store.setChat(key,[store.chat(key)?.text,final].filter(Boolean).join(' '),'dictation');}},onError:setError,transcribe:async payload=>{const r=await fetch('/api/voice',{method:'POST',headers:{'Content-Type':'application/json',...geminiSessionHeaders()},body:JSON.stringify(payload),redirect:'error'});return await r.json();},onTurnEnd:()=>{setDictationPhase('idle');input.current?.focus();}});void dictation.current.start(true);
  }
  async function rename(){const key=id;try{const result=await mutate('chats',{conversationId:key,title:titleDraft.trim()},'PATCH');if(!result)throw new Error('Title could not be saved. Your edit is preserved.');if(active.current===key){setRecord(old=>old?{...old,title:result.chatTitles?.[key]||titleDraft.trim()}:old);setRenaming(false);}await list();}catch(e){setError(e instanceof Error?e.message:'Title could not be saved.');}}
  const currentChats=shownScope===listScope?chats:[];
@@ -362,7 +364,7 @@ export default function ChatsWorkspace({s,mutate,onContextReset,configure,draftS
     {error&&<p role="alert" className="room-error">{error}</p>}
     {confirmed&&<div className="room-confirm"><p>Reveal a full solution? This help will be recorded.</p><div><button className="room-link" onClick={()=>void send(true)}>Reveal solution</button><button className="room-link" onClick={()=>setConfirmed(false)}>Keep writing</button></div></div>}
     {anySending&&!sending&&<p className="room-dictation" role="status">Another conversation is sending. Your draft stays here.</p>}
-    {!ready&&<button className="room-link room-setup" onClick={configure}>Set up Orby intelligence <ArrowUpRight size={14}/></button>}
+    {!ready&&<button className="room-link room-setup" onClick={configure}>{hasSessionKey?'Enable coaching':'Add a session key'} <ArrowUpRight size={14}/></button>}
     {!voiceMode&&dictationPhase!=='idle'&&<p className="room-dictation" role="status">{dictationPreview||(dictationPhase==='calibrating'?'Getting your microphone ready…':dictationPhase==='transcribing'?'Transcribing your words…':dictationPhase==='error'?'Dictation paused':'Listening — words appear after a pause.')}</p>}
     {!voiceMode&&<form className="room-compose" onSubmit={event=>{event.preventDefault();void send();}}>
      <div className="room-file-status" role="status" aria-atomic="true">{preparingFile?'Preparing file…':attachment?attachment.name+' attached.':''}</div>

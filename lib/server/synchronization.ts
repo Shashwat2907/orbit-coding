@@ -1,7 +1,6 @@
 import {refreshWorkspaceMetadata} from './problem-metadata';
 import {registerObservedProblem} from '../domain/problem-history';
 import {learningAttempt} from '../domain/learning-evidence';
-import {queueEditorialRepair} from '../domain/editorial-quality';
 import {load,readRevision,save,Conflict} from './store';
 import {acquireLease as acquireSyncLease,renewLease,releaseLease as releaseSyncLease,databaseTransferStatus,syncPreflight,recordSyncCheckpoint} from '@/lib/server/storage-services';
 import type {DatabaseUsage} from '../domain/database-usage';
@@ -11,15 +10,11 @@ import {expireReplay,settleAttemptTiming} from './editor-evidence';
 import {reconcile} from '../domain/reconcile';
 import {refreshProvider} from './providers';
 import {refreshCalendar} from './calendar';
-import {runAnalysis} from './analysis-jobs';
 import {providerRefreshDue,providerRefreshInterval} from './postgres-sync-preflight';
 import {sendNotifications} from './notifications';
 import {today,weekday,createProposal,planningFingerprint,planningCandidate,changesArchivedSchedule} from '../domain/planning';
-import {coachingJobInContext,contextChangedMessage} from '../domain/conversation-context';
-import type {Workspace,Job,SubmissionCheck} from '../domain/types';
+import type {Workspace,SubmissionCheck} from '../domain/types';
 import {usingSyncLease,withSyncDeadline,SyncPassTimeout,type SyncGuard} from './sync-runner';
-import {DeferredAiError,sameAiJob} from '../domain/ai-queue';
-import {aiAvailable} from '../domain/ai-budget.mjs';
 import type {ScheduledCheckpoint} from './scheduled-import-receipt';
 export async function persistObservation(owner:string,base:Workspace,observed:Workspace,action:string,leaseToken?:string,validate?:(current:Workspace)=>void,checkpoint?:ScheduledCheckpoint) {
  for(let retry=0;retry<3;retry++) {
@@ -43,18 +38,16 @@ export function validateProviderObservation(base:Workspace,current:Workspace,pro
 function sameObservationFields(before:Record<string,unknown>|undefined,current:Record<string,unknown>|undefined){
  return Object.is(before,current)||!!before&&!!current&&Object.keys(before).length===Object.keys(current).length&&Object.entries(before).every(([key,value])=>current[key]===value);
 }
-class CoachingContextConflict extends Conflict {}
 export type SyncResult={revision?:number;activityVersion?:string;running:false;changed:boolean;pending:number;connections:{id:string;status:string;lastSync?:string;nextSync?:string}[]};
 export type SyncFailure={stage:string;code:string};
-export function syncFailureCode(error:unknown){const code=(error as {code?:unknown})?.code;return error instanceof SyncPassTimeout?'timeout':typeof code==='string'&&/^[0-9A-Z]{5}$/.test(code)?code:error instanceof Conflict?'conflict':error instanceof DeferredAiError?'deferred':'unavailable';}
-export type SyncOptions={skipIdle?:boolean;source?:'browser'|'device';analysisBatch?:number;signal?:AbortSignal;timeoutMs?:number;beforeStart?:(guard:SyncGuard)=>Promise<boolean>;onDeferred?:(guard:SyncGuard,usage:DatabaseUsage)=>Promise<void>;scheduledProviderCheckpoint?:(provider:CodingPlatform,check:SubmissionCheck)=>ScheduledCheckpoint|undefined;onProviderObservation?:(provider:CodingPlatform,check:SubmissionCheck)=>void;onComplete?:(result:SyncResult,guard:SyncGuard)=>Promise<void>;onFailure?:(guard:SyncGuard,failure?:SyncFailure)=>Promise<void>};
+export function syncFailureCode(error:unknown){const code=(error as {code?:unknown})?.code;return error instanceof SyncPassTimeout?'timeout':typeof code==='string'&&/^[0-9A-Z]{5}$/.test(code)?code:error instanceof Conflict?'conflict':'unavailable';}
+export type SyncOptions={skipIdle?:boolean;source?:'browser'|'device';signal?:AbortSignal;timeoutMs?:number;beforeStart?:(guard:SyncGuard)=>Promise<boolean>;onDeferred?:(guard:SyncGuard,usage:DatabaseUsage)=>Promise<void>;scheduledProviderCheckpoint?:(provider:CodingPlatform,check:SubmissionCheck)=>ScheduledCheckpoint|undefined;onProviderObservation?:(provider:CodingPlatform,check:SubmissionCheck)=>void;onComplete?:(result:SyncResult,guard:SyncGuard)=>Promise<void>;onFailure?:(guard:SyncGuard,failure?:SyncFailure)=>Promise<void>};
 const leases={acquire:acquireSyncLease,renew:renewLease,release:releaseSyncLease};
 export async function synchronize(owner:string,options:SyncOptions={}) {
  return usingSyncLease(leases,owner,async lease=>{
   let stage='load';
   try {
    const result=await withSyncDeadline(lease,async guard=>{
-   const started=performance.now(),timeoutMs=options.timeoutMs??180000;
    if(options.beforeStart&&!await options.beforeStart(guard))return {running:true as const};
    stage='database budget';const usage=await databaseTransferStatus(owner);guard.check();
    if(usage.optionalWorkPaused){
@@ -100,46 +93,9 @@ export async function synchronize(owner:string,options:SyncOptions={}) {
    stage='problem metadata';await refreshWorkspaceMetadata(s,guard.signal);guard.check();
    stage='attempt timing';guard.check();await settleAttemptTiming(s,owner);guard.check();stage='replay retention';await expireReplay(owner);
    for(const a of s.attempts){if(a.review?.comparedTo&&s.attempts.some(b=>b.id===a.review!.comparedTo&&!learningAttempt(b)))delete a.review;}
-   for(const a of s.attempts)queueEditorialRepair(s,a);
-   await checkpoint('Queue automatic learning work');
-   const analysisBatch=Math.min(3,options.analysisBatch??1);
-   for(let index=0;index<analysisBatch;index++){
-    // A follow-up job needs room for source, the model request and commit.
-    if(index>0&&timeoutMs-(performance.now()-started)<60_000)break;
-    if(index>0&&(await databaseTransferStatus(owner)).optionalWorkPaused)break;
-    let coaching:Job|undefined,reserved=false;
-    function validateCoaching(current:Workspace,job:Job){
-     if(!coachingJobInContext(current,job))throw new CoachingContextConflict(contextChangedMessage);
-     const latest=current.jobs.find(j=>j.id===job.id);
-     if(!latest||!sameAiJob(base.jobs.find(j=>j.id===job.id),latest))throw new CoachingContextConflict('This coaching request changed while processing.');
-     const claim=current.activeCoachRequest;
-     if(reserved&&(claim?.id!==job.id||claim.expiresAt!==base.activeCoachRequest?.expiresAt||Date.parse(claim.expiresAt)<=Date.now()))
-      throw new CoachingContextConflict('This coaching reservation expired or was resumed elsewhere.');
-    }
-    stage='analysis';const more=await runAnalysis(s,owner,undefined,{signal:guard.signal,onCoaching:job=>{coaching=job;},checkpoint:async(kind,job)=>{
-     guard.check();
-     await persistObservation(owner,base,s,'Reserve background '+kind,guard.token,current=>{
-      guard.check();
-      if(kind==='coaching')validateCoaching(current,job);
-      if(current.activeCoachRequest&&Date.parse(current.activeCoachRequest.expiresAt)>Date.now())throw new DeferredAiError('Interactive coaching is active. Background work will retry.','quota');
-      if(!aiAvailable(current.aiUsage,kind,today()))throw new DeferredAiError('Daily '+kind+' allowance is used. Background work will resume tomorrow.','budget');
-      if(!current.settings.aiConsent||JSON.stringify(current._credentials)!==JSON.stringify(base._credentials))throw new DeferredAiError('Coaching settings changed. Reconnect or enable coaching before retrying.','setup');
-      const original=base.jobs.find(j=>j.id===job.id),latest=current.jobs.find(j=>j.id===job.id);
-      if(!latest||!sameAiJob(original,latest))throw new DeferredAiError('This request changed while preparing it. Background work will retry.','quota');
-     });
-     // Keep in-flight object references intact. The final three-way merge keeps
-     // concurrent user edits and charges this already-persisted reservation once.
-     base=structuredClone(s);reserved=kind==='coaching';changed=true;guard.check();
-    }});
-    try{await checkpoint('Save automatic coaching or editorial result',coaching?current=>validateCoaching(current,coaching!):undefined);}
-    catch(error){
-     if(!(error instanceof CoachingContextConflict))throw error;
-     s=await load(owner);base=structuredClone(s);
-    }
-    if(!more)break;
-   }
+   await checkpoint('Update tracking and learning evidence');
    guard.check();await processReminders(s,guard.signal);await checkpoint('Automatic reminders');
-   const result:SyncResult={revision:s.revision,...(preflight?{activityVersion:preflight.activityVersion}:{}),running:false,changed,pending:s.jobs.filter(j=>j.status!=='done').length,connections:s.connections.map(c=>({id:c.id,status:c.status,lastSync:c.lastSync,nextSync:c.nextSync}))};
+   const result:SyncResult={revision:s.revision,...(preflight?{activityVersion:preflight.activityVersion}:{}),running:false,changed,pending:s.jobs.filter(j=>j.kind!=='analysis'&&j.kind!=='coaching'&&j.status!=='done').length,connections:s.connections.map(c=>({id:c.id,status:c.status,lastSync:c.lastSync,nextSync:c.nextSync}))};
    return result;
    },options.timeoutMs);
    // Receipt bookkeeping runs only after the bounded work wins the race. A late

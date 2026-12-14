@@ -18,8 +18,8 @@ test('new-account onboarding persists through owned Postgres, guards conflicts a
   let response=await send({action:'profile',profile:{name:'Learner',leetcode:'learner',weekdayMinutes:30,weekendMinutes:60}});assert.equal(response.status,200);
   assert.equal((await storage.repository.load(bob))!.identity?.name,'Your workspace');
   assert.equal((await send({action:'profile',revision:1,profile:{name:'Stale',weekdayMinutes:30,weekendMinutes:60}})).status,409);
-  assert.equal((await send({action:'intelligence',consent:true})).status,422);
-  response=await send({action:'intelligence',consent:true,key:'synthetic-key-long-enough'});assert.equal(response.status,200);assert(!JSON.stringify(await response.json()).includes('synthetic-key'));
+  response=await send({action:'intelligence',consent:true,key:'synthetic-key-long-enough'});assert.equal(response.status,422);assert(!JSON.stringify(await response.json()).includes('synthetic-key'));
+  response=await send({action:'intelligence',consent:true});assert.equal(response.status,200);const intelligence=await response.json() as {aiConsent:boolean;keySaved:boolean};assert.equal(intelligence.aiConsent,true);assert.equal(intelligence.keySaved,false);
   response=await send({action:'finish'});assert.equal(response.status,200);const first=(await storage.repository.load(alice))!;
   assert(first.onboarding?.completedAt);assert.equal(first.setupAcknowledged,false);assert.equal(first.problems.length,0);assert.equal(first.attempts.length,0);assert.equal(first.proposals.length,0);
   await send({action:'finish'});assert.equal((await storage.repository.load(alice))!.revision,first.revision);

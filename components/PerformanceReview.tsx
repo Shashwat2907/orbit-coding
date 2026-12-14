@@ -1,26 +1,37 @@
 'use client';
 import {useMemo} from 'react';
-import {recentContestPerformance,skillObservations} from '@/lib/domain/performance-review';
+import {formatDate} from '@/lib/domain/date-format';
+import {learningProfile} from '@/lib/domain/learning-profile';
+import {recentContestPerformance} from '@/lib/domain/performance-review';
+import {recallLabels} from '@/lib/domain/practice-schedule';
+import {zone} from '@/lib/domain/planning';
 import type {Workspace} from '@/lib/domain/types';
+
+const evidenceDate=(at:string)=>formatDate(new Date(at),'en-IN',{timeZone:zone,day:'numeric',month:'short',year:'numeric'});
 
 export default function PerformanceReview({s,open,busy,scope}:{s:Workspace;open:(kind:string,id:string)=>void;busy:boolean;scope:'practice'|'contests'}){
  const contest=useMemo(()=>scope==='contests'?recentContestPerformance(s):undefined,[s,scope]);
- const observations=useMemo(()=>scope==='practice'?skillObservations(s):[],[s,scope]);
 
  if(scope==='practice'){
-  const observation=observations[0];
+  const observation=learningProfile(s).observations[0];
   return <section className="review-overview" aria-labelledby="practice-overview-heading">
    <h2 id="practice-overview-heading">Practice snapshot</h2>
    {observation?<div className="review-observation-summary">
-    <strong>{observation.kind}</strong>
     <p>{observation.text}</p>
+    <p>{observation.next.exercise}</p>
+    <div className="practice-actions"><button type="button" className="button secondary" disabled={busy} onClick={()=>open('problem',observation.next.problemId)}>Revisit {observation.next.title}</button></div>
     <details className="review-evidence-disclosure"><summary>See the evidence</summary>
-     {observations.map(item=><div className="review-observation-detail" key={item.kind}>
-      {item!==observation&&<><strong>{item.kind}</strong><p>{item.text}</p></>}
-      <div className="practice-actions">{item.evidence.map(link=><button className="text-button" key={link.id} disabled={busy} onClick={()=>open(link.kind,link.id)}>{link.label}</button>)}</div>
-     </div>)}
+     <ul className="review-observation-records">{observation.evidence.map(link=>{
+      const description=link.kind==='attempt-view'?link.verdict:'Self-reported recall · '+recallLabels[link.outcome];
+      const date=evidenceDate(link.at);
+      return <li key={link.kind+':'+link.id}>
+       <button type="button" className="text-button" aria-label={`${link.title}, ${description}, ${date}`} disabled={busy} onClick={()=>open(link.kind,link.id)}>{link.title}</button>
+       <span>{description} · <time dateTime={link.at}>{date}</time></span>
+      </li>;
+     })}</ul>
+     <p className="quiet-note">{observation.limits}</p>
     </details>
-   </div>:<p className="quiet-note">Skill patterns will appear here once there’s evidence across different problems and days.</p>}
+   </div>:<p className="quiet-note">A practice suggestion will appear when there are comparable records across different problems and days.</p>}
   </section>;
  }
 

@@ -1,3 +1,5 @@
+import * as learningProfile from '../lib/domain/learning-profile.ts';
+import * as sessionGemini from '../lib/server/session-gemini.ts';
 import * as contexts from '../lib/domain/conversation-context.ts';
 import * as dsaWorkspace from '../lib/domain/dsa-workspace.ts';
 import * as attemptsLookup from '../lib/domain/coaching-attempts.ts';
@@ -20,9 +22,9 @@ test('coaching follow-ups carry the current source, saved statement and prior co
  const payloads:Record<string,unknown>[]=[];
  const coach=moduleAt<typeof import('../lib/server/coach.ts')>('lib/server/coach.ts',{
   '../domain/conversation-context':contexts,'./coaching-stream':streaming,'../domain/dsa-workspace':dsaWorkspace,'../domain/coaching-attempts':attemptsLookup,'./code-unavailable':unavailable,'../domain/coaching-thread':threads,'../domain/coaching-changes':changes,'../domain/problem-history':history,'../domain/editor-context':editor,'../domain/ai-queue':queue,'../domain/ai-budget.mjs':budget,
-  './gemini':{coachingModel:()=> 'test-model'},'./credentials':{config:async()=>({GEMINI_API_KEY:'fixture-key'})},'./store':{readCode:async(owner:string,key:string)=>{assert.equal(owner,'owner');assert.equal(key,'owner/first.cpp');return 'int total=0;';}},
+  '../domain/learning-profile':learningProfile,'./session-gemini':sessionGemini,'./gemini':{coachingModel:()=> 'test-model',requestGeminiContent:async(_state:unknown,_configured:unknown,_key:string,send:(model:string)=>Promise<Response>)=>({model:'test-model',response:await send('test-model')})},'./credentials':{config:async()=>({GEMINI_API_KEY:'fixture-key'})},'./store':{environment:()=>({}),readCode:async(owner:string,key:string)=>{assert.equal(owner,'owner');assert.equal(key,'owner/first.cpp');return 'int total=0;';}},
  },{AbortSignal,fetch:async(_url:string,options:RequestInit)=>{payloads.push(JSON.parse(String(options.body)));return Response.json({candidates:[{content:{parts:[{text:'Check the return type too.'}]}}]});}});
- await coach.reply(s,'owner',{text:'Is this better?',intent:'review',context:{problemUrl:url,code:'long long total=0;',line:1,language:'cpp'},fullSolution:false,userMessageId:'pending',interactionMode:'voice'});
+ await coachingReply(coach,s,{text:'Is this better?',intent:'review',context:{problemUrl:url,code:'long long total=0;',line:1,language:'cpp'},fullSolution:false,userMessageId:'pending',interactionMode:'voice'});
  const p=payloads[0] as {systemInstruction:{parts:{text:string}[]};contents:{role:string;parts:{text:string}[]}[]};
  assert.deepEqual(p.contents.slice(0,2).map(m=>m.role),['user','model']);assert.match(p.contents[0].parts[0].text,/hint, not a solution/);
  const current=JSON.parse(p.contents.at(-1)!.parts[0].text.split('Current context (data): ')[1].split('\n\nLatest question: ')[0]);
@@ -36,9 +38,9 @@ test('a typed coding follow-up after a voice check remains text in the prompt, s
  const payloads:{systemInstruction:{parts:{text:string}[]};contents:{parts:{text:string}[]}[]}[]=[];
  const coach=moduleAt<typeof import('../lib/server/coach.ts')>('lib/server/coach.ts',{
   '../domain/conversation-context':contexts,'./coaching-stream':streaming,'../domain/dsa-workspace':dsaWorkspace,'../domain/coaching-attempts':attemptsLookup,'./code-unavailable':unavailable,'../domain/coaching-thread':threads,'../domain/coaching-changes':changes,'../domain/problem-history':history,'../domain/editor-context':editor,'../domain/ai-queue':queue,'../domain/ai-budget.mjs':budget,
-  './gemini':{coachingModel:()=> 'test-model'},'./credentials':{config:async()=>({GEMINI_API_KEY:'fixture-key'})},'./store':{readCode:async()=>''},
+  '../domain/learning-profile':learningProfile,'./session-gemini':sessionGemini,'./gemini':{coachingModel:()=> 'test-model',requestGeminiContent:async(_state:unknown,_configured:unknown,_key:string,send:(model:string)=>Promise<Response>)=>({model:'test-model',response:await send('test-model')})},'./credentials':{config:async()=>({GEMINI_API_KEY:'fixture-key'})},'./store':{environment:()=>({}),readCode:async()=>''},
  },{AbortSignal,fetch:async(_url:string,options:RequestInit)=>{payloads.push(JSON.parse(String(options.body)));return Response.json({candidates:[{content:{parts:[{text:'Floating-point pow cannot preserve these large modular results exactly.'}]}}]});}});
- await coach.reply(s,'owner',{text:'Why is pow unsuitable here?',intent:'reasoning',conversationId:key,context:{problemUrl:'https://leetcode.com/problems/count-good-numbers/',statement:'Compute the count modulo 1,000,000,007.'},fullSolution:false,inputSource:'typed',interactionMode:'voice'});
+ await coachingReply(coach,s,{text:'Why is pow unsuitable here?',intent:'reasoning',conversationId:key,context:{problemUrl:'https://leetcode.com/problems/count-good-numbers/',statement:'Compute the count modulo 1,000,000,007.'},fullSolution:false,inputSource:'typed',interactionMode:'voice'});
  const p=payloads[0],system=p.systemInstruction.parts[0].text;
  assert.match(system,/typed text-chat turn/);assert.doesNotMatch(system,/This is a spoken conversation/);assert.doesNotMatch(system,/You receive transcribed text, not audio/);assert.match(system,/Older voice calls/);
  const data=JSON.parse(p.contents.at(-1)!.parts[0].text.split('Current context (data): ')[1].split('\n\nLatest question: ')[0]);assert.deepEqual(data.interaction,{inputSource:'typed',interactionMode:'text'});
@@ -52,9 +54,9 @@ test('coaching starts independent source reads together, deduplicates keys and p
  const waiting=new Map<string,(value:string)=>void>(),calls:string[]=[];let requested=false;
  const coach=moduleAt<typeof import('../lib/server/coach.ts')>('lib/server/coach.ts',{
   '../domain/conversation-context':contexts,'./coaching-stream':streaming,'../domain/dsa-workspace':dsaWorkspace,'../domain/coaching-attempts':attemptsLookup,'./code-unavailable':unavailable,'../domain/coaching-thread':threads,'../domain/coaching-changes':changes,'../domain/problem-history':history,'../domain/editor-context':editor,'../domain/ai-queue':queue,'../domain/ai-budget.mjs':budget,
-  './gemini':{coachingModel:()=> 'test-model'},'./credentials':{config:async()=>({GEMINI_API_KEY:'fixture-key'})},'./store':{readCode:async(owner:string,key:string)=>{assert.equal(owner,'owner');calls.push(key);return new Promise<string>(resolve=>waiting.set(key,resolve));}},
+  '../domain/learning-profile':learningProfile,'./session-gemini':sessionGemini,'./gemini':{coachingModel:()=> 'test-model',requestGeminiContent:async(_state:unknown,_configured:unknown,_key:string,send:(model:string)=>Promise<Response>)=>({model:'test-model',response:await send('test-model')})},'./credentials':{config:async()=>({GEMINI_API_KEY:'fixture-key'})},'./store':{environment:()=>({}),readCode:async(owner:string,key:string)=>{assert.equal(owner,'owner');calls.push(key);return new Promise<string>(resolve=>waiting.set(key,resolve));}},
  },{AbortSignal,fetch:async(_url:string,options:RequestInit)=>{requested=true;const p=JSON.parse(String(options.body)),data=JSON.parse(p.contents.at(-1).parts[0].text.split('Current context (data): ')[1].split('\n\nLatest question: ')[0]);assert.deepEqual(data.codes.map((a:{id:string})=>a.id),['first','second','third']);assert.equal(data.codes[1].code,'int shared=0;');assert.equal(data.editorChange.changed,true);return Response.json({candidates:[{content:{parts:[{text:'Check the boundary.'}]}}]});}});
- const pending=coach.reply(s,'owner',{text:'What changed?',intent:'review',context:{problemUrl:url,code:'long long shared=0;'},fullSolution:false});
+ const pending=coachingReply(coach,s,{text:'What changed?',intent:'review',context:{problemUrl:url,code:'long long shared=0;'},fullSolution:false});
  await new Promise(resolve=>setImmediate(resolve));
  assert.equal(calls.length,3);assert.equal(new Set(calls).size,3);assert.equal(requested,false);
  // Complete out of order; the prompt must still use attempt chronology.
@@ -77,10 +79,10 @@ test('a fresh chat answers the recent Codeforces solve from recorded verdicts wh
   '../domain/conversation-context':contexts,'./coaching-stream':streaming,'../domain/dsa-workspace':dsaWorkspace,'../domain/coaching-attempts':attemptsLookup,'./code-unavailable':unavailable,
   '../domain/coaching-thread':threads,'../domain/coaching-changes':changes,'../domain/problem-history':history,
   '../domain/editor-context':editor,'../domain/ai-queue':queue,'../domain/ai-budget.mjs':budget,
-  './gemini':{},'./credentials':{config:()=>{throw Error('No provider configuration is needed for recorded facts');}},
-  './store':{readCode:async(_owner:string,key?:string)=>{if(key)throw new unavailable.MissingCodeError();return '';}},
+  '../domain/learning-profile':learningProfile,'./session-gemini':sessionGemini,'./gemini':{},'./credentials':{config:()=>{throw Error('No provider configuration is needed for recorded facts');}},
+  './store':{environment:()=>({}),readCode:async(_owner:string,key?:string)=>{if(key)throw new unavailable.MissingCodeError();return '';}},
  },{AbortSignal,fetch:()=>{throw Error('No provider call expected');}});
- const text=await coach.reply(s,'owner',{text:'Help me understand what changed between my attempts.in my recent codeforces solve',intent:'reasoning',fullSolution:false});
+ const text=await coachingReply(coach,s,{text:'Help me understand what changed between my attempts.in my recent codeforces solve',intent:'reasoning',fullSolution:false});
  assert.match(text,/Bad Boy/);assert.match(text,/wrong answer → accepted/);
  assert.match(text,/too little saved code/);assert.doesNotMatch(text,/time limit/);
  assert.deepEqual(Array.from(s.messages.at(-1)!.evidenceIds),['failed','next']);
@@ -97,15 +99,15 @@ test('recent-solve comparison sends only the resolved problem and its available 
   '../domain/conversation-context':contexts,'./coaching-stream':streaming,'../domain/dsa-workspace':dsaWorkspace,'../domain/coaching-attempts':attemptsLookup,'./code-unavailable':unavailable,
   '../domain/coaching-thread':threads,'../domain/coaching-changes':changes,'../domain/problem-history':history,
   '../domain/editor-context':editor,'../domain/ai-queue':queue,'../domain/ai-budget.mjs':budget,
-  './gemini':{coachingModel:()=> 'test-model'},'./credentials':{config:async()=>({GEMINI_API_KEY:'fixture-key'})},
-  './store':{readCode:async(_owner:string,key:string)=>{reads.push(key);return key.endsWith('accepted')?'return 1;':'return 0;';}},
+  '../domain/learning-profile':learningProfile,'./session-gemini':sessionGemini,'./gemini':{coachingModel:()=> 'test-model',requestGeminiContent:async(_state:unknown,_configured:unknown,_key:string,send:(model:string)=>Promise<Response>)=>({model:'test-model',response:await send('test-model')})},'./credentials':{config:async()=>({GEMINI_API_KEY:'fixture-key'})},
+  './store':{environment:()=>({}),readCode:async(_owner:string,key:string)=>{reads.push(key);return key.endsWith('accepted')?'return 1;':'return 0;';}},
  },{AbortSignal,fetch:async(_url:string,options:RequestInit)=>{
   const request=JSON.parse(String(options.body)),data=JSON.parse(request.contents.at(-1).parts[0].text.split('Current context (data): ')[1].split('\n\nLatest question: ')[0]);
   assert.equal(data.problem.title,'Example Window');assert.equal(data.problem.sourceOfProblem,'latest saved accepted submission');
   assert.deepEqual(data.codes.map((a:{code:string})=>a.code),['return 0;','return 1;']);
   return Response.json({candidates:[{content:{parts:[{text:'The return value changed.'}]}}]});
  }});
- assert.equal(await coach.reply(s,'owner',{text:'Compare the attempts on my latest LeetCode solve',intent:'review',fullSolution:false}),'The return value changed.');
+ assert.equal(await coachingReply(coach,s,{text:'Compare the attempts on my latest LeetCode solve',intent:'review',fullSolution:false}),'The return value changed.');
  assert.deepEqual(reads,['owner/earlier','owner/accepted']);
 });
 
@@ -136,11 +138,11 @@ test('a topic comparison reports the learner’s saved verdicts per problem with
   '../domain/conversation-context':contexts,'./coaching-stream':streaming,'../domain/dsa-workspace':dsaWorkspace,'../domain/coaching-attempts':attemptsLookup,'./code-unavailable':unavailable,
   '../domain/coaching-thread':threads,'../domain/coaching-changes':changes,'../domain/problem-history':history,
   '../domain/editor-context':editor,'../domain/ai-queue':queue,'../domain/ai-budget.mjs':budget,
-  './gemini':{},'./credentials':{config:()=>{throw Error('No model configuration expected');}},
-  './store':{readCode:()=>{throw Error('No code read expected for topic lookup');}},
+  '../domain/learning-profile':learningProfile,'./session-gemini':sessionGemini,'./gemini':{},'./credentials':{config:()=>{throw Error('No model configuration expected');}},
+  './store':{environment:()=>({}),readCode:()=>{throw Error('No code read expected for topic lookup');}},
  },{AbortSignal,fetch:()=>{throw Error('No model call expected');}});
  const conversationId='chat:00000000-0000-4000-8000-000000000001';
- const ask=(text:string)=>coach.reply(s,'owner',{text,intent:'reasoning',fullSolution:false,conversationId});
+ const ask=(text:string)=>coachingReply(coach,s,{text,intent:'reasoning',fullSolution:false,conversationId});
  const text=await ask('Help me understand what changed between my attempts. in sliding window questions');
  assert.match(text,/\[Example Window\]\(\/\?view=tracker&kind=problem&record=example-window\) · saved verdicts wrong answer → accepted/);
  assert.match(text,/Another Window/);
@@ -160,13 +162,13 @@ test('a saved coaching style travels to fresh threads and gives priority to the 
   '../domain/conversation-context':contexts,'./coaching-stream':streaming,'../domain/dsa-workspace':dsaWorkspace,'../domain/coaching-attempts':attemptsLookup,'./code-unavailable':unavailable,
   '../domain/coaching-thread':threads,'../domain/coaching-changes':changes,'../domain/problem-history':history,
   '../domain/editor-context':editor,'../domain/ai-queue':queue,'../domain/ai-budget.mjs':budget,
-  './gemini':{coachingModel:()=> 'test-model'},'./credentials':{config:async()=>({GEMINI_API_KEY:'fixture-key'})},
-  './store':{readCode:async()=>''},
+  '../domain/learning-profile':learningProfile,'./session-gemini':sessionGemini,'./gemini':{coachingModel:()=> 'test-model',requestGeminiContent:async(_state:unknown,_configured:unknown,_key:string,send:(model:string)=>Promise<Response>)=>({model:'test-model',response:await send('test-model')})},'./credentials':{config:async()=>({GEMINI_API_KEY:'fixture-key'})},
+  './store':{environment:()=>({}),readCode:async()=>''},
  },{AbortSignal,fetch:async(_url:string,options:RequestInit)=>{
   requests.push(JSON.parse(String(options.body)));
   return Response.json({candidates:[{content:{parts:[{text:'Trace one input.'}]}}]});
  }});
- const ask=(index:number,text:string)=>coach.reply(s,'owner',{text,intent:'hint',fullSolution:false,conversationId:'chat:00000000-0000-4000-8000-00000000000'+index});
+ const ask=(index:number,text:string)=>coachingReply(coach,s,{text,intent:'hint',fullSolution:false,conversationId:'chat:00000000-0000-4000-8000-00000000000'+index});
  const prompt=(index:number)=>requests[index].systemInstruction.parts[0].text;
  await ask(1,'Give me a hint.');
  s.settings.coachingStyle='example';
@@ -194,21 +196,23 @@ test('the model receives the attached excerpt for that turn without automatic at
   '../domain/conversation-context':contexts,'./coaching-stream':streaming,'../domain/dsa-workspace':dsaWorkspace,'../domain/coaching-attempts':attemptsLookup,'./code-unavailable':unavailable,
   '../domain/coaching-thread':threads,'../domain/coaching-changes':changes,'../domain/problem-history':history,
   '../domain/editor-context':editor,'../domain/ai-queue':queue,'../domain/ai-budget.mjs':budget,
-  './gemini':{coachingModel:()=> 'test-model'},'./credentials':{config:async()=>({GEMINI_API_KEY:'fixture-key'})},
-  './store':{readCode:async()=>{throw new Error('No saved source should be read');}},
+  '../domain/learning-profile':learningProfile,'./session-gemini':sessionGemini,'./gemini':{coachingModel:()=> 'test-model',requestGeminiContent:async(_state:unknown,_configured:unknown,_key:string,send:(model:string)=>Promise<Response>)=>({model:'test-model',response:await send('test-model')})},'./credentials':{config:async()=>({GEMINI_API_KEY:'fixture-key'})},
+  './store':{environment:()=>({}),readCode:async()=>{throw new Error('No saved source should be read');}},
  },{AbortSignal,fetch:async(_url:string,options:RequestInit)=>{
   requests.push(JSON.parse(String(options.body)));
   return Response.json({candidates:[{content:{parts:[{text:'Trace one input.'}]}}]});
  }});
  const conversationId='chat:00000000-0000-4000-8000-000000000001';
  const question={text:'Explain this step',intent:'reasoning',conversationId,fullSolution:false};
- await coach.reply(s,'owner',{...question,excerpt:'left += 1;',context:{problemUrl:url,title:'Two Sum',code:'unselected source'}});
+ await coachingReply(coach,s,{...question,excerpt:'left += 1;',context:{problemUrl:url,title:'Two Sum',code:'unselected source'}});
  const first=requests[0].contents.at(-1)!.parts[0].text;
  assert.match(first,/"excerpt":"left \+= 1;"/);
  assert.match(first,/"title":"Two Sum"/);
  assert.match(first,/"evidence":\[\],"codes":\[\]/);
  assert.doesNotMatch(first,/unselected source/);
  assert.deepEqual(Array.from(s.messages.at(-1)!.evidenceIds),[]);
- await coach.reply(s,'owner',{...question,text:'Give me a general hint.'});
+ await coachingReply(coach,s,{...question,text:'Give me a general hint.'});
  assert.doesNotMatch(JSON.stringify(requests[1]),/left \+= 1;/);
 });
+
+function coachingReply(coach:typeof import('../lib/server/coach.ts'),state:Parameters<typeof coach.reply>[0],input:Parameters<typeof coach.reply>[2]){return coach.reply(state,'owner',input,'fixture-session-key-no-external-use');}

@@ -118,11 +118,10 @@ to the backend but cannot create new editor observations after its coding tab cl
    queued captures are retained for their original owner/origin. See the
    [hosted-device checkpoint](hosted-device-checkpoint.md).
 4. Configure the worker repository secrets named in the workflow. The worker
-   decrypts each owner's saved provider key; no shared Gemini key belongs in the
-   workflow. Shared Google OAuth client settings are optional until Sheets setup.
-5. Obtain the explicit real-processing approval and verify unpaid Gemini project
-   status. Run one bounded pass, inspect its durable receipt and learning changes,
-   then enable the schedule only after the zero-spend budget gate is verified.
+   refreshes supported submissions, metadata and reminders. Gemini requests use
+   the learner’s session key during foreground actions.
+5. Run one bounded sync pass and inspect its receipt and learning changes before
+   enabling the schedule.
 6. Test restart, provider quota deferral and backup/restore after new real work.
    Confirm a later scheduled run with all Orbit/coding tabs and Codex closed.
 

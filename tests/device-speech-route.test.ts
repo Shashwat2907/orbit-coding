@@ -6,7 +6,11 @@ test('device speech keeps authentication/CORS and legacy JSON while opting into 
  const calls:{kind:string;owner:string;value:unknown;signal?:AbortSignal}[]=[];let auth=0,cors=0;
  const route=moduleAt<typeof import('../app/api/extension/device/[operation]/route.ts')>('app/api/extension/device/[operation]/route.ts',{
   '@/lib/server/http':{endpoint:async(run:()=>Promise<Response>)=>{try{return await run();}catch{return Response.json({error:'Pair required'},{status:401});}},owner:async(r:Request)=>{auth++;if(r.headers.get('Authorization')!=='Bearer fixture')throw Error('Pair required');return 'owner';},body:(r:Request)=>r.json(),json:Response.json},
-  '@/lib/server/speech':{synthesize:async(owner:string,value:unknown)=>{calls.push({kind:'json',owner,value});return {ok:true,data:'fixture'};},streamSpeech:async(owner:string,value:unknown,signal:AbortSignal)=>{calls.push({kind:'stream',owner,value,signal});return new Response('{"type":"done"}\n',{headers:{'Content-Type':'application/x-ndjson'}});}},
+  '@/lib/server/speech':{speechRequest:async(r:Request,owner:string)=>{
+   const value=await r.json();const stream=r.headers.get('Accept')==='application/x-ndjson';
+   calls.push({kind:stream?'stream':'json',owner,value,signal:r.signal});
+   return stream?new Response('{"type":"done"}\n',{headers:{'Content-Type':'application/x-ndjson'}}):Response.json({ok:true,data:'fixture'});
+  }},
   '@/lib/server/device-access':{corsDeviceResponse:(_:Request,r:Response)=>{cors++;r.headers.set('X-Fixture-Cors','checked');return r;}},
   '@/lib/server/transfer-context':transferContext,
   '@/lib/server/synchronization':{},'@/lib/server/voice':{},'@/lib/server/store':{},'@/lib/server/capture-request':{},'@/app/api/capture/profile/route':{},'@/app/api/editor/route':{},'@/lib/server/coaching-request':{},'@/lib/domain/chat-library':{},
