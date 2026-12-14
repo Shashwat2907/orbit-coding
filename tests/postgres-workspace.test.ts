@@ -8,6 +8,8 @@ import type {Workspace} from '../lib/domain/types';
 import {stageEditingActivityRestore} from '../lib/server/editing-restore.ts';
 import {ownedTransaction} from '../lib/server/postgres-repository.ts';
 import {PostgresReplayRepository} from '../lib/server/postgres-replay.ts';
+import {captureFingerprint,captureReceiptKey,stageCaptureReceipt} from '../lib/server/capture-receipt.ts';
+import {readPostgresSnapshot} from '../lib/server/postgres-migration.ts';
 
 const alice = '00000000-0000-4000-8000-000000000001';
 const bob = '00000000-0000-4000-8000-000000000002';
@@ -296,4 +298,48 @@ test('only one active timer is allowed and source JSON is not mutated by commit'
     assert.deepEqual(state, before);
     assert.equal((await repository.load(alice))!.revision, 2);
   } finally {await db.close();}
+});
+
+test('capture receipt is private and follows only committed attempt revisions',async()=>{
+ const {db,repository}=await setup();
+ const sql=db as unknown as TransactionalSql;
+ try{
+  const first=attempt('a'),fingerprint=await captureFingerprint(first);
+  const state=initialWorkspace();
+  state.attempts=[first];
+  Object.assign(state,{[captureReceiptKey]:{version:1,revision:state.revision,digest:fingerprint.digest,attemptId:first.id}});
+  assert(await repository.initialize(alice,state));
+  assert.equal(await repository.hasCaptureReceipt(alice,fingerprint),false,'initialization must drop injected receipts');
+
+  const changed=(await repository.load(alice))!;
+  changed.attempts.push({...first,id:'conflicting'});
+  stageCaptureReceipt(changed,alice,{attemptId:first.id,digest:fingerprint.digest});
+  await assert.rejects(repository.commit(alice,changed,1));
+  assert.equal(await repository.hasCaptureReceipt(alice,fingerprint),false,'a failed transaction must not publish a receipt');
+
+  changed.attempts.pop();
+  assert(await repository.commit(alice,changed,1));
+  assert.equal(await repository.hasCaptureReceipt(alice,fingerprint),false,'a later reuse of failed state must not publish an old receipt');
+
+  const current=(await repository.load(alice))!;
+  current.attempts[0].verdict='OK';
+  stageCaptureReceipt(current,alice,{attemptId:first.id,digest:fingerprint.digest});
+  assert(await repository.commit(alice,current,2));
+  assert.equal(await repository.hasCaptureReceipt(alice,fingerprint),true);
+  assert.equal(await repository.hasCaptureReceipt(bob,fingerprint),false);
+  assert.equal(Object.hasOwn((await repository.load(alice))!,captureReceiptKey),false);
+  assert.equal(Object.hasOwn((await new PostgresWorkspaceRepository(sql).load(alice))!,captureReceiptKey),false);
+  assert.equal(Object.hasOwn((await readPostgresSnapshot(sql,alice))!.root.metadata,captureReceiptKey),false);
+
+  const stale=(await repository.load(alice))!;
+  stageCaptureReceipt(stale,alice,{attemptId:first.id,digest:fingerprint.digest});
+  assert.equal(await repository.commit(alice,stale,2),false);
+  await ownedTransaction(sql,alice,tx=>tx.query('UPDATE orbit_runtime.workspaces SET revision=revision+1 WHERE owner=$1',[alice]));
+  assert.equal(await repository.hasCaptureReceipt(alice,fingerprint),false,'a narrow revision bump must invalidate the receipt');
+
+  const next=(await repository.load(alice))!;
+  Object.assign(next,{[captureReceiptKey]:{version:1,revision:next.revision+1,digest:fingerprint.digest,attemptId:first.id}});
+  assert(await repository.commit(alice,next,4));
+  assert.equal(await repository.hasCaptureReceipt(alice,fingerprint),false,'ordinary mutations must not inject receipts');
+ }finally{await db.close();}
 });

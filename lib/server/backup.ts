@@ -13,6 +13,7 @@ import { readCode, snapshot } from './store';
 import { stageEditingActivityRestore } from './editing-restore';
 import { editingActivityRows, editingActivityVersions } from '@/lib/server/storage-services';
 import { publicState } from './credentials';
+import {captureReceiptKey} from './capture-receipt.ts';
 import { MissingCodeError } from './code-unavailable.ts';
 const record = z.object({ id: z.string().min(1).max(240) }).passthrough();
 const text = z.string();
@@ -70,6 +71,7 @@ export async function exportBackup(owner: string, s: Workspace) {
 }
 export async function restoreBackup(owner: string, current: Workspace, input: unknown) {
     const b = backupSchema.parse(input);
+    delete b.workspace[captureReceiptKey];
     const candidate = b.workspace as unknown as Workspace;
     delete candidate.practicePreviouslyAttempted;
     // A backup may have fewer resets than the live workspace. Keep the live

@@ -30,7 +30,7 @@ test('native runtime values are owner-scoped, replaceable and restricted to know
 test('native jobs route stores receipts per user and rejects legacy service headers and public probes',async()=>{
   const f=await learningStorage('postgres',initialWorkspace(),initialWorkspace());try{
     const storage=moduleAt<typeof import('../lib/server/storage-services-node.ts')>('lib/server/storage-services-node.ts',{
-      './runtime-node.ts':{environment:()=>({})},'./postgres-connection.ts':{createPostgresConnection:()=>f.sql},
+      './capture-receipt.ts':{},'./runtime-node.ts':{environment:()=>({})},'./postgres-connection.ts':{createPostgresConnection:()=>f.sql},
       './postgres-repository.ts':{PostgresWorkspaceRepository},'./private-objects.ts':{privateObjectsFromEnvironment:()=>f.objects},'./postgres-sync-preflight.ts':{postgresSyncPreflight},
       './postgres-storage.ts':{PostgresStorageServices},'./postgres-sync-leases.ts':{PostgresSyncLeases},'./postgres-runtime-values.ts':{PostgresRuntimeValues},'zod':{z},
     });

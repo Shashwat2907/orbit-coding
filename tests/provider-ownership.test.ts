@@ -91,6 +91,7 @@ test('native credentials exclude global personal keys while preserving each user
     CREDENTIAL_KEY:Buffer.alloc(32,1).toString('base64'),ORBIT_DATABASE_URL:'private-database-url'};
   assert.equal(legacyDefaults(env).GITHUB_TOKEN,'global-personal-token');
   const credentials=moduleAt<typeof import('../lib/server/credentials.ts')>('lib/server/credentials.ts',{
+    './capture-receipt.ts':{captureReceiptKey:'_captureReceipt'},
     '../domain/problem-history':{problemIdentity},'../domain/learning-evidence':{learningAttempt},'../domain/retired-integrations':{retireSheets},'../domain/review':{deriveInsights},'../domain/search':{workspaceSearchEntries},'../domain/attempt-target':{associatedInsights},'./store':{environment:()=>env},'@/lib/server/provider-defaults':{providerDefaults},
   },{atob,btoa});
   const first=initialWorkspace(),second=initialWorkspace();

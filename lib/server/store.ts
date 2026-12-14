@@ -1,6 +1,6 @@
 export {environment} from '@/lib/server/runtime';
 import {workspaceRepository} from '@/lib/server/storage-services';
-export {snapshot,readCode} from '@/lib/server/storage-services';
+export {snapshot,readCode,probeCaptureReceipt} from '@/lib/server/storage-services';
 import type {Workspace} from '../domain/types';
 import {stageSyncFence} from './sync-fence';
 import {indexWorkspace} from '../domain/search';

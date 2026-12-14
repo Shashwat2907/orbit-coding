@@ -55,8 +55,8 @@ async function fixture() {
     editingActivityVersions:services.workspace.editingActivityVersions.bind(services.workspace)};
   const store=moduleAt<typeof import('../lib/server/store.ts')>('lib/server/store.ts',{'@/lib/server/runtime':{environment:()=>({})},'@/lib/server/storage-services':storage,
     '../domain/retired-integrations':{retireSheets},'./sync-fence':syncFence,'../domain/search':{indexWorkspace},'../domain/review':{deriveInsights},'@/lib/server/initial-workspace':{initialWorkspace},'../domain/company-tags':{enrichCompanies}});
-  const credentials=moduleAt<typeof import('../lib/server/credentials.ts')>('lib/server/credentials.ts',{'../domain/problem-history':{problemIdentity},'../domain/learning-evidence':{learningAttempt},'../domain/retired-integrations':{retireSheets},'../domain/review':{deriveInsights},'../domain/search':{workspaceSearchEntries},'../domain/attempt-target':{associatedInsights},'./store':store,'@/lib/server/provider-defaults':{providerDefaults:()=>({})}});
-  const backup=moduleAt<typeof import('../lib/server/backup.ts')>('lib/server/backup.ts',{'@/lib/domain/conversation-context':contexts,'@/lib/domain/coaching-thread':threads,'@/lib/domain/github-projects':{githubProjectsSchema},'@/lib/domain/development':{developmentLinksSchema,developmentOutcome},'@/lib/domain/resource-learning':{learningUnitSchema,savedResourceSchema,resourceUrl,taskResourceKind},'@/lib/domain/review-feedback':{reviewFeedbackSchema},'@/lib/domain/revision-lists':{revisionListsSchema},'@/lib/domain/practice-schedule':{practiceReviewsSchema},'@/lib/domain/contest-review':{contestReviewsSchema},'zod':{z},'./store':store,'./editing-restore':restore,'@/lib/server/storage-services':storage,'./credentials':credentials,'./code-unavailable.ts':{MissingCodeError}});
+  const credentials=moduleAt<typeof import('../lib/server/credentials.ts')>('lib/server/credentials.ts',{'./capture-receipt.ts':{captureReceiptKey:'_captureReceipt'},'../domain/problem-history':{problemIdentity},'../domain/learning-evidence':{learningAttempt},'../domain/retired-integrations':{retireSheets},'../domain/review':{deriveInsights},'../domain/search':{workspaceSearchEntries},'../domain/attempt-target':{associatedInsights},'./store':store,'@/lib/server/provider-defaults':{providerDefaults:()=>({})}});
+  const backup=moduleAt<typeof import('../lib/server/backup.ts')>('lib/server/backup.ts',{'./capture-receipt.ts':{captureReceiptKey:'_captureReceipt'},'@/lib/domain/conversation-context':contexts,'@/lib/domain/coaching-thread':threads,'@/lib/domain/github-projects':{githubProjectsSchema},'@/lib/domain/development':{developmentLinksSchema,developmentOutcome},'@/lib/domain/resource-learning':{learningUnitSchema,savedResourceSchema,resourceUrl,taskResourceKind},'@/lib/domain/review-feedback':{reviewFeedbackSchema},'@/lib/domain/revision-lists':{revisionListsSchema},'@/lib/domain/practice-schedule':{practiceReviewsSchema},'@/lib/domain/contest-review':{contestReviewsSchema},'zod':{z},'./store':store,'./editing-restore':restore,'@/lib/server/storage-services':storage,'./credentials':credentials,'./code-unavailable.ts':{MissingCodeError}});
   class HttpError extends Error {status:number;constructor(status:number,message:string){super(message);this.status=status;}}
   const history=moduleAt<typeof import('../app/api/history/route.ts')>('app/api/history/route.ts',{'zod':{z},'@/lib/server/storage-services':storage,
     '@/lib/server/http':{owner:async()=>owner,json:(v:unknown)=>Response.json(v),HttpError,endpoint:async(fn:()=>Promise<Response>)=>{
@@ -126,8 +126,10 @@ test('native backup and restore preserve code, allow empty setup, and retain cur
   const f=await fixture();try {
     const state:Workspace=await f.store.load(owner);
     // A user without availability configured can still restore their own export.
-    const empty=await f.backup.exportBackup(owner,state);
-    const candidate=await f.backup.restoreBackup(owner,state,empty);
+    const empty=await f.backup.exportBackup(owner,{...state,_captureReceipt:{digest:'private'}} as Workspace);
+    assert.equal(Object.hasOwn(empty.workspace,'_captureReceipt'),false);
+    const candidate=await f.backup.restoreBackup(owner,state,{...empty,workspace:{...empty.workspace,_captureReceipt:{digest:'forged'}}});
+    assert.equal(Object.hasOwn(candidate,'_captureReceipt'),false);
     assert.deepEqual(candidate.githubProjects,[]);
     await f.store.save(owner,candidate,1,'Restore empty workspace');
     const current:Workspace=await f.store.load(owner);

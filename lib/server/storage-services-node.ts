@@ -8,6 +8,7 @@ import {PostgresSyncLeases} from './postgres-sync-leases.ts';
 import {PostgresRuntimeValues} from './postgres-runtime-values.ts';
 import type {HistoryKind, HistoryOptions,RuntimeValueKey} from './storage-types.ts';
 import {z} from 'zod';
+import {captureFingerprint} from './capture-receipt.ts';
 
 // Lazy initialization keeps build/sign-in available before data migration. There
 // is no legacy fallback: authenticated data requests fail until setup is complete.
@@ -18,6 +19,11 @@ export function postgresConnection() {return connection ??= createPostgresConnec
 export function databaseTransferStatus(owner:string,includeBreakdown=false){return postgresConnection().transferStatus(requiredOwner(owner),includeBreakdown);}
 export function privateObjects() {return objects ??= privateObjectsFromEnvironment(environment(),postgresConnection());}
 export function workspaceRepository() {return repository ??= new PostgresWorkspaceRepository(postgresConnection());}
+export async function probeCaptureReceipt(owner:string,input:Record<string,unknown>&{code?:string}){
+  if(input.code!==undefined&&environment().ORBIT_OBJECT_STORAGE!=='postgres')return null;
+  const fingerprint=await captureFingerprint(input);
+  return {fingerprint,matched:await workspaceRepository().hasCaptureReceipt(owner,fingerprint)};
+}
 export function acquireLease(owner:string) {return new PostgresSyncLeases(postgresConnection()).acquire(owner);}
 export function renewLease(owner:string,token:string) {return new PostgresSyncLeases(postgresConnection()).renew(owner,token);}
 export function releaseLease(owner:string,token:string) {return new PostgresSyncLeases(postgresConnection()).release(owner,token);}

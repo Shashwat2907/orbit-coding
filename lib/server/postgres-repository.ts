@@ -6,6 +6,7 @@ import type {Workspace} from '../domain/types';
 import {collections, splitWorkspace, joinWorkspace, type Collection, type RecordRow} from './records.ts';
 import {editingActivityRestore, type EditingActivityRow, type ActivityVersion} from './editing-restore.ts';
 import type {DeviceGrantKey} from './storage-types.ts';
+import {captureReceiptKey,captureReceiptVersion,takeCaptureReceipt,type CaptureFingerprint} from './capture-receipt.ts';
 import type {PostgresTransferOptions} from './transfer-context.ts';
 
 export interface SqlTransaction {
@@ -69,6 +70,30 @@ export class PostgresWorkspaceRepository {
     return this.owned(owner, async tx => {
       const {rows} = await tx.query<{revision: number}>('SELECT revision FROM orbit_runtime.workspaces WHERE owner=$1', [owner]);
       return rows[0]?.revision ?? null;
+    });
+  }
+
+  async hasCaptureReceipt(owner:string,{digest,source}:CaptureFingerprint):Promise<boolean>{
+    // The root, attempt and optional object proof share one read snapshot.
+    const sourceProof=source?`AND EXISTS (
+      SELECT 1 FROM orbit_runtime.private_objects source
+      WHERE source.owner=w.owner AND source.object_key=attempt.data->>'codeKey'
+        AND source.object_key=(w.owner::text||'/attempts/'||attempt.id||'-'||$5::text||'.txt')
+        AND source.sha256=$5 AND octet_length(source.bytes)=$6
+        AND encode(sha256(source.bytes),'hex')=$5
+    )`:'';
+    const parameters:unknown[]=[owner,captureReceiptKey,captureReceiptVersion,digest];
+    if(source)parameters.push(source.digest,source.size);
+    return this.owned(owner,async tx=>{
+      const {rows}=await tx.query<{matched:boolean}>(`SELECT EXISTS (
+        SELECT 1 FROM orbit_runtime.workspaces w
+        JOIN orbit_runtime.records attempt ON attempt.owner=w.owner AND attempt.kind='attempts'
+          AND attempt.id=w.metadata->$2::text->>'attemptId'
+        WHERE w.owner=$1 AND w.metadata->$2::text @> jsonb_build_object(
+          'version',$3::integer,'revision',w.revision,'digest',$4::text)
+        ${sourceProof}
+      ) AS matched`,parameters);
+      return rows[0]?.matched===true;
     });
   }
 
@@ -206,6 +231,8 @@ export class PostgresWorkspaceRepository {
     const {metadata, records} = splitWorkspace(state);
     // The caller's serialized revision cannot override the optimistic version.
     metadata.revision = expected + 1;
+    const receipt=takeCaptureReceipt(state,owner);
+    if(receipt)metadata[captureReceiptKey]={...receipt,version:captureReceiptVersion,revision:expected+1};
     const cached=this.snapshots.get(owner);
     let nextStamps:RecordStamp[]=[];
     try {

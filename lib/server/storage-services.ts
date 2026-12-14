@@ -3,6 +3,7 @@ import {environment} from './runtime';
 import {D1WorkspaceRepository} from './record-repository';
 import type {EditingActivityRow, ActivityVersion} from './editing-restore';
 import type {HistoryKind, HistoryOptions,RuntimeValueKey} from './storage-types.ts';
+import type {CaptureFingerprint} from './capture-receipt.ts';
 import {MissingCodeError} from './code-unavailable.ts';
 import {databaseUsage} from '../domain/database-usage.ts';
 import type {SyncPreflight,SyncPreflightOptions} from './postgres-sync-preflight';
@@ -10,6 +11,9 @@ export async function databaseTransferStatus(owner:string,includeBreakdown?:bool
 
 function database() {const db = environment().DB; if (!db) throw new Error('Structured storage is unavailable.'); return db;}
 export function workspaceRepository() {return new D1WorkspaceRepository(database());}
+export async function probeCaptureReceipt(_owner:string,_input:Record<string,unknown>&{code?:string}):Promise<{matched:boolean;fingerprint:CaptureFingerprint}|null>{
+  void _owner;void _input;return null;
+}
 export async function acquireLease(owner:string) {
   const token=crypto.randomUUID(),now=new Date().toISOString(),expires=new Date(Date.now()+600000).toISOString();
   const result=await database().prepare('INSERT INTO sync_leases(owner,token,expires_at) VALUES(?,?,?) ON CONFLICT(owner) DO UPDATE SET token=excluded.token,expires_at=excluded.expires_at WHERE sync_leases.expires_at<=? RETURNING token').bind(owner,token,expires,now).all();

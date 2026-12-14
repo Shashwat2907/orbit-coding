@@ -4,16 +4,18 @@ import {z} from 'zod';
 import {moduleAt} from './fixtures/module-at.ts';
 import {initialWorkspace} from '../lib/server/initial-workspace-node.ts';
 import type {Workspace} from '../lib/domain/types';
+import * as receipt from '../lib/server/capture-receipt.ts';
+import {problemIdentity} from '../lib/domain/problem-history.ts';
 import * as transferContext from '../lib/server/transfer-context.ts';
 
 const input={provider:'leetcode',providerId:'123',problemUrl:'https://leetcode.com/problems/subsets/',title:'Subsets',verdict:'Accepted',timestamp:'2026-11-04T00:00:00.000Z',language:'cpp'};
-function fixture(options:{denied?:boolean;duplicate?:boolean}={}){
+function fixture(options:{denied?:boolean;duplicate?:boolean;receiptUnavailable?:boolean}={}){
  let authorizations=0,loads=0,projections=0,serializations=0,writes=0;
  const syncCalls:{owner:string;options:import('../lib/server/synchronization').SyncOptions}[]=[];
  const stored=initialWorkspace();stored.messages=Array.from({length:500},(_,i)=>({id:'fixture-'+i,role:'assistant',text:'synthetic fixture '.repeat(500),timestamp:input.timestamp,conversationId:'general',intent:'hint',evidenceIds:[]}));
  class Conflict extends Error{};class HttpError extends Error{status:number;constructor(status:number,message:string){super(message);this.status=status;}}
  const http={endpoint:async(run:()=>Promise<Response>)=>{try{return await run();}catch(error){return Response.json({error: error instanceof Error?error.message:'Fixture error'},{status:error instanceof z.ZodError?400:error instanceof HttpError?error.status:422});}},owner:async()=>{authorizations++;if(options.denied)throw new HttpError(401,'Pair this extension.');return 'owner';},body:(r:Request)=>r.json(),json:(value:unknown,status=200)=>{serializations+=Buffer.byteLength(JSON.stringify(value));return Response.json(value,{status});},HttpError};
- const dependencies={'@/lib/server/http':http,'@/lib/server/store':{Conflict,load:async()=>{loads++;return structuredClone(stored);},save:async(_owner:string,s:Workspace)=>{writes++;return s;}},'@/lib/server/credentials':{publicState:(s:Workspace)=>{projections++;return s;}},'@/lib/server/capture':{capture:async(s:Workspace)=>{if(options.duplicate)return false;s.attempts.push({...input,provider:'leetcode',id:'new-attempt',assistance:'Unknown'});return true;}},zod:{z}};
+ const dependencies={'@/lib/server/http':http,'@/lib/server/store':{Conflict,probeCaptureReceipt:async()=>{if(options.receiptUnavailable)throw new Error('Retry proof unavailable');return null;},load:async()=>{loads++;return structuredClone(stored);},save:async(_owner:string,s:Workspace)=>{writes++;return s;}},'@/lib/server/credentials':{publicState:(s:Workspace)=>{projections++;return s;}},'@/lib/server/capture':{canonical:problemIdentity,capture:async(s:Workspace)=>{if(options.duplicate)return false;s.attempts.push({...input,provider:'leetcode',id:'new-attempt',assistance:'Unknown'});return true;}},'./capture-receipt.ts':receipt,zod:{z}};
  const service=moduleAt<typeof import('../lib/server/capture-request.ts')>('lib/server/capture-request.ts',dependencies);
  const synchronization={synchronize:async(owner:string,options:import('../lib/server/synchronization').SyncOptions)=>{
   syncCalls.push({owner,options});return {running:true,skipped:'idle'};
@@ -53,4 +55,12 @@ test('compact device capture still rejects missing authorization, wrong owner an
  for(const data of [{...input,provider:'untrusted'},{...input,code:'a'.repeat(100001)},{...input,unexpected:true}]){
   const f=fixture(),invalid=await f.device.POST(f.request(data),{params:Promise.resolve({operation:'capture'})});assert.equal(invalid.status,400);assert.equal(f.counts().loads,0);assert.equal(f.counts().writes,0);
  }
+});
+
+test('an unavailable receipt probe still permits a normal compact capture',async()=>{
+ const f=fixture({receiptUnavailable:true});
+ const result=await f.device.POST(f.request(),{params:Promise.resolve({operation:'capture'})});
+ assert.deepEqual(await result.json(),{ok:true});
+ assert.equal(f.counts().loads,1);
+ assert.equal(f.counts().writes,1);
 });

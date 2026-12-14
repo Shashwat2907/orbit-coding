@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {z} from 'zod';
 import {collections} from './records.ts';
+import {captureReceiptKey} from './capture-receipt.ts';
 import {ownedObjectKey} from './private-objects.ts';
 
 const id=z.string().min(1).max(2048),integer=z.number().int().min(0).max(2147483647);
@@ -42,6 +43,8 @@ export function validateSnapshot(input:unknown):MigrationSnapshot {
   // Never return parser errors containing private records or keys to a CLI caller.
   const result=schema.safeParse(input);if(!result.success)throw new Error('Unsupported or invalid migration snapshot.');
   const s=result.data;
+  // A local retry acknowledgement cannot survive archive export or restore.
+  delete s.root.metadata[captureReceiptKey];
   s.root.updatedAt=migrationTimestamp(s.root.updatedAt);for(const row of s.records)row.updatedAt=migrationTimestamp(row.updatedAt);
   for(const row of s.events){row.occurredAt=migrationTimestamp(row.occurredAt);row.expiresAt=migrationTimestamp(row.expiresAt);}
   for(const row of s.deletions)row.queuedAt=migrationTimestamp(row.queuedAt);

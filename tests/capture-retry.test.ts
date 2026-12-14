@@ -4,6 +4,7 @@ import {z} from 'zod';
 import {moduleAt} from './fixtures/module-at.ts';
 import {initialWorkspace} from '../lib/server/initial-workspace-node.ts';
 import type {Workspace} from '../lib/domain/types';
+import * as receipt from '../lib/server/capture-receipt.ts';
 
 test('capture retries a concurrent save using fresh progress and acknowledges an already delivered duplicate',async()=>{
  class Conflict extends Error{};class HttpError extends Error{};
@@ -11,7 +12,7 @@ test('capture retries a concurrent save using fresh progress and acknowledges an
  const dependencies={
   '@/lib/server/http':{endpoint:(run:()=>Promise<Response>)=>run(),owner:async()=> 'owner',body:(r:Request)=>r.json(),json:Response.json.bind(Response),HttpError},
   '@/lib/server/store':{Conflict,load:async()=>{loads++;return structuredClone(saved);},save:async(_owner:string,s:Workspace)=>{writes++;if(writes===1){saved.settings.startDate='2026-10-20';throw new Conflict('Concurrent edit');}saved=s;return s;}},
-  '@/lib/server/credentials':{publicState:(s:Workspace)=>s},
+  '@/lib/server/credentials':{publicState:(s:Workspace)=>s},'./capture-receipt.ts':receipt,
   '@/lib/server/capture':{capture:async(s:Workspace)=>{captured++;if(s.attempts.length)return false;s.attempts.push({id:'new'} as Workspace['attempts'][number]);return true;}},zod:{z},
  };
  const service=moduleAt<typeof import('../lib/server/capture-request.ts')>('lib/server/capture-request.ts',dependencies);
