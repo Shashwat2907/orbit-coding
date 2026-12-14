@@ -6,7 +6,7 @@ import {fetchSubmissionHead,type ProviderRequest,type SubmissionObservation} fro
 import {postgresConnection} from './storage-services-node.ts';
 import type {SyncGuard} from './sync-runner.ts';
 
-export async function runHostedSubmissionImport(db:TransactionalSql,owner:string,guard:SyncGuard,request:ProviderRequest=providerRequest){
+export async function runHostedSubmissionImport(db:TransactionalSql,owner:string,guard:SyncGuard,request:ProviderRequest=providerRequest,startedAt?:string){
  guard.check();
  const sources=await hostedSubmissionSources(db,owner,guard);
  guard.check();
@@ -19,15 +19,15 @@ export async function runHostedSubmissionImport(db:TransactionalSql,owner:string
     guard.check();return request(url,{...options,signal:guard.signal});
    });
   }catch{guard.check();}
-  await commitHostedSubmissionHead(db,owner,guard,{...source,handle:handle.data},submissions);
+  await commitHostedSubmissionHead(db,owner,guard,{...source,handle:handle.data},submissions,startedAt);
  }));
  guard.check();
  for(const response of responses)if(response.status==='rejected')throw response.reason;
 }
 
-export async function importHostedSubmissionHeads(owner:string,guard:SyncGuard){
+export async function importHostedSubmissionHeads(owner:string,guard:SyncGuard,startedAt:string){
  const db=postgresConnection();
- try{await runHostedSubmissionImport(db,owner,guard);}
+ try{await runHostedSubmissionImport(db,owner,guard,providerRequest,startedAt);}
  finally{
   // Persist the small batch before a serverless instance can go idle. The
   // normal 256 KB flush threshold may never be reached by a single import.

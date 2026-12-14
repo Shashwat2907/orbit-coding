@@ -5,6 +5,7 @@ import {queueEditorialRepair} from '../domain/editorial-quality';
 import {load,readRevision,save,Conflict} from './store';
 import {acquireLease as acquireSyncLease,renewLease,releaseLease as releaseSyncLease,databaseTransferStatus,syncPreflight,recordSyncCheckpoint} from '@/lib/server/storage-services';
 import type {DatabaseUsage} from '../domain/database-usage';
+import type {CodingPlatform} from '../domain/profile';
 export {acquireSyncLease,releaseSyncLease};
 import {expireReplay,settleAttemptTiming} from './editor-evidence';
 import {reconcile} from '../domain/reconcile';
@@ -15,7 +16,7 @@ import {providerRefreshDue,providerRefreshInterval} from './postgres-sync-prefli
 import {sendNotifications} from './notifications';
 import {today,weekday,createProposal,planningFingerprint,planningCandidate,changesArchivedSchedule} from '../domain/planning';
 import {coachingJobInContext,contextChangedMessage} from '../domain/conversation-context';
-import type {Workspace,Job} from '../domain/types';
+import type {Workspace,Job,SubmissionCheck} from '../domain/types';
 import {usingSyncLease,withSyncDeadline,SyncPassTimeout,type SyncGuard} from './sync-runner';
 import {DeferredAiError,sameAiJob} from '../domain/ai-queue';
 import {aiAvailable} from '../domain/ai-budget.mjs';
@@ -45,7 +46,7 @@ class CoachingContextConflict extends Conflict {}
 export type SyncResult={revision?:number;activityVersion?:string;running:false;changed:boolean;pending:number;connections:{id:string;status:string;lastSync?:string;nextSync?:string}[]};
 export type SyncFailure={stage:string;code:string};
 export function syncFailureCode(error:unknown){const code=(error as {code?:unknown})?.code;return error instanceof SyncPassTimeout?'timeout':typeof code==='string'&&/^[0-9A-Z]{5}$/.test(code)?code:error instanceof Conflict?'conflict':error instanceof DeferredAiError?'deferred':'unavailable';}
-export type SyncOptions={skipIdle?:boolean;source?:'browser'|'device';analysisBatch?:number;signal?:AbortSignal;timeoutMs?:number;beforeStart?:(guard:SyncGuard)=>Promise<boolean>;onDeferred?:(guard:SyncGuard,usage:DatabaseUsage)=>Promise<void>;onComplete?:(result:SyncResult,guard:SyncGuard)=>Promise<void>;onFailure?:(guard:SyncGuard,failure?:SyncFailure)=>Promise<void>};
+export type SyncOptions={skipIdle?:boolean;source?:'browser'|'device';analysisBatch?:number;signal?:AbortSignal;timeoutMs?:number;beforeStart?:(guard:SyncGuard)=>Promise<boolean>;onDeferred?:(guard:SyncGuard,usage:DatabaseUsage)=>Promise<void>;onProviderObservation?:(provider:CodingPlatform,check:SubmissionCheck)=>void;onComplete?:(result:SyncResult,guard:SyncGuard)=>Promise<void>;onFailure?:(guard:SyncGuard,failure?:SyncFailure)=>Promise<void>};
 const leases={acquire:acquireSyncLease,renew:renewLease,release:releaseSyncLease};
 export async function synchronize(owner:string,options:SyncOptions={}) {
  return usingSyncLease(leases,owner,async lease=>{
@@ -76,10 +77,12 @@ export async function synchronize(owner:string,options:SyncOptions={}) {
     guard.check();const c=s.connections.find(c=>c.id===provider)!,now=Date.now();
     if(!s.identity?.handles[provider]||!providerRefreshDue(c,provider,now))continue;
     const interval=providerRefreshInterval();
+    const before=c.submissionCheck;
     stage='refresh '+provider;await refreshProvider(s,owner,provider,guard.signal);guard.check();
     c.syncFailures=c.status==='error'?(c.syncFailures||0)+1:0;
     c.nextSync=new Date(Date.now()+(c.status==='error'?Math.min(6*3600000,interval*2**Math.min(c.syncFailures,5)):interval)).toISOString();
     await checkpoint('Automatic '+provider+' synchronization',current=>validateProviderObservation(base,current,provider));
+    if(c.submissionCheck&&c.submissionCheck!==before)options.onProviderObservation?.(provider,c.submissionCheck);
    }
    if(s.settings.calendars.length) {
     const c=s.connections.find(c=>c.id==='icloud')!;

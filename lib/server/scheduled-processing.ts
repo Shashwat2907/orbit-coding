@@ -1,5 +1,7 @@
 import {timingSafeEqual} from 'node:crypto';
 import {transferPeriod,type DatabaseUsage} from '../domain/database-usage.ts';
+import {addScheduledSample,scheduledMonth,scheduledProviderReceipt,type ScheduledRun} from './scheduled-import-receipt.ts';
+import {measureScheduledTransfer} from './scheduled-transfer.ts';
 import type {SyncGuard} from './sync-runner.ts';
 import {workerConfiguration} from './worker-config.ts';
 import {workerTick,type WorkerDependencies} from './worker-loop.ts';
@@ -17,7 +19,7 @@ function authorized(request:Request,secret:string|undefined){
 }
 
 export type ScheduledDependencies=WorkerDependencies & {
- importSubmissions?(owner:string,guard:SyncGuard):Promise<void>;
+ importSubmissions?(owner:string,guard:SyncGuard,startedAt:string):Promise<void>;
 };
 
 // This is headroom on the app's monthly estimate, not a provider quota reading.
@@ -47,30 +49,56 @@ export async function scheduledProcessing(request:Request,env:Record<string,stri
  const controller=new AbortController(),deadline=setTimeout(()=>controller.abort(new Error('Scheduled execution limit reached.')),170000);
  const signal=AbortSignal.any([request.signal,controller.signal]);
  try{
-  const result=await workerTick({...config,intervalMs:86400000},{...deps,
-   // Schedule against tomorrow's nominal window, not last completion +24h.
-   // Vercel's up-to-one-hour jitter must not skip every other daily invocation.
-   write:async(owner,key,value,token)=>{
-    if(key==='worker-status'){
-     const scheduled=nextDailyProcessing(now()),saved=value.status==='paused'&&typeof value.nextRun==='string'?value.nextRun:scheduled;
-     value={...value,nextRun:Date.parse(saved)>Date.parse(scheduled)?saved:scheduled,
-      intervalSeconds:86400,source:'vercel-cron',schedule:'daily',scheduleWindowSeconds:3600};
+  const result=await measureScheduledTransfer(config.owners[0],snapshot=>{
+   let latestStatus:Record<string,unknown>|null=null,reservation:Record<string,unknown>|undefined;
+   let run:ScheduledRun|undefined,month:ReturnType<typeof scheduledMonth>|undefined;
+   const writeStatus=async(owner:string,value:Record<string,unknown>,token:string,final:boolean)=>{
+    // Keep the nominal daily window even when Vercel starts late in the hour.
+    const scheduled=nextDailyProcessing(now()),saved=value.status==='paused'&&typeof value.nextRun==='string'?value.nextRun:scheduled;
+    value={...value,nextRun:Date.parse(saved)>Date.parse(scheduled)?saved:scheduled,
+     intervalSeconds:86400,source:'vercel-cron',schedule:'daily',scheduleWindowSeconds:3600};
+    if(run&&month){
+     const transfer=snapshot();
+     value={...value,scheduledRun:{...run,transfer,...(final?{finishedAt:new Date(now()).toISOString()}:{})},
+      scheduledTransferMonth:final&&transfer?addScheduledSample(month,transfer):month};
     }
-    await deps.write(owner,key,value,token);
-   },
-   synchronize:(owner,options)=>deps.synchronize(owner,{...options,timeoutMs:150000,analysisBatch:3,
-    onDeferred:async(guard,usage)=>{
-     // Reserve tomorrow's window under the lease before any outbound requests.
-     // Analysis stays paused. Each provider saves its own submission receipt.
-     if(!options.onDeferred)return;
-     await options.onDeferred(guard,usage);
-     guard.check();
-     if(deps.importSubmissions && canImport(usage,env.ORBIT_DAILY_IMPORT_CEILING_BYTES,now())){
-      await deps.importSubmissions(owner,guard);
-     }
+    await deps.write(owner,'worker-status',value,token);
+   };
+   return workerTick({...config,intervalMs:86400000},{...deps,
+    read:async owner=>{latestStatus=await deps.read(owner);return latestStatus;},
+    write:async(owner,key,value,token)=>{
+     if(key!=='worker-status'){await deps.write(owner,key,value,token);return;}
+     const reserving=value.status==='paused'&&run?.mode==='recent';
+     await writeStatus(owner,value,token,!reserving);
+     if(reserving)reservation=value;
     },
-   }),
-  },signal);
+    synchronize:(owner,options)=>deps.synchronize(owner,{...options,timeoutMs:150000,analysisBatch:3,
+     beforeStart:async guard=>{
+      const startedAt=new Date(now()).toISOString();
+      const due=await options.beforeStart?.(guard);
+      if(due){
+       run={startedAt,mode:'full',providers:{},transfer:null};
+       month=scheduledMonth(latestStatus?.scheduledTransferMonth,transferPeriod(Date.parse(startedAt)));
+      }
+      return due??true;
+     },
+     onDeferred:async(guard,usage)=>{
+      const importer=canImport(usage,env.ORBIT_DAILY_IMPORT_CEILING_BYTES,now())?deps.importSubmissions:undefined;
+      if(!options.onDeferred||!run)return;
+      run.mode=importer?'recent':'blocked';
+      // Reserve the daily window and initialize proof before making requests.
+      await options.onDeferred(guard,usage);
+      guard.check();
+      if(importer&&reservation){
+       await importer(owner,guard,run.startedAt);
+       guard.check();
+       await writeStatus(owner,reservation,guard.token,true);
+      }
+     },
+     onProviderObservation:(provider,check)=>{if(run)run.providers[provider]=scheduledProviderReceipt(check);},
+    }),
+   },signal);
+  });
   const failed=signal.aborted||result.failed>0;
   return Response.json({...result,...(signal.aborted?{interrupted:true}:{})},{status:failed?503:200,headers});
  }catch{return Response.json({error:'Scheduled processing did not finish. Saved work is retained.'},{status:503,headers});}

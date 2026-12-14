@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {scheduledProcessing,nextDailyProcessing,type ScheduledDependencies} from '../lib/server/scheduled-processing.ts';
 import {databaseUsage,type DatabaseUsage} from '../lib/domain/database-usage.ts';
 import type {SyncGuard} from '../lib/server/sync-runner.ts';
+import {observeScheduledTransfer} from '../lib/server/scheduled-transfer.ts';
 
 const owner='11111111-1111-4111-8111-111111111111',secret='test_'.repeat(12);
 const env={CRON_SECRET:secret,ORBIT_SCHEDULED_PROCESSING_ENABLED:'1',ORBIT_AUTH_PROVIDER:'self-hosted',ORBIT_PUBLIC_SIGNUP_ENABLED:'0',ORBIT_ALLOWED_USER_IDS:owner,ORBIT_APP_ORIGIN:'https://orbit-coding.vercel.app',ORBIT_MANAGED_DATABASE_HOST:'ep-fixture.neon.tech',CREDENTIAL_KEY:Buffer.alloc(32,1).toString('base64')};
@@ -24,6 +25,10 @@ function fixture(){
     catch(error){await options.onFailure?.(guard,{stage:'deferred processing',code:'unavailable'});throw error;}
     return {running:true};
    }
+   if(mode==='observe')options.onProviderObservation?.('leetcode',{
+    handle:'private-handle',checkedAt:new Date(time).toISOString(),outcome:'complete',returned:7,
+    latestSavedSubmissionAt:'2025-01-01T00:00:00Z',
+   });
    await options.onComplete?.({running:false,changed:false,pending:4,connections:[]},guard);return {running:false};
   },
  };
@@ -136,4 +141,45 @@ test('failed reservation or lost lease prevents requests and a failed import can
    await scheduledProcessing(request(),importEnv,f.deps);assert.equal(imports,1);
   }
  }
+});
+
+test('scheduled receipts attribute only this run and count a measured daily sample once',async()=>{
+ const f=fixture();f.setMode('pause');
+ const revision=f.deps.revision,read=f.deps.read,write=f.deps.write;
+ const sample=(bytes:number)=>observeScheduledTransfer(owner,{bytes,queries:1,transactions:1});
+ f.deps.revision=async id=>{sample(100);return revision(id);};
+ f.deps.read=async id=>{sample(10);return read(id);};
+ f.deps.write=async(...args)=>{sample(5);await write(...args);};
+ f.deps.importSubmissions=async(_owner,_guard,startedAt)=>{
+  assert.equal(startedAt,'2026-11-02T02:59:00.000Z');
+  assert.deepEqual(f.saved?.scheduledRun,{mode:'recent',startedAt,providers:{},transfer:{bytes:130,queries:4,transactions:4}});
+  assert.deepEqual(f.saved?.scheduledTransferMonth,{period:'2026-11-01',runs:0,bytes:0,queries:0,transactions:0});
+  sample(60);
+ };
+ const first=await scheduledProcessing(request(),importEnv,f.deps);
+ assert.deepEqual(await first.json(),{completed:0,failed:0,waiting:1});
+ assert.deepEqual(f.saved?.scheduledRun,{
+  mode:'recent',startedAt:'2026-11-02T02:59:00.000Z',finishedAt:'2026-11-02T02:59:00.000Z',
+  providers:{},transfer:{bytes:195,queries:6,transactions:6},
+ });
+ assert.deepEqual(f.saved?.scheduledTransferMonth,{period:'2026-11-01',runs:1,bytes:195,queries:6,transactions:6});
+ await scheduledProcessing(request(),importEnv,f.deps);
+ assert.deepEqual(f.saved?.scheduledTransferMonth,{period:'2026-11-01',runs:1,bytes:195,queries:6,transactions:6});
+ f.setTime('2026-11-03T02:01:00Z');f.setUsage({...paused(),state:'unavailable'});
+ await scheduledProcessing(request(),importEnv,f.deps);
+ assert.deepEqual(f.saved?.scheduledRun,{
+  mode:'blocked',startedAt:'2026-11-03T02:01:00.000Z',finishedAt:'2026-11-03T02:01:00.000Z',
+  providers:{},transfer:{bytes:130,queries:4,transactions:4},
+ });
+ assert.deepEqual(f.saved?.scheduledTransferMonth,{period:'2026-11-01',runs:2,bytes:325,queries:10,transactions:10});
+ f.setTime('2026-12-01T02:01:00Z');f.setMode('observe');
+ const response=await scheduledProcessing(request(),importEnv,f.deps);
+ assert.deepEqual(await response.json(),{completed:1,failed:0,waiting:0});
+ assert.deepEqual(f.saved?.scheduledRun,{
+  mode:'full',startedAt:'2026-12-01T02:01:00.000Z',finishedAt:'2026-12-01T02:01:00.000Z',
+  providers:{leetcode:{checkedAt:'2026-12-01T02:01:00.000Z',outcome:'complete',returned:7}},
+  transfer:{bytes:125,queries:4,transactions:4},
+ });
+ assert.deepEqual(f.saved?.scheduledTransferMonth,{period:'2026-12-01',runs:1,bytes:125,queries:4,transactions:4});
+ assert(!JSON.stringify(f.saved).includes('private-handle'));
 });

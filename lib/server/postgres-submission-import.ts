@@ -6,6 +6,7 @@ import {ownedTransaction,type SqlTransaction,type TransactionalSql} from './post
 import {SyncLeaseLost} from './sync-fence.ts';
 import type {SyncGuard} from './sync-runner.ts';
 import type {SubmissionObservation} from './provider-submission-head.ts';
+import {scheduledProviderReceipt} from './scheduled-import-receipt.ts';
 
 type Root={revision:number;matches:boolean;previous:SubmissionCheck};
 export type HostedSubmissionSource={provider:CodingPlatform;handle:string;stamp:string|null};
@@ -116,7 +117,7 @@ async function patchSearch(tx:SqlTransaction,owner:string,patches:RecordPatch[])
  WHERE saved.data IS DISTINCT FROM excluded.data`,[owner,JSON.stringify(targets)]);
 }
 
-export async function commitHostedSubmissionHead(db:TransactionalSql,owner:string,guard:SyncGuard,{provider,handle,stamp}:HostedSubmissionSource,submissions:SubmissionObservation[]|undefined){
+export async function commitHostedSubmissionHead(db:TransactionalSql,owner:string,guard:SyncGuard,{provider,handle,stamp}:HostedSubmissionSource,submissions:SubmissionObservation[]|undefined,startedAt?:string){
  for(let retry=0;;retry++){
   guard.check();
   try{
@@ -180,6 +181,16 @@ export async function commitHostedSubmissionHead(db:TransactionalSql,owner:strin
     await tx.query(`UPDATE orbit_runtime.workspaces SET revision=revision+1,
      metadata=metadata||jsonb_build_object('revision',revision+1),updated_at=now() WHERE owner=$1 AND revision=$2`,[owner,root.revision]);
     guard.check();
+    if(startedAt){
+     // This proof commits with the provider's workspace changes. A later
+     // timeout or the other provider's failure cannot erase it.
+     await tx.query(`UPDATE orbit_runtime.runtime_values SET data=jsonb_set(data,'{scheduledRun,providers}',
+      coalesce(data#>'{scheduledRun,providers}','{}'::jsonb)||jsonb_build_object($2::text,$3::jsonb)),updated_at=now()
+      WHERE owner=$1 AND name='worker-status' AND data#>>'{scheduledRun,mode}'='recent'
+      AND data#>>'{scheduledRun,startedAt}'=$4`,
+      [owner,provider,JSON.stringify(scheduledProviderReceipt(receipt.submissionCheck!)),startedAt]);
+     guard.check();
+    }
    });
   }catch(error){
    if(error instanceof SyncLeaseLost||retry>=2||!['40001','55P03'].includes((error as {code?:string}).code??''))throw error;

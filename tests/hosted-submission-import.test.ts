@@ -6,6 +6,7 @@ import {initialWorkspace} from '../lib/server/initial-workspace-node.ts';
 import {runHostedSubmissionImport} from '../lib/server/hosted-submission-import.ts';
 import {type ProviderRequest} from '../lib/server/provider-submission-head.ts';
 import {PostgresSyncLeases} from '../lib/server/postgres-sync-leases.ts';
+import {PostgresRuntimeValues} from '../lib/server/postgres-runtime-values.ts';
 import type {TransactionalSql} from '../lib/server/postgres-repository.ts';
 import {SyncLeaseLost} from '../lib/server/sync-fence.ts';
 import {alice,bob,learningStorage} from './fixtures/learning-storage.ts';
@@ -194,5 +195,38 @@ test('manual submission observations and lost leases fence in-flight imports',as
   }),SyncLeaseLost);
   assert.equal(requests,0);
   assert.deepEqual(await f.repository.load(alice),current);
+ }finally{await f.close();}
+});
+
+test('recent provider proof survives interruption and a fenced status rewrite',async()=>{
+ const f=await storage();
+ try{
+  const values=new PostgresRuntimeValues(f.sql!),startedAt='2026-11-02T02:00:00.000Z';
+  const reservation={nextRun:'2026-11-03T02:00:00.000Z',status:'paused',failures:0,
+   scheduledRun:{mode:'recent',startedAt,providers:{},transfer:null}};
+  await values.write(alice,'worker-status',reservation,f.guard.token);
+  await runHostedSubmissionImport(f.sql!,alice,f.guard,async url=>url.startsWith('https://leetcode.com/')
+   ?lcResponse([lcRow('1')]):new Response('unavailable',{status:503}),startedAt);
+  const saved=await values.read(alice,'worker-status'),run=saved?.scheduledRun as {providers:unknown;finishedAt?:string};
+  const current=(await f.repository.load(alice))!;
+  const lc=current.connections.find(c=>c.id==='leetcode')!.submissionCheck;
+  const cf=current.connections.find(c=>c.id==='codeforces')!.submissionCheck;
+  assert.equal(run.finishedAt,undefined);
+  assert.deepEqual(run.providers,{
+   leetcode:{outcome:'complete',returned:1,checkedAt:lc?.checkedAt},
+   codeforces:{outcome:'failed',checkedAt:cf?.checkedAt},
+  });
+  assert(!JSON.stringify(run).includes('public-codeforces'));
+
+  await values.write(alice,'worker-status',{...reservation,status:'retrying',
+   scheduledRun:{...reservation.scheduledRun,finishedAt:startedAt}},f.guard.token);
+  assert.deepEqual(await values.read(alice,'worker-status'),{...reservation,status:'retrying',
+   scheduledRun:{...reservation.scheduledRun,finishedAt:startedAt,providers:run.providers}});
+
+  await values.write(alice,'worker-status',{...reservation,
+   scheduledRun:{...reservation.scheduledRun,startedAt:'2026-11-03T02:00:00.000Z'}},f.guard.token);
+  assert.deepEqual((await values.read(alice,'worker-status'))?.scheduledRun,{
+   ...reservation.scheduledRun,startedAt:'2026-11-03T02:00:00.000Z',
+  });
  }finally{await f.close();}
 });

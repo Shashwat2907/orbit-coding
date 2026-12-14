@@ -13,7 +13,14 @@ export class PostgresRuntimeValues {
   async write(owner:string,key:RuntimeValueKey,value:unknown,token?:string) {
     names.parse(key);const data=z.record(z.string(),z.unknown()).parse(value),serialized=JSON.stringify(data);
     if(new TextEncoder().encode(serialized).byteLength>1000000)throw new Error('Runtime status is too large.');
-    await ownedTransaction(this.db,owner,async tx=>{if(token)await lockSyncFence(tx,owner,token);await tx.query(`INSERT INTO orbit_runtime.runtime_values(owner,name,data)
-      VALUES($1,$2,$3::jsonb) ON CONFLICT(owner,name) DO UPDATE SET data=excluded.data,updated_at=now()`,[owner,key,serialized]);});
+    await ownedTransaction(this.db,owner,async tx=>{if(token)await lockSyncFence(tx,owner,token);await tx.query(`INSERT INTO orbit_runtime.runtime_values AS previous(owner,name,data)
+      VALUES($1,$2,$3::jsonb) ON CONFLICT(owner,name) DO UPDATE SET data=
+       CASE WHEN $4::boolean AND $2='worker-status' AND excluded.data#>>'{scheduledRun,mode}'='recent'
+        AND previous.data#>>'{scheduledRun,mode}'='recent'
+        AND excluded.data#>>'{scheduledRun,startedAt}'=previous.data#>>'{scheduledRun,startedAt}'
+        AND jsonb_typeof(previous.data#>'{scheduledRun,providers}')='object'
+       THEN jsonb_set(excluded.data,'{scheduledRun,providers}',
+        coalesce(excluded.data#>'{scheduledRun,providers}','{}'::jsonb)||(previous.data#>'{scheduledRun,providers}'))
+       ELSE excluded.data END,updated_at=now()`,[owner,key,serialized,Boolean(token)]);});
   }
 }

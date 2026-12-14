@@ -1,5 +1,6 @@
 import {Pool, type PoolConfig} from 'pg';
 import type {SqlTransaction, TransactionalSql} from './postgres-repository.ts';
+import {observeScheduledTransfer} from './scheduled-transfer.ts';
 import {TransferMeter} from './transfer-meter.ts';
 import {PostgresTransferLedger} from './postgres-transfer-usage.ts';
 import {databaseUsage,transferConfiguration} from '../domain/database-usage.ts';
@@ -91,6 +92,7 @@ export class PgTransactionalSql implements TransactionalSql {
       throw error;
     } finally {active = false;try{client.release(destroy||broken);}finally{client.removeListener?.('error',disconnected);}
       // Release first: a one-connection pool must never deadlock on accounting.
+      if(context?.owner&&context.measure!==false)observeScheduledTransfer(context.owner,measured?sample:null);
       if(measured)try{await this.meter!.observe(context!.owner,sample);}catch{/* Metrics cannot turn a successful capture into a failed acknowledgement. */}
     }
   }
