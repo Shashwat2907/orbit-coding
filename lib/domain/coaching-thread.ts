@@ -25,9 +25,19 @@ export function inferHelpIntent(text:string):HelpIntent{
  if(/\b(why|explain|understand|intuition|reason|invariant)\b/.test(q))return 'reasoning';
  return 'discuss';
 }
+export const contestChatKey=(id:string)=>'contest-review:'+id;
+export const isContestChat=(key:string)=>key.startsWith('contest-review:');
+export const contestChatId=(key:string)=>isContestChat(key)?key.slice('contest-review:'.length):undefined;
+export function contestChatTitle(key:string){
+ const match=/^contest-review:codeforces:([1-9]\d{0,15})(?::VIRTUAL:([1-9]\d{0,15}))?$/.exec(key);
+ if(!match)return;
+ const start=Number(match[2]);
+ const date=Number.isSafeInteger(start)&&start<=8640000000000?new Date(start*1000).toISOString().slice(0,10):undefined;
+ return date?'Virtual Codeforces #'+match[1]+' · '+date:'Codeforces contest #'+match[1];
+}
 export function threadKey(input:{conversationId?:string;taskId?:string;context?:CoachContext}){
  // Explicit website chats remain separate even when they share a problem.
- if(/^chat:[0-9a-f-]{36}$/i.test(input.conversationId||''))return input.conversationId!;
+ if(/^chat:[0-9a-f-]{36}$/i.test(input.conversationId||'')||isContestChat(input.conversationId||''))return input.conversationId!;
  if(input.context?.problemUrl)return 'problem:'+problemIdentity(input.context.problemUrl);
  return input.conversationId|| (input.taskId?'task:'+input.taskId:'general');
 }

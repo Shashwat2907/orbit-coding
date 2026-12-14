@@ -1,6 +1,6 @@
 import {conversationReset,type ConversationReset} from './conversation-context.ts';
 import type {Attempt,Message} from './types.ts';
-import {messageThreadKey,threadMessages} from './coaching-thread.ts';
+import {contestChatTitle,messageThreadKey,threadMessages} from './coaching-thread.ts';
 export const conversationKey=messageThreadKey;
 export function orderedMessages(messages:Message[]){return messages.slice().sort((a,b)=>a.timestamp.localeCompare(b.timestamp));}
 export function chatLibrary(messages:Message[],query='',titles:Record<string,string>={},resets?:Record<string,ConversationReset>){
@@ -16,7 +16,7 @@ export function chatLibrary(messages:Message[],query='',titles:Record<string,str
   const startsAsTest=testMarker.test(first.text)||testMarker.test(first.context?.title||'');
   const realContextFollowup=items.some(m=>m!==first&&m.role==='user'&&m.context?.problemUrl&&!testMarker.test(m.text)&&!testMarker.test(m.context.title||''));
   const reset=conversationReset({chatContextResets:resets},id);
-  return {id,title:savedTitle(id)||first.context?.title||first.text.replace(/\s+/g,' ').slice(0,90),preview:excerpt(latest.text),updatedAt:latest.timestamp,count:items.length,pending:items.some(m=>m.pending&&(!reset||m.contextSegmentId===reset.id)),problemUrl:items.find(m=>m.context?.problemUrl)?.context?.problemUrl,isTest:startsAsTest&&!realContextFollowup};
+  return {id,title:savedTitle(id)||contestChatTitle(id)||first.context?.title||first.text.replace(/\s+/g,' ').slice(0,90),preview:excerpt(latest.text),updatedAt:latest.timestamp,count:items.length,pending:items.some(m=>m.pending&&(!reset||m.contextSegmentId===reset.id)),problemUrl:items.find(m=>m.context?.problemUrl)?.context?.problemUrl,isTest:startsAsTest&&!realContextFollowup};
  }).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)||a.id.localeCompare(b.id));
 }
 export function conversationPage(messages:Message[],key:string,before?:string,limit=40){

@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useState} from 'react';
-import type {buildContestReview,ContestReview} from '@/lib/domain/contest-review';
+import type {buildContestReview,ContestRecommendation,ContestReview} from '@/lib/domain/contest-review';
 import type {Workspace} from '@/lib/domain/types';
 import {formatDate} from '@/lib/domain/date-format';
 import {zone} from '@/lib/domain/planning';
@@ -13,10 +13,10 @@ const dateLabel=(at:string)=>formatDate(new Date(at),'en-IN',{day:'numeric',mont
 type Props={
  id:string;busy:boolean;close:()=>void;open:(kind:string,id:string)=>void;
  mutate:(path:string,payload:Record<string,unknown>,method?:string)=>Promise<Workspace|null>;
- latest?:ContestReview;
+ latest?:ContestReview;askOrby:(title:string,candidate:ContestRecommendation)=>void;
 };
 
-export default function ContestReviewDialog({id,busy,close,open,mutate,latest}:Props){
+export default function ContestReviewDialog({id,busy,close,open,mutate,latest,askOrby}:Props){
  const [detail,setDetail]=useState<Detail|null>(null),[retry,setRetry]=useState(0),[fetchError,setFetchError]=useState('');
  const [draft,setDraft]=useState<Draft>(draftFor(latest)),[baseline,setBaseline]=useState(latest);
  const [status,setStatus]=useState(''),[confirm,setConfirm]=useState<(()=>void)|null>(null);
@@ -58,12 +58,13 @@ export default function ContestReviewDialog({id,busy,close,open,mutate,latest}:P
    {!detail?<p role="status">{fetchError||'Loading contest review…'}</p>:<>
     <p className="quiet-note">{item?.virtualStart?'Virtual participation':rated?.provider==='leetcode'?'LeetCode reported result':rated?'Codeforces rated result':'Codeforces official participation'} · {dateLabel(item!.date)}</p>
     {rated&&<p>{rated.rank?'Rank #'+rated.rank.toLocaleString('en-IN'):'Rank unavailable'}{rated.solved!=null?' · '+rated.solved+'/'+(rated.total??'?')+' solved':''}{rated.rank&&rated.rating!==null?' · Rating '+Math.round(rated.rating):''}</p>}
-    {item?.contestId!==undefined?<p className="quiet-note">{detail.observedAttempts} observed {item.virtualStart?'virtual':'official'} {detail.observedAttempts===1?'submission':'submissions'} · {detail.observedSolved} accepted {detail.observedSolved===1?'problem':'problems'} · {detail.observedPracticeSolves} accepted in later practice. Counts come from saved submissions, so coverage may be partial.</p>:<p className="quiet-note">Contest totals are available. Orbit needs problem-level contest attempts before it can recommend a specific upsolve.</p>}
+    {item?.contestId!==undefined?<p className="quiet-note">{detail.observedAttempts} observed {item.virtualStart?'virtual':'official'} {detail.observedAttempts===1?'submission':'submissions'} · {detail.observedSolved} accepted {detail.observedSolved===1?'problem':'problems'} · {detail.observedPracticeSolves} accepted in {detail.practiceWindow==='after-session'?'later practice':'recorded practice'}. Counts come from saved submissions, so coverage may be partial.</p>:<p className="quiet-note">LeetCode reported your contest result. Orbit hasn’t verified which problems you attempted during this contest, so there’s no upsolve recommendation.</p>}
     {item?.contestId!==undefined&&(detail.candidate?<section className="contest-review-upsolve">
      <h3>One optional upsolve</h3><strong>{detail.candidate.title}</strong>
-     <p className="quiet-note">You attempted it during this contest. Your saved history has no accepted submission for it.</p>
+     <p className="quiet-note">{detail.candidate.check}</p>
      <div className="practice-actions"><button className="button primary" onClick={()=>{const next=()=>{close();open('problem',detail.candidate!.id);};if(leave(next))next();}}>Open problem</button>
-     <button className="text-button" onClick={()=>{const next=()=>{close();open('attempt-view',detail.candidate!.attemptId);};if(leave(next))next();}}>View {detail.candidate.verdict.toLowerCase().replace(/_/g,' ')} · {dateLabel(detail.candidate.date)}</button></div>
+     <button className="button secondary" onClick={()=>{const next=()=>askOrby(item.title,detail.candidate!);if(leave(next))next();}}>Check my approach with Orby</button></div>
+     <button className="text-button contest-review-link" onClick={()=>{const next=()=>{close();open('attempt-view',detail.candidate!.attemptId);};if(leave(next))next();}}>View {detail.candidate.verdict.toLowerCase().replace(/_/g,' ')} · {dateLabel(detail.candidate.date)}</button>
     </section>:<p className="quiet-note">{detail.ended?'No unsolved problem with a recorded contest attempt is available to suggest.':'An upsolve becomes available once the contest or virtual session is confirmed finished.'}</p>)}
     <section className="contest-review-reflection">
      <h3>Your contest notes</h3>

@@ -12,19 +12,25 @@ import {alice} from './fixtures/learning-storage.ts';
 import * as queue from '../lib/domain/ai-queue.ts';
 import * as budget from '../lib/domain/ai-budget.mjs';
 import * as threads from '../lib/domain/coaching-thread.ts';
+import * as contestReview from '../lib/domain/contest-review.ts';
+import {addTrackedProblem} from '../lib/domain/problem-metadata.ts';
 import * as chats from '../lib/domain/chat-library.ts';
 import {MissingCodeError} from '../lib/server/code-unavailable.ts';
 import type {Workspace} from '../lib/domain/types';
 import {HttpError} from '../lib/server/http-error.ts';
 const sessionKey='fixture-session-key-no-external-use';
-async function fixture() {
+async function fixture(configure?: (state:Workspace)=>void) {
  let authorizations=0,projections=0;
- const state=workerState(false);state.jobs=[];state.messages=[];const f=await workerStorage(state);
+ const state=workerState(false);state.jobs=[];state.messages=[];configure?.(state);const f=await workerStorage(state);
+ const contest=moduleAt<typeof import('../lib/server/contest-review.ts')>('lib/server/contest-review.ts',{
+  zod:{z},'../domain/contest-review':contestReview,'./http-error':{HttpError},
+  './provider-http':{providerRequest:()=>{throw new Error('Saved rated result should close this contest.');}},
+ },{AbortSignal});
  const dependencies={
-  './session-gemini':sessionGemini,'../domain/conversation-context':contexts,'@/lib/domain/ai-budget.mjs':budget,'@/lib/domain/ai-queue':queue,'@/lib/domain/coaching-thread':threads,
+  './contest-review':contest,'../domain/contest-review':contestReview,'./session-gemini':sessionGemini,'../domain/conversation-context':contexts,'@/lib/domain/ai-budget.mjs':budget,'@/lib/domain/ai-queue':queue,'@/lib/domain/coaching-thread':threads,
   '@/lib/server/store':f.store,'@/lib/server/credentials':{publicState:(s:Workspace)=>{projections++;const copy=structuredClone(s);delete copy._credentials;return copy;}},
   '@/lib/server/coach':f.coach,'./chat-attachments':attachments,'@/lib/server/synchronization':f.sync,'zod':{z},
-  '@/lib/server/http':{version:z.number().int().positive(),owner:async()=>{authorizations++;return alice;},body:(r:Request)=>r.json(),json:(v:unknown)=>Response.json(v),endpoint:async(run:()=>Promise<Response>)=>{try{return await run();}catch(error){return Response.json({error:String(error)},{status:error instanceof f.store.Conflict?409:error instanceof HttpError?error.status:422});}}},
+  '@/lib/server/http':{HttpError,version:z.number().int().positive(),owner:async()=>{authorizations++;return alice;},body:(r:Request)=>r.json(),json:(v:unknown)=>Response.json(v),endpoint:async(run:()=>Promise<Response>)=>{try{return await run();}catch(error){return Response.json({error:String(error)},{status:error instanceof f.store.Conflict?409:error instanceof HttpError?error.status:422});}}},
  };
  const service=moduleAt<typeof import('../lib/server/coaching-request.ts')>('lib/server/coaching-request.ts',dependencies,{AbortController,AbortSignal,ReadableStream});
  const route=moduleAt<typeof import('../app/api/coach/route.ts')>('app/api/coach/route.ts',{...dependencies,'@/lib/server/coaching-request':service,'@/lib/server/code-unavailable':{MissingCodeError}});
@@ -139,7 +145,7 @@ test('saved coaching previews and Chats preserve the thread when the referenced 
   '@/lib/domain/conversation-context':contexts,'@/lib/domain/coaching-thread':threads,'@/lib/server/code-unavailable':{MissingCodeError},
  };
  const coach=moduleAt<typeof import('../app/api/coach/route.ts')>('app/api/coach/route.ts',{...shared,'@/lib/server/coaching-request':{}});
- const chat=moduleAt<typeof import('../app/api/chats/route.ts')>('app/api/chats/route.ts',{...shared,'@/lib/domain/conversation-context':contexts,'@/lib/domain/dsa-workspace':dsaWorkspace,'@/lib/domain/chat-library':chats,'@/lib/server/credentials':{},'zod':{z}});
+ const chat=moduleAt<typeof import('../app/api/chats/route.ts')>('app/api/chats/route.ts',{...shared,'@/lib/domain/conversation-context':contexts,'@/lib/domain/dsa-workspace':dsaWorkspace,'@/lib/domain/chat-library':chats,'@/lib/domain/contest-review':contestReview,'@/lib/server/credentials':{},'zod':{z}});
  const preview=await (await coach.GET(new Request('https://orbit.invalid/api/coach?message=question&snapshot=omit'))).json() as {conversationId:string;context:{id:string}[]};
  assert.equal(reads,0);
  assert.equal(preview.conversationId,conversationId);
@@ -177,7 +183,7 @@ test('Chats returns only saved attempt metadata referenced by assistant messages
  const chat=moduleAt<typeof import('../app/api/chats/route.ts')>('app/api/chats/route.ts',{
   '@/lib/server/http':{owner:async()=>alice,json:Response.json,endpoint:(run:()=>Promise<Response>)=>run()},
   '@/lib/server/store':{load:async(owner:string)=>{assert.equal(owner,alice);return s;},readCode:()=>{throw new Error('Evidence must not read source code');}},
-  '@/lib/domain/coaching-thread':threads,'@/lib/domain/conversation-context':contexts,'@/lib/domain/dsa-workspace':dsaWorkspace,'@/lib/domain/chat-library':chats,'@/lib/server/code-unavailable':{MissingCodeError},'@/lib/server/credentials':{},'zod':{z},
+  '@/lib/domain/coaching-thread':threads,'@/lib/domain/conversation-context':contexts,'@/lib/domain/dsa-workspace':dsaWorkspace,'@/lib/domain/chat-library':chats,'@/lib/domain/contest-review':contestReview,'@/lib/server/code-unavailable':{MissingCodeError},'@/lib/server/credentials':{},'zod':{z},
  });
  async function page(before=''){
   const response=await chat.GET(new Request('https://orbit.invalid/api/chats?thread=general&attempt=unrelated-attempt'+before));
@@ -266,5 +272,52 @@ test('coaching redacts a key echoed in consecutive provider events before stream
   const events=raw.trim().split('\n').map(line=>JSON.parse(line));
   assert.equal(events.filter(event=>event.type==='delta').map(event=>event.text).join(''),'Prefix [private] suffix');
   assert.equal((await f.repository.load(alice))!.messages.at(-1)?.text,'Prefix [private] suffix');
+ }finally{await f.close();}
+});
+
+test('the selected contest attempt is owner scoped, bounded and source is opt in per turn',async()=>{
+ const id='codeforces:90001',key=threads.contestChatKey(id),url='https://codeforces.com/contest/90001/problem/B';
+ const f=await fixture(state=>{
+  state.connections.find(connection=>connection.id==='codeforces')!.data={contests:[
+   {id,provider:'codeforces',title:'Round fixture',timestamp:'2026-01-01T04:00:00Z',rank:5,rating:1800,previousRating:1600},
+  ]};
+  const {problem}=addTrackedProblem(state,{url,title:'Selected problem'},null);
+  problem.statement='SELECTEDSTATEMENT';problem.notes='PRIVATEPROBLEMNOTES';
+  state.contestReviews={[id]:{goal:'PRIVATEGOAL',reflection:'PRIVATEREFLECTION',version:1,updatedAt:'2026-01-01T05:00:00Z'}};
+  state.attempts=[{id:'chosen',provider:'codeforces',providerId:'1',problemUrl:url,title:'Selected problem',language:'cpp',codeKey:'owner/selected',
+   timestamp:'2026-01-01T02:00:00Z',verdict:'WRONG_ANSWER',assistance:'Unknown',
+   codeforcesParticipation:{contestId:90001,type:'CONTESTANT',source:'codeforces-api'}}];
+  state.messages=[{id:'other',role:'user',text:'OTHERTHREADSECRET',timestamp:'2026-01-01T04:00:00Z',conversationId:'general',intent:'hint',evidenceIds:[]}];
+ });
+ try{
+  const current=()=>f.repository.load(alice);
+  const revision=(await current())!.revision;
+  const selected={conversationId:key,contestReview:{id,attemptId:'chosen',includeSource:false}};
+  assert.equal((await f.send({...selected,contestReview:{...selected.contestReview,attemptId:'foreign'}})).status,422);
+  assert.equal((await f.send({...selected,includeContext:false})).status,400);
+  assert.equal((await current())!.revision,revision);
+  assert.equal(f.requests.length,0);
+  const requests:string[]=[];
+  f.stateControl.onRequest=async(_kind,_signal,body)=>{requests.push(JSON.stringify(body));};
+  assert.equal((await f.send({...selected,text:'FIRSTAPPROACH',context:{problemUrl:'https://leetcode.com/problems/other/',code:'UNRELATEDEDITOR'}})).status,200);
+  assert.match(requests[0],/SELECTEDSTATEMENT/);
+  assert.match(requests[0],/WRONG_ANSWER/);
+  assert.doesNotMatch(requests[0],/int sum|PRIVATE|UNRELATEDEDITOR|OTHERTHREADSECRET|owner\/selected/);
+  assert.equal((await f.send({...selected,text:'SOURCETURN',contestReview:{...selected.contestReview,includeSource:true}})).status,200);
+  assert.match(requests[1],/int sum/);
+  assert.match(requests[1],/FIRSTAPPROACH/);
+  assert.equal((await f.send({...selected,text:'FOLLOWUPTURN'})).status,200);
+  assert.match(requests[2],/FIRSTAPPROACH/);
+  assert.doesNotMatch(requests[2],/SOURCETURN|int sum/);
+  assert.equal((await f.send({conversationId:key,text:'UNRELATEDTURN'})).status,200);
+  assert.doesNotMatch(requests[3],/SELECTEDSTATEMENT|WRONG_ANSWER|FIRSTAPPROACH|FOLLOWUPTURN/);
+  const solved=(await current())!;
+  solved.attempts.push({...solved.attempts[0],id:'later',providerId:'2',verdict:'OK',timestamp:'2026-01-02T02:00:00Z',
+   codeforcesParticipation:{contestId:90001,type:'PRACTICE',source:'codeforces-api'}});
+  await f.store.save(alice,solved,solved.revision,'Recorded later accepted solve');
+  const latest=(await current())!.revision;
+  assert.equal((await f.send(selected)).status,422);
+  assert.equal((await current())!.revision,latest);
+  assert.equal(f.requests.length,4);
  }finally{await f.close();}
 });

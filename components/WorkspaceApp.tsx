@@ -2,7 +2,7 @@
 import {createWorkspaceDraftStore,hasWorkspaceDrafts} from '@/lib/client/workspace-drafts';
 import OrbitSelect from './OrbitSelect';
 import {conversationReset,type ConversationReset} from '@/lib/domain/conversation-context';
-import {threadKey,type CoachContext} from '@/lib/domain/coaching-thread';
+import {contestChatKey,threadKey,type CoachContext} from '@/lib/domain/coaching-thread';
 import {problemIdentity,taskForSubmission} from '@/lib/domain/problem-history';
 import SelectionIndicator from './SelectionIndicator';
 import {coalescedRefresh} from '@/lib/client/coalesced-refresh';
@@ -35,6 +35,7 @@ import Dialog from './Dialog';
 import ProblemWorkspace from './ProblemWorkspace';
 import ProfileActivity from './ProfileActivity';
 import ProfileSources from './ProfileSources';
+import {contestCoachingPrompt,type ContestChatHandoff} from '@/lib/domain/contest-review';
 import ContestReviewDialog from './ContestReviewDialog';
 import ProfileIdentity from './ProfileIdentity';
 import ConnectionDialog from './ConnectionDialog';
@@ -90,6 +91,7 @@ export default function WorkspaceApp({initial,attachmentOwner}:{initial:Workspac
  const recordRequest=useRef(0);const liveDay=useRef(today());const fileRef=useRef<HTMLInputElement>(null),sRef=useRef(s),busyRef=useRef(false);useLayoutEffect(()=>{sRef.current=s;busyRef.current=busy;},[s,busy]);
  const [searchInstant,setSearchInstant]=useState(false);
  const [chatHandoffs,setChatHandoffs]=useState<ReadonlyMap<string,ChatHandoff>>(()=>new Map()),[commandReturn,setCommandReturn]=useState(false),pendingCompanion=useRef(false);
+ const [contestHandoffs,setContestHandoffs]=useState<ReadonlyMap<string,ContestChatHandoff>>(()=>new Map());
  const [correctionTarget,setCorrectionTarget]=useState<Workspace['insights'][number]|null>(null),[restoreBackup,setRestoreBackup]=useState<Record<string,unknown>|null>(null);
 
  const active=s.sessions.find(x=>!x.endedAt),activeTask=s.tasks.find(t=>t.id===active?.taskId);
@@ -149,7 +151,7 @@ export default function WorkspaceApp({initial,attachmentOwner}:{initial:Workspac
   const next={...current,chatContextResets:{...current.chatContextResets,[key]:reset}};
   sRef.current=next;setS(next);
  });
- const mutate=useStableAction(async (path:string,payload:Record<string,unknown>,method:string='POST',progress?:CoachingProgress)=>{const sourceCheck=path==='integrations'&&payload.action==='refresh'&&(payload.provider==='leetcode'||payload.provider==='codeforces');busyRef.current=true;setBusy(true);setError('');try{const data:any=await workspaceMutation({path,payload,method,current:()=>sRef.current,refresh:()=>reload(true),request:async revision=>{const body=path==='restore'?await compressBackup({...payload,revision}):JSON.stringify({...payload,revision});const r=await fetch('/api/'+path,{method,headers:{'Content-Type':path==='restore'?BACKUP_GZIP_TYPE:'application/json',...(path==='coach'&&progress?{Accept:'application/x-ndjson'}:{}),...(['coach','editorials'].includes(path)?geminiSessionHeaders():{})},body,redirect:'error'});return {ok:r.ok,status:r.status,data:path==='coach'?await readCoachingResponse(r,progress):await r.json()};}});if(data.tasks){sRef.current=preserveContextResets(data);setS(sRef.current);}if(!sourceCheck){setNotice('Saved to your workspace');setTimeout(()=>setNotice(''),2500);}return data as Workspace;}catch(e){if(e instanceof CoachingContextChanged){if(e.contextReset&&typeof payload.conversationId==='string')applyConversationReset(payload.conversationId,e.contextReset,e.revision);else await reload(true);throw e;}if(!sourceCheck)setError(e instanceof Error?e.message:'Unable to save.');if(/changed|refresh/i.test(String(e)))await reload(true);return null;}finally{busyRef.current=false;setBusy(false);}});
+ const mutate=useStableAction(async (path:string,payload:Record<string,unknown>,method:string='POST',progress?:CoachingProgress)=>{const sourceCheck=path==='integrations'&&payload.action==='refresh'&&(payload.provider==='leetcode'||payload.provider==='codeforces');busyRef.current=true;setBusy(true);setError('');try{const data:any=await workspaceMutation({path,payload,method,current:()=>sRef.current,refresh:()=>reload(true),request:async revision=>{const body=path==='restore'?await compressBackup({...payload,revision}):JSON.stringify({...payload,revision});const r=await fetch('/api/'+path,{method,headers:{'Content-Type':path==='restore'?BACKUP_GZIP_TYPE:'application/json',...(path==='coach'&&progress?{Accept:'application/x-ndjson'}:{}),...(['coach','editorials'].includes(path)?geminiSessionHeaders():{})},body,redirect:'error'});return {ok:r.ok,status:r.status,data:path==='coach'?await readCoachingResponse(r,progress):await r.json()};}});if(data.tasks){sRef.current=preserveContextResets(data);setS(sRef.current);}if(!sourceCheck){setNotice('Saved to your workspace');setTimeout(()=>setNotice(''),2500);}return data as Workspace;}catch(e){if(e instanceof CoachingContextChanged){if(e.contextReset&&typeof payload.conversationId==='string')applyConversationReset(payload.conversationId,e.contextReset,e.revision);else await reload(true);throw e;}if(path==='coach'&&payload.contestReview)throw e;if(!sourceCheck)setError(e instanceof Error?e.message:'Unable to save.');if(/changed|refresh/i.test(String(e)))await reload(true);return null;}finally{busyRef.current=false;setBusy(false);}});
  const navigate=useStableAction((name:string,chat?:string,showWeek:boolean=false)=>{
   if(listDirty){setError('Save or discard your unfinished revision-list reminder before leaving.');return false;}
   ++recordRequest.current;
@@ -230,12 +232,13 @@ export default function WorkspaceApp({initial,attachmentOwner}:{initial:Workspac
     if(route.detail?.kind==='attempt-view')loadAttempt(route.detail.id,true);
     else setDetail(route.detail);
    }
+   if(destination==='Review')setReviewScope(route.detail?.kind==='contest-review'?'contests':'practice');
    if(initialLoad&&route.coach)setCoachOpen(true);
   };
   applyRoute(true);
   const pop=()=>{
    ++recordRequest.current;
-   setReviewScope('practice');setFinishingSessionId(null);setPracticeOpen(false);setPracticeReturn(null);setRevisionExercise(null);
+   setFinishingSessionId(null);setPracticeOpen(false);setPracticeReturn(null);setRevisionExercise(null);
    setSearchOpen(false);setCoachOpen(false);setConnection(null);setSettingsOpen(false);setProposal(null);setAdjustingProposal(null);
    applyRoute();
   };
@@ -363,7 +366,9 @@ export default function WorkspaceApp({initial,attachmentOwner}:{initial:Workspac
  <main id="main-workspace" tabIndex={-1}>
  {error&&<div className="alert error" role="alert"><AlertCircle size={18}/><span>{error}</span><button aria-label="Dismiss error" onClick={()=>setError('')}><X size={16}/></button></div>}
  {notice&&<div className="save-toast" role="status"><CheckCircle2 size={16}/>{notice}</div>}
- {view==='Chats'&&<ChatsWorkspace onContextReset={applyConversationReset} attachmentOwner={attachmentOwner} handoffs={chatHandoffs} resolveDraft={(handoff,keepChat)=>{
+ {view==='Chats'&&<ChatsWorkspace onContextReset={applyConversationReset} attachmentOwner={attachmentOwner} handoffs={chatHandoffs} contestHandoffs={contestHandoffs} setContestContext={(key,handoff,selected,segmentId)=>{
+   setContestHandoffs(previous=>previous.get(key)===handoff?new Map(previous).set(key,{...handoff,selected,segmentId}):previous);
+  }} resolveDraft={(handoff,keepChat)=>{
    setChatHandoffs(previous=>{
     if(previous.get(handoff.key)!==handoff)return previous;
     const next=new Map(previous);
@@ -447,7 +452,15 @@ export default function WorkspaceApp({initial,attachmentOwner}:{initial:Workspac
   openCalendar={id=>{setRevisionExercise(null);open('task',id);}}
   openJournal={()=>{setRevisionExercise(null);open('problem',revisionProblem.id);}}
   pickNext={()=>{setRevisionExercise(null);openPractice();if(revisionExercise.origin)setPracticeReturn(revisionExercise.origin);}}/>}
- {detail?.kind==='contest-review'&&<ContestReviewDialog key={detail.id} id={detail.id} latest={s.contestReviews?.[detail.id]} busy={busy} mutate={mutate} open={open} close={closeDetail}/>}
+ {detail?.kind==='contest-review'&&<ContestReviewDialog key={detail.id} id={detail.id} latest={s.contestReviews?.[detail.id]} busy={busy} mutate={mutate} open={open} close={closeDetail} askOrby={(title,candidate)=>{
+  const key=contestChatKey(detail.id);
+  if(!navigate('Chats',key))return;
+  const selected=!draftStore.chat(key)&&!draftStore.attachment(key);
+  draftStore.carryChat(key,contestCoachingPrompt,'typed');
+  setContestHandoffs(previous=>new Map(previous).set(key,{
+   id:detail.id,title,candidate,selected,segmentId:conversationReset(sRef.current,key)?.id??null,
+  }));
+ }}/>}
  {selectedCheck&&<CheckDetail check={selectedCheck} busy={busy} mutate={mutate} close={closeDetail}/>}
  {proposal?.revisionPlan&&<RevisionPlanDialog key={proposal.id} proposal={proposal} s={s} busy={busy} mutate={mutate} close={()=>setProposal(null)} review={setProposal} open={open}/>}
  {proposal&&!proposal.revisionPlan&&changesArchivedSchedule(s,proposal)&&<Dialog title="Schedule preview needs updating" onClose={()=>setProposal(null)}>
