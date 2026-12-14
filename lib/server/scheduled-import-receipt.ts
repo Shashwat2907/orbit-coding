@@ -11,6 +11,12 @@ export type ScheduledRun={
  providers:Partial<Record<CodingPlatform,ScheduledProviderReceipt>>;
  transfer:TransferSample|null;
 };
+export type ScheduledCheckpoint={
+ nextRun:string;
+ failures:number;
+ scheduledRun:ScheduledRun;
+ scheduledTransferMonth:ReturnType<typeof scheduledMonth>;
+};
 
 const count=z.number().int().nonnegative();
 const monthlyTransfer=z.object({

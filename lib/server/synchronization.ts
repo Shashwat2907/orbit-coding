@@ -20,11 +20,12 @@ import type {Workspace,Job,SubmissionCheck} from '../domain/types';
 import {usingSyncLease,withSyncDeadline,SyncPassTimeout,type SyncGuard} from './sync-runner';
 import {DeferredAiError,sameAiJob} from '../domain/ai-queue';
 import {aiAvailable} from '../domain/ai-budget.mjs';
-export async function persistObservation(owner:string,base:Workspace,observed:Workspace,action:string,leaseToken?:string,validate?:(current:Workspace)=>void) {
+import type {ScheduledCheckpoint} from './scheduled-import-receipt';
+export async function persistObservation(owner:string,base:Workspace,observed:Workspace,action:string,leaseToken?:string,validate?:(current:Workspace)=>void,checkpoint?:ScheduledCheckpoint) {
  for(let retry=0;retry<3;retry++) {
   const current=await readRevision(owner)===base.revision?structuredClone(base):await load(owner);
   validate?.(current);const next=reconcile(base,observed,current);
-  try{return await save(owner,next,current.revision,action,leaseToken);}catch(error){if(!(error instanceof Conflict))throw error;}
+  try{return await save(owner,next,current.revision,action,leaseToken,checkpoint);}catch(error){if(!(error instanceof Conflict))throw error;}
  }
  throw new Conflict('Progress is safe. Sync could not settle during simultaneous changes; it will retry.');
 }
@@ -46,7 +47,7 @@ class CoachingContextConflict extends Conflict {}
 export type SyncResult={revision?:number;activityVersion?:string;running:false;changed:boolean;pending:number;connections:{id:string;status:string;lastSync?:string;nextSync?:string}[]};
 export type SyncFailure={stage:string;code:string};
 export function syncFailureCode(error:unknown){const code=(error as {code?:unknown})?.code;return error instanceof SyncPassTimeout?'timeout':typeof code==='string'&&/^[0-9A-Z]{5}$/.test(code)?code:error instanceof Conflict?'conflict':error instanceof DeferredAiError?'deferred':'unavailable';}
-export type SyncOptions={skipIdle?:boolean;source?:'browser'|'device';analysisBatch?:number;signal?:AbortSignal;timeoutMs?:number;beforeStart?:(guard:SyncGuard)=>Promise<boolean>;onDeferred?:(guard:SyncGuard,usage:DatabaseUsage)=>Promise<void>;onProviderObservation?:(provider:CodingPlatform,check:SubmissionCheck)=>void;onComplete?:(result:SyncResult,guard:SyncGuard)=>Promise<void>;onFailure?:(guard:SyncGuard,failure?:SyncFailure)=>Promise<void>};
+export type SyncOptions={skipIdle?:boolean;source?:'browser'|'device';analysisBatch?:number;signal?:AbortSignal;timeoutMs?:number;beforeStart?:(guard:SyncGuard)=>Promise<boolean>;onDeferred?:(guard:SyncGuard,usage:DatabaseUsage)=>Promise<void>;scheduledProviderCheckpoint?:(provider:CodingPlatform,check:SubmissionCheck)=>ScheduledCheckpoint|undefined;onProviderObservation?:(provider:CodingPlatform,check:SubmissionCheck)=>void;onComplete?:(result:SyncResult,guard:SyncGuard)=>Promise<void>;onFailure?:(guard:SyncGuard,failure?:SyncFailure)=>Promise<void>};
 const leases={acquire:acquireSyncLease,renew:renewLease,release:releaseSyncLease};
 export async function synchronize(owner:string,options:SyncOptions={}) {
  return usingSyncLease(leases,owner,async lease=>{
@@ -67,9 +68,9 @@ export async function synchronize(owner:string,options:SyncOptions={}) {
    const preflight=typeof syncPreflight==='function'?await syncPreflight(owner,{includeProviderDue}):null;guard.check();
    if(options.skipIdle&&preflight&&!preflight.shouldRun)return {running:true as const,skipped:'idle' as const};
    let base=await load(owner),s=structuredClone(base),changed=false;
-   const checkpoint=async(action:string,validate?:(current:Workspace)=>void)=>{
+   const checkpoint=async(action:string,validate?:(current:Workspace)=>void,scheduled?:ScheduledCheckpoint)=>{
     stage=action;guard.check();
-    if(JSON.stringify(base)!==JSON.stringify(s)) {s=await persistObservation(owner,base,s,action,guard.token,current=>{guard.check();validate?.(current);});changed=true;}
+    if(JSON.stringify(base)!==JSON.stringify(s)) {s=await persistObservation(owner,base,s,action,guard.token,current=>{guard.check();validate?.(current);},scheduled);changed=true;}
     else if(await readRevision(owner)!==base.revision)s=await load(owner);
     base=structuredClone(s);guard.check();
    };
@@ -81,8 +82,10 @@ export async function synchronize(owner:string,options:SyncOptions={}) {
     stage='refresh '+provider;await refreshProvider(s,owner,provider,guard.signal);guard.check();
     c.syncFailures=c.status==='error'?(c.syncFailures||0)+1:0;
     c.nextSync=new Date(Date.now()+(c.status==='error'?Math.min(6*3600000,interval*2**Math.min(c.syncFailures,5)):interval)).toISOString();
-    await checkpoint('Automatic '+provider+' synchronization',current=>validateProviderObservation(base,current,provider));
-    if(c.submissionCheck&&c.submissionCheck!==before)options.onProviderObservation?.(provider,c.submissionCheck);
+    const check=c.submissionCheck!==before?c.submissionCheck:undefined;
+    const scheduled=check&&options.scheduledProviderCheckpoint?.(provider,check);
+    await checkpoint('Automatic '+provider+' synchronization',current=>validateProviderObservation(base,current,provider),scheduled);
+    if(check)options.onProviderObservation?.(provider,check);
    }
    if(s.settings.calendars.length) {
     const c=s.connections.find(c=>c.id==='icloud')!;

@@ -15,8 +15,8 @@ export class PostgresRuntimeValues {
     if(new TextEncoder().encode(serialized).byteLength>1000000)throw new Error('Runtime status is too large.');
     await ownedTransaction(this.db,owner,async tx=>{if(token)await lockSyncFence(tx,owner,token);await tx.query(`INSERT INTO orbit_runtime.runtime_values AS previous(owner,name,data)
       VALUES($1,$2,$3::jsonb) ON CONFLICT(owner,name) DO UPDATE SET data=
-       CASE WHEN $4::boolean AND $2='worker-status' AND excluded.data#>>'{scheduledRun,mode}'='recent'
-        AND previous.data#>>'{scheduledRun,mode}'='recent'
+       CASE WHEN $4::boolean AND $2='worker-status' AND excluded.data#>>'{scheduledRun,mode}' IN ('recent','full')
+        AND previous.data#>>'{scheduledRun,mode}'=excluded.data#>>'{scheduledRun,mode}'
         AND excluded.data#>>'{scheduledRun,startedAt}'=previous.data#>>'{scheduledRun,startedAt}'
         AND jsonb_typeof(previous.data#>'{scheduledRun,providers}')='object'
        THEN jsonb_set(excluded.data,'{scheduledRun,providers}',

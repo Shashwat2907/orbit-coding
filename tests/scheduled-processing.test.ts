@@ -71,6 +71,23 @@ test('failed runs return a retryable status without exposing account or provider
  assert.equal(f.saved?.status,'retrying');assert.equal(f.saved?.lastSuccessAt,undefined);assert.equal(f.saved?.nextRun,'2026-11-03T02:00:00.000Z');
  assert(!JSON.stringify(f.logs).includes('provider content'));assert(!JSON.stringify(f.logs).includes(owner));
 });
+test('a failed locked pre-check keeps the previous scheduled proof and transfer total',async()=>{
+ const f=fixture(),read=f.deps.read;
+ const scheduledRun={mode:'full',startedAt:'2026-11-01T02:00:00.000Z',providers:{leetcode:{outcome:'complete'}}};
+ const scheduledTransferMonth={period:'2026-11-01',runs:1,bytes:100,queries:4,transactions:2};
+ f.setSaved({nextRun:'2026-11-02T02:00:00.000Z',failures:0,scheduledRun,scheduledTransferMonth});
+ let reads=0;
+ f.deps.read=async owner=>{if(++reads===2)throw new Error('Locked pre-check failed');return read(owner);};
+ f.deps.synchronize=async(_owner,options)=>{
+  try{await options.beforeStart?.(f.guard);}
+  catch(error){await options.onFailure?.(f.guard);throw error;}
+  throw new Error('Expected the pre-check to fail');
+ };
+ assert.equal((await scheduledProcessing(request(),env,f.deps)).status,503);
+ assert.equal(f.saved?.status,'retrying');
+ assert.deepEqual(f.saved?.scheduledRun,scheduledRun);
+ assert.deepEqual(f.saved?.scheduledTransferMonth,scheduledTransferMonth);
+});
 test('the next daily window handles exact boundaries and month/year rollover',()=>{
  for(const [now,expected] of [['2026-11-02T01:59:59Z','2026-11-02T02:00:00.000Z'],['2026-11-02T02:00:00Z','2026-11-03T02:00:00.000Z'],['2026-12-31T23:59:00Z','2027-01-01T02:00:00.000Z']])assert.equal(nextDailyProcessing(Date.parse(now)),expected);
 });

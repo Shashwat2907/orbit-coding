@@ -54,7 +54,7 @@ export async function workerStorage(state=workerState()) {
  const store=moduleAt<typeof import('../../lib/server/store.ts')>('lib/server/store.ts',{'@/lib/server/runtime':{environment:()=>({})},'@/lib/server/storage-services':storage,'../domain/retired-integrations':{retireSheets},'./sync-fence':fence,
   '../domain/search':{indexWorkspace},'../domain/review':{deriveInsights},'@/lib/server/initial-workspace':{initialWorkspace},'../domain/company-tags':{enrichCompanies}});
  const requests:string[]=[],providers:string[]=[];let requestStatus=200,failTiming=false;
- const stateControl:{preflight?:boolean;usage?:DatabaseUsage;retentionRuns?:number;onRequest?:(kind:string,signal?:AbortSignal,body?:{contents:{parts:unknown[]}[]})=>Promise<void>;response?:()=>Response;onProvider?:(provider:string,signal?:AbortSignal)=>Promise<void>}={};
+ const stateControl:{preflight?:boolean;usage?:DatabaseUsage;retentionRuns?:number;onRequest?:(kind:string,signal?:AbortSignal,body?:{contents:{parts:unknown[]}[]})=>Promise<void>;response?:()=>Response;onProvider?:(provider:string,signal:AbortSignal|undefined,state:Workspace)=>Promise<void>;onCalendar?:(signal?:AbortSignal)=>Promise<void>}={};
  const readCode=async()=>source;
  const fetch=async(url:string,options:RequestInit)=>{
   assert.match(url,/generativelanguage.googleapis.com/);
@@ -74,8 +74,8 @@ export async function workerStorage(state=workerState()) {
   '../domain/conversation-context':contexts,'./postgres-sync-preflight':preflight,'./problem-metadata':{refreshWorkspaceMetadata:async()=>({updated:0,remaining:0})},'../domain/problem-history':history,'../domain/learning-evidence':evidence,'../domain/editorial-quality':quality,'./store':store,
   '@/lib/server/storage-services':{syncPreflight:async(owner:string,options?:preflight.SyncPreflightOptions)=>stateControl.preflight?preflight.postgresSyncPreflight(f.sql!,owner,undefined,options):null,recordSyncCheckpoint:(owner:string,value:Record<string,unknown>,token:string)=>values.write(owner,'last-sync',value,token),databaseTransferStatus:async()=>stateControl.usage||databaseUsage({enabled:false,budgetBytes:1_000_000_000},null),acquireLease:leases.acquire.bind(leases),renewLease:leases.renew.bind(leases),releaseLease:leases.release.bind(leases)},'./sync-runner':runner,'../domain/ai-queue':queue,'../domain/ai-budget.mjs':budget,
   './editor-evidence':{settleAttemptTiming:async()=>{if(failTiming)throw new Error('Timing storage unavailable');},expireReplay:async()=>{stateControl.retentionRuns=(stateControl.retentionRuns||0)+1;}},'../domain/reconcile':{reconcile},
-  './providers':{refreshProvider:async(s:Workspace,_owner:string,provider:string,signal?:AbortSignal)=>{providers.push(provider);await stateControl.onProvider?.(provider,signal);s.connections.find(c=>c.id===provider)!.lastSync=new Date().toISOString();}},
-  './calendar':{refreshCalendar:()=>{throw new Error('No calendar expected.');}},'./analysis-jobs':analysis,
+  './providers':{refreshProvider:async(s:Workspace,_owner:string,provider:string,signal?:AbortSignal)=>{providers.push(provider);await stateControl.onProvider?.(provider,signal,s);s.connections.find(c=>c.id===provider)!.lastSync=new Date().toISOString();}},
+  './calendar':{refreshCalendar:async(_state:Workspace,signal?:AbortSignal)=>{if(!stateControl.onCalendar)throw new Error('No calendar expected.');await stateControl.onCalendar(signal);}},'./analysis-jobs':analysis,
   './notifications':{sendNotifications:()=>{throw new Error('No notification expected.');}},'../domain/planning':planning,
  });
  const deps:WorkerDependencies={revision:f.repository.readRevision.bind(f.repository),read:owner=>values.read(owner,'worker-status'),write:values.write.bind(values),synchronize:sync.synchronize};

@@ -61,6 +61,9 @@ export async function scheduledProcessing(request:Request,env:Record<string,stri
      const transfer=snapshot();
      value={...value,scheduledRun:{...run,transfer,...(final?{finishedAt:new Date(now()).toISOString()}:{})},
       scheduledTransferMonth:final&&transfer?addScheduledSample(month,transfer):month};
+    }else if(latestStatus){
+     const {scheduledRun,scheduledTransferMonth}=latestStatus;
+     value={...value,scheduledRun,scheduledTransferMonth};
     }
     await deps.write(owner,'worker-status',value,token);
    };
@@ -74,11 +77,15 @@ export async function scheduledProcessing(request:Request,env:Record<string,stri
     },
     synchronize:(owner,options)=>deps.synchronize(owner,{...options,timeoutMs:150000,analysisBatch:3,
      beforeStart:async guard=>{
-      const startedAt=new Date(now()).toISOString();
+      const start=now();
       const due=await options.beforeStart?.(guard);
       if(due){
+       const previous=latestStatus?.scheduledRun as {mode?:unknown;startedAt?:unknown}|undefined;
+       let startedAt=new Date(start).toISOString();
+       // The start also identifies the run when merging durable checkpoints.
+       if(previous?.mode==='full'&&previous.startedAt===startedAt)startedAt=new Date(start+1).toISOString();
        run={startedAt,mode:'full',providers:{},transfer:null};
-       month=scheduledMonth(latestStatus?.scheduledTransferMonth,transferPeriod(Date.parse(startedAt)));
+       month=scheduledMonth(latestStatus?.scheduledTransferMonth,transferPeriod(start));
       }
       return due??true;
      },
@@ -95,6 +102,11 @@ export async function scheduledProcessing(request:Request,env:Record<string,stri
        await writeStatus(owner,reservation,guard.token,true);
       }
      },
+     scheduledProviderCheckpoint:(provider,check)=>run?.mode==='full'&&month?{
+      nextRun:run.startedAt,failures:0,
+      scheduledRun:{...run,providers:{...run.providers,[provider]:scheduledProviderReceipt(check)},transfer:snapshot()},
+      scheduledTransferMonth:month,
+     }:undefined,
      onProviderObservation:(provider,check)=>{if(run)run.providers[provider]=scheduledProviderReceipt(check);},
     }),
    },signal);

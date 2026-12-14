@@ -1,5 +1,5 @@
 import {z} from 'zod';
-import {syncFence} from './sync-fence.ts';
+import {scheduledSyncCheckpoint,syncFence} from './sync-fence.ts';
 import {lockSyncFence} from './postgres-sync-fence.ts';
 import {checkConversationReset,type ResetContextResult,type ResetConversation,type ConversationReset} from '../domain/conversation-context.ts';
 import type {Workspace} from '../domain/types';
@@ -265,6 +265,20 @@ export class PostgresWorkspaceRepository {
               seconds=excluded.seconds,intervals=excluded.intervals,version=editing_activity.version+1`,
             [owner,row.day,row.seconds,JSON.stringify(row.intervals)]);
           }
+        }
+        const checkpoint=scheduledSyncCheckpoint(state);
+        if(checkpoint){
+          // Keep the existing due window and retry state. Only an observation
+          // committed by this pass may reach its unfinished receipt.
+          await tx.query(`INSERT INTO orbit_runtime.runtime_values AS previous(owner,name,data)
+            VALUES($1,'worker-status',$2::jsonb) ON CONFLICT(owner,name) DO UPDATE SET data=
+             CASE WHEN previous.data#>>'{scheduledRun,mode}'='full'
+              AND previous.data#>>'{scheduledRun,startedAt}'=excluded.data#>>'{scheduledRun,startedAt}'
+              AND previous.data#>>'{scheduledRun,finishedAt}' IS NOT NULL
+             THEN jsonb_set(previous.data,'{scheduledRun,providers}',
+              coalesce(previous.data#>'{scheduledRun,providers}','{}'::jsonb)||(excluded.data#>'{scheduledRun,providers}'))
+             ELSE previous.data||(excluded.data-'nextRun'-'failures') END,updated_at=now()`,
+            [owner,JSON.stringify(checkpoint)]);
         }
         return true;
       });

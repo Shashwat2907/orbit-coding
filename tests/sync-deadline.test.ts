@@ -6,7 +6,9 @@ import {workerTick} from '../lib/server/worker-loop.ts';
 import {createProviderRequest} from '../lib/server/provider-http.ts';
 import {workerStorage,workerState} from './fixtures/worker-storage.ts';
 import {moduleAt} from './fixtures/module-at.ts';
-import {alice} from './fixtures/learning-storage.ts';
+import {alice,bob} from './fixtures/learning-storage.ts';
+import {scheduledProcessing} from '../lib/server/scheduled-processing.ts';
+import {observeScheduledTransfer} from '../lib/server/scheduled-transfer.ts';
 
 const signal=()=>new AbortController().signal;
 function waitForAbort(signal?:AbortSignal):Promise<never> {
@@ -46,6 +48,52 @@ test('timed-out provider work retains earlier checkpoints, saves retry status, r
     f.stateControl.onProvider=undefined;
     assert.equal((await workerTick({owners:[alice],intervalMs:15000},{...f.deps,now:()=>Date.now()+60000},signal())).completed,1);
     assert.deepEqual(f.requests,['coaching']);assert.equal((await f.repository.load(alice))!.messages.filter(m=>m.role==='assistant').length,1);
+  }finally{await f.close();}
+});
+
+test('an interrupted full scheduled pass retains its committed provider receipts without postponing a retry',async()=>{
+  const startedAt='2026-11-02T02:05:00.000Z',secret='test_'.repeat(12);
+  const env={CRON_SECRET:secret,ORBIT_SCHEDULED_PROCESSING_ENABLED:'1',ORBIT_AUTH_PROVIDER:'self-hosted',
+    ORBIT_PUBLIC_SIGNUP_ENABLED:'0',ORBIT_ALLOWED_USER_IDS:alice,ORBIT_APP_ORIGIN:'https://orbit-coding.vercel.app',
+    ORBIT_MANAGED_DATABASE_HOST:'ep-fixture.neon.tech',CREDENTIAL_KEY:Buffer.alloc(32,1).toString('base64')};
+  const stop=new AbortController();
+  const request=(signal?:AbortSignal)=>new Request('https://orbit-coding.vercel.app/api/internal/process',{headers:{Authorization:'Bearer '+secret},signal});
+  const state=workerState(false);state.jobs=[];state.settings.calendars=['https://calendar.invalid/private'];
+  const f=await workerStorage(state);try{
+    const transfer={bytes:10,queries:1,transactions:1};
+    const deps={...f.deps,now:()=>Date.parse(startedAt),revision:async(owner:string)=>{
+      observeScheduledTransfer(owner,transfer);return f.deps.revision(owner);
+    }};
+    f.stateControl.onProvider=async(provider,_signal,state)=>{
+      state.connections.find(c=>c.id===provider)!.submissionCheck={handle:'private-fixture',checkedAt:startedAt,
+        outcome:provider==='leetcode'?'complete':'partial',returned:provider==='leetcode'?2:3,latestSavedSubmissionAt:'2026-10-01T00:00:00Z'};
+    };
+    f.stateControl.onCalendar=async signal=>{stop.abort();await waitForAbort(signal);};
+    const interrupted=await scheduledProcessing(request(stop.signal),env,deps);
+    assert.equal(interrupted.status,503);
+    assert.deepEqual(await interrupted.json(),{completed:0,failed:0,waiting:0,interrupted:true});
+    const receipt=await f.values.read(alice,'worker-status');
+    assert.deepEqual(receipt?.scheduledRun,{mode:'full',startedAt,transfer,providers:{
+      leetcode:{outcome:'complete',checkedAt:startedAt,returned:2},codeforces:{outcome:'partial',checkedAt:startedAt,returned:3},
+    }});
+    assert.equal(receipt?.nextRun,startedAt);assert.equal(receipt?.failures,0);assert.equal(receipt?.lastSuccessAt,undefined);
+    assert.deepEqual(receipt?.scheduledTransferMonth,{period:'2026-11-01',runs:0,bytes:0,queries:0,transactions:0});
+    assert.equal(await f.values.read(bob,'worker-status'),null);
+
+    const base=(await f.repository.load(alice))!,manual=structuredClone(base);
+    const provider=manual.connections.find(c=>c.id==='leetcode')!;
+    assert.equal(provider.submissionCheck?.returned,2);
+    provider.submissionCheck={...provider.submissionCheck!,checkedAt:'2026-11-02T02:05:01.000Z',returned:7};
+    await f.sync.persistObservation(alice,base,manual,'Manual Profile refresh',undefined,current=>f.sync.validateProviderObservation(base,current,'leetcode'));
+    assert.deepEqual(await f.values.read(alice,'worker-status'),receipt);
+
+    f.stateControl.onCalendar=async()=>{};
+    const completed=await scheduledProcessing(request(),env,deps);
+    assert.equal(completed.status,200);assert.deepEqual(await completed.json(),{completed:1,failed:0,waiting:0});
+    const final=await f.values.read(alice,'worker-status');
+    assert.deepEqual(f.providers,['leetcode','codeforces']);
+    assert.deepEqual((final?.scheduledRun as {providers:unknown})?.providers,{});
+    assert.deepEqual(final?.scheduledTransferMonth,{period:'2026-11-01',runs:1,...transfer});
   }finally{await f.close();}
 });
 
