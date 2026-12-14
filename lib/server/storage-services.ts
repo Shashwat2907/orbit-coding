@@ -6,7 +6,7 @@ import type {HistoryKind, HistoryOptions,RuntimeValueKey} from './storage-types.
 import {MissingCodeError} from './code-unavailable.ts';
 import {databaseUsage} from '../domain/database-usage.ts';
 import type {SyncPreflight,SyncPreflightOptions} from './postgres-sync-preflight';
-export async function databaseTransferStatus(owner:string){if(!owner)throw new Error('A workspace is required.');return databaseUsage({enabled:false,budgetBytes:1_000_000_000},null);}
+export async function databaseTransferStatus(owner:string,includeBreakdown?:boolean){void includeBreakdown;if(!owner)throw new Error('A workspace is required.');return databaseUsage({enabled:false,budgetBytes:1_000_000_000},null);}
 
 function database() {const db = environment().DB; if (!db) throw new Error('Structured storage is unavailable.'); return db;}
 export function workspaceRepository() {return new D1WorkspaceRepository(database());}

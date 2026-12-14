@@ -6,13 +6,14 @@ import type {Workspace} from '../domain/types';
 import {collections, splitWorkspace, joinWorkspace, type Collection, type RecordRow} from './records.ts';
 import {editingActivityRestore, type EditingActivityRow, type ActivityVersion} from './editing-restore.ts';
 import type {DeviceGrantKey} from './storage-types.ts';
+import type {PostgresTransferOptions} from './transfer-context.ts';
 
 export interface SqlTransaction {
   query<T>(sql: string, parameters?: unknown[]): Promise<{rows: T[]}>;
 }
 /** The connection implementation must commit/roll back on the SAME connection. */
 export interface TransactionalSql {
-  transaction<T>(run: (connection: SqlTransaction) => Promise<T>,context?:{owner:string;measure?:boolean}): Promise<T>;
+  transaction<T>(run: (connection: SqlTransaction) => Promise<T>,context?:PostgresTransferOptions&{owner:string}): Promise<T>;
 }
 type StoredRecord = {kind: Collection; id: string; position: number; version: number; data: Record<string, unknown>};
 type Root = {revision: number; metadata: Record<string, unknown>};
@@ -23,7 +24,7 @@ const ownerId = z.string().guid();
 const revision = z.number().int().positive();
 const historyKind = z.enum(['attempts', 'messages', 'sessions', 'development']);
 
-export function ownedTransaction<T>(db: TransactionalSql, owner: string, run: (tx: SqlTransaction) => Promise<T>,options?:{measure?:boolean}) {
+export function ownedTransaction<T>(db: TransactionalSql, owner: string, run: (tx: SqlTransaction) => Promise<T>,options?:PostgresTransferOptions) {
   const verifiedOwner = ownerId.parse(owner);
   return db.transaction(async tx => {
     await tx.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
@@ -33,7 +34,7 @@ export function ownedTransaction<T>(db: TransactionalSql, owner: string, run: (t
       set_config('statement_timeout','10s',true),set_config('lock_timeout','2s',true),
       set_config('idle_in_transaction_session_timeout','15s',true)`, [verifiedOwner]);
     return run(tx);
-  },{owner:verifiedOwner,measure:options?.measure});
+  },{...options,owner:verifiedOwner});
 }
 
 /** Owner-scoped Postgres storage with optimistic workspace revisions. */

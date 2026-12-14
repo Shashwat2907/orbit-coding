@@ -15,7 +15,7 @@ let connection: ReturnType<typeof createPostgresConnection> | undefined;
 let objects: ReturnType<typeof privateObjectsFromEnvironment> | undefined;
 let repository: PostgresWorkspaceRepository | undefined;
 export function postgresConnection() {return connection ??= createPostgresConnection(environment());}
-export function databaseTransferStatus(owner:string){return postgresConnection().transferStatus(requiredOwner(owner));}
+export function databaseTransferStatus(owner:string,includeBreakdown=false){return postgresConnection().transferStatus(requiredOwner(owner),includeBreakdown);}
 export function privateObjects() {return objects ??= privateObjectsFromEnvironment(environment(),postgresConnection());}
 export function workspaceRepository() {return repository ??= new PostgresWorkspaceRepository(postgresConnection());}
 export function acquireLease(owner:string) {return new PostgresSyncLeases(postgresConnection()).acquire(owner);}

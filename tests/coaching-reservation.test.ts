@@ -5,6 +5,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {z} from 'zod';
 import {moduleAt} from './fixtures/module-at.ts';
+import * as transferContext from '../lib/server/transfer-context.ts';
 import {workerStorage,workerState} from './fixtures/worker-storage.ts';
 import {alice} from './fixtures/learning-storage.ts';
 import * as queue from '../lib/domain/ai-queue.ts';
@@ -24,7 +25,7 @@ async function fixture() {
  };
  const service=moduleAt<typeof import('../lib/server/coaching-request.ts')>('lib/server/coaching-request.ts',dependencies,{AbortController,AbortSignal,ReadableStream});
  const route=moduleAt<typeof import('../app/api/coach/route.ts')>('app/api/coach/route.ts',{...dependencies,'@/lib/server/coaching-request':service,'@/lib/server/code-unavailable':{MissingCodeError}});
- const device=moduleAt<typeof import('../app/api/extension/device/[operation]/route.ts')>('app/api/extension/device/[operation]/route.ts',{...dependencies,'@/lib/server/coaching-request':service,'@/lib/server/capture-request':{},'@/lib/server/voice':{},'@/lib/server/speech':{},'@/app/api/capture/profile/route':{},'@/app/api/editor/route':{},'@/lib/domain/chat-library':{},'@/lib/server/device-access':{corsDeviceResponse:(_r:Request,response:Response)=>response}});
+ const device=moduleAt<typeof import('../app/api/extension/device/[operation]/route.ts')>('app/api/extension/device/[operation]/route.ts',{...dependencies,'@/lib/server/coaching-request':service,'@/lib/server/capture-request':{},'@/lib/server/voice':{},'@/lib/server/speech':{},'@/app/api/capture/profile/route':{},'@/app/api/editor/route':{},'@/lib/domain/chat-library':{},'@/lib/server/device-access':{corsDeviceResponse:(_r:Request,response:Response)=>response},'@/lib/server/transfer-context':transferContext});
  return {...f,counts:()=>({authorizations,projections}),deviceSend:(input:Record<string,unknown>={},owner=alice)=>device.POST(new Request('http://orbit.invalid/api/extension/device/coaching',{method:'POST',headers:{'X-Orbit-Owner':owner},body:JSON.stringify({text:'Help me reason about the boundary.',intent:'hint',...input})}),{params:Promise.resolve({operation:'coaching'})}),send:(input:Record<string,unknown>={},stream=false)=>route.POST(new Request('http://orbit.invalid/api/coach',{method:'POST',headers:stream?{Accept:'application/x-ndjson'}:{},body:JSON.stringify({text:'Help me reason about the boundary.',intent:'hint',...input})}))};
 }
 test('interactive coaching persists its allowance before inference and counts it once after saving the reply',async()=>{

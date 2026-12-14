@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {databaseUsage,transferConfiguration} from '../lib/domain/database-usage.ts';
+import {databaseUsage,transferConfiguration,type DatabaseUsage} from '../lib/domain/database-usage.ts';
 import {TransferMeter,type TransferLedger,type TransferSample} from '../lib/server/transfer-meter.ts';
 import {PostgresTransferLedger} from '../lib/server/postgres-transfer-usage.ts';
 import {learningStorage,alice,bob} from './fixtures/learning-storage.ts';
@@ -9,6 +9,7 @@ import {initialWorkspace} from '../lib/server/initial-workspace-node.ts';
 import {ownedTransaction} from '../lib/server/postgres-repository.ts';
 import {moduleAt} from './fixtures/module-at.ts';
 const config={enabled:true,budgetBytes:1_000_000},now=Date.parse('2026-11-01T12:00:00Z');
+const sample=(bytes:number,queries=1,transactions=1):TransferSample=>({bytes,queries,transactions});
 function memoryLedger(){const rows=new Map<string,TransferSample>();let saves=0,fail=false;
  const ledger:TransferLedger={save:async(owner,period,id,value)=>{saves++;if(fail)throw new Error('Simulated outage');const key=owner+period+id,old=rows.get(key);rows.set(key,{bytes:Math.max(old?.bytes||0,value.bytes),queries:Math.max(old?.queries||0,value.queries),transactions:Math.max(old?.transactions||0,value.transactions)});},totals:async(owner,period)=>{if(fail)throw new Error('Simulated outage');return [...rows].filter(([key])=>key.startsWith(owner+period)).reduce((a,[,b])=>({bytes:a.bytes+b.bytes,queries:a.queries+b.queries,transactions:a.transactions+b.transactions}),{bytes:0,queries:0,transactions:0});}};
  return {ledger,rows,saves:()=>saves,fail:(value:boolean)=>{fail=value;}};
@@ -65,10 +66,97 @@ test('real SQL ledger persists idempotent totals, isolates owners, rejects publi
   for(const role of ['anon','authenticated']){await f.sql!.transaction(async tx=>{await tx.query('RESET ROLE');await tx.query('SET ROLE '+role);});await assert.rejects(f.sql!.transaction(tx=>tx.query('SELECT * FROM orbit_runtime.transfer_usage')));}
  }finally{await f.close();}
 });
+test('Postgres groups cumulative category writes and counts older or unknown identities as other',async()=>{
+ const f=await sqlFixture();
+ try{
+  const period='2026-11-01',rowsPerWrite:number[]=[];
+  const flaky:TransferLedger={
+   save:f.ledger.save.bind(f.ledger),totals:f.ledger.totals.bind(f.ledger),
+   saveBreakdown:async(...args)=>{
+    rowsPerWrite.push(Object.keys(args[3]).length);
+    await f.ledger.saveBreakdown(...args);
+    if(rowsPerWrite.length===2)throw new Error('Lost batch acknowledgement');
+   },
+  };
+  await f.ledger.save(alice,period,'0b17a100-0000-4000-8000-000000000001',sample(12));
+  await f.ledger.save(alice,period,'0b17af00-0000-8000-8000-000000000002',sample(13));
+  await f.ledger.save(alice,period,'0b17a100-0000-8000-c000-000000000003',sample(14));
+  let time=now;
+  const meter=new TransferMeter(flaky,config,()=>time);
+  await meter.observe(alice,sample(130,3),'acknowledgement');
+  await meter.observe(alice,sample(200,2),'source');
+  await meter.observe(alice,sample(300,4),'replay');
+  await meter.observe(alice,sample(50),'other');
+  const unavailable=await meter.status(alice,true);
+  assert.equal(unavailable.state,'unavailable');
+  assert(!('transferBreakdown' in unavailable));
+  const detailed=await meter.status(alice,true);
+  assert.equal(detailed.estimatedBytes,719);
+  assert.equal(detailed.queries,13);
+  assert.equal(detailed.transactions,7);
+  assert.deepEqual(detailed.transferBreakdown,{
+   acknowledgement:sample(130,3),source:sample(200,2),replay:sample(300,4),other:sample(89,4,4),
+  });
+  assert.deepEqual(rowsPerWrite,[1,3,3]);
+  assert(!('transferBreakdown' in await meter.status(alice)));
+  const rows=(await ownedTransaction(f.sql!,alice,tx=>tx.query<{process_id:string}>(
+   'SELECT process_id FROM orbit_runtime.transfer_usage WHERE owner=$1 AND period=$2 ORDER BY process_id',[alice,period]))).rows;
+  assert.equal(rows.length,7);
+  for(const prefix of ['0b17a1','0b17a2','0b17a3','0b17a4']){
+   assert.equal(rows.filter(row=>row.process_id.startsWith(prefix)&&row.process_id[14]==='8'&&'89ab'.includes(row.process_id[19])).length,1);
+  }
+  assert.deepEqual((await meter.status(bob,true)).transferBreakdown,
+   {acknowledgement:sample(0,0,0),source:sample(0,0,0),replay:sample(0,0,0),other:sample(0,0,0)});
+  time=Date.parse('2026-12-01T00:00:00Z');
+  await meter.observe(alice,sample(5),'source');
+  assert.equal((await meter.status(alice,true)).transferBreakdown?.source.bytes,5);
+  assert.equal((await f.ledger.totals(alice,period)).bytes,719);
+  await meter.close();
+ }finally{await f.close();}
+});
+test('a read overlapping observations adds each unsaved sample once in its category',async()=>{
+ const f=await sqlFixture();
+ try{
+  let started!:()=>void,release!:()=>void;
+  const reading=new Promise<void>(resolve=>{started=resolve;}),held=new Promise<void>(resolve=>{release=resolve;});
+  const ledger:TransferLedger={
+   save:f.ledger.save.bind(f.ledger),saveBreakdown:f.ledger.saveBreakdown.bind(f.ledger),
+   totals:async(...args)=>{const result=await f.ledger.totals(...args);started();await held;return result;},
+  };
+  const meter=new TransferMeter(ledger,config,()=>now);
+  await meter.observe(alice,sample(100),'acknowledgement');
+  const status=meter.status(alice,true);
+  await reading;
+  const observation=meter.observe(alice,sample(260_000),'source');
+  release();
+  const result=await status;
+  await observation;
+  assert.equal(result.estimatedBytes,260_100);
+  assert.deepEqual(result.transferBreakdown,{
+   acknowledgement:sample(100),source:sample(260_000),replay:sample(0,0,0),other:sample(0,0,0),
+  });
+  assert.equal((await f.ledger.totals(alice,'2026-11-01')).bytes,260_100);
+  await meter.close();
+ }finally{await f.close();}
+});
 test('usage endpoint authenticates before looking up counters and never accepts an owner override',async()=>{
- let signedIn=true,reads=0;const route=moduleAt<typeof import('../app/api/usage/route.ts')>('app/api/usage/route.ts',{
-  '@/lib/server/http':{owner:async()=>{if(!signedIn)throw new Error('Sign in');return alice;},json:Response.json,endpoint:async(fn:()=>Promise<Response>)=>{try{return await fn();}catch{return Response.json({error:'Sign in'},{status:401});}}},
-  '@/lib/server/storage-services':{databaseTransferStatus:async(owner:string)=>{assert.equal(owner,alice);reads++;return databaseUsage(config,{bytes:12,queries:1,transactions:1},now);}},
+ let signedIn=true,enabled=true;
+ const calls:boolean[]=[];
+ const transferBreakdown={acknowledgement:sample(12),source:sample(0,0,0),replay:sample(0,0,0),other:sample(0,0,0)};
+ const route=moduleAt<typeof import('../app/api/usage/route.ts')>('app/api/usage/route.ts',{
+  '@/lib/server/http':{owner:async()=>{if(!signedIn)throw new Error('Sign in');return alice;},json:(value:unknown)=>Response.json(value,{headers:{'Cache-Control':'private, no-store'}}),endpoint:async(fn:()=>Promise<Response>)=>{try{return await fn();}catch{return Response.json({error:'Sign in'},{status:401});}}},
+  '@/lib/server/storage-services':{databaseTransferStatus:async(owner:string,detail:boolean)=>{
+   assert.equal(owner,alice);calls.push(detail);
+   return databaseUsage({...config,enabled},{...sample(12),...(detail?{transferBreakdown}:{})},now);
+  }},
  });
- assert.equal((await route.GET(new Request('http://localhost:5173/api/usage?owner='+bob))).status,200);signedIn=false;assert.equal((await route.GET(new Request('http://localhost:5173/api/usage'))).status,401);assert.equal(reads,1);
+ const get=(query:string)=>route.GET(new Request('http://localhost:5173/api/usage?owner='+bob+query));
+ const payload=async(response:Response)=>await response.json() as DatabaseUsage;
+ const ordinary=await get('');assert.equal(ordinary.status,200);assert(!('transferBreakdown' in await payload(ordinary)));
+ const detailed=await get('&detail=transfer');assert.equal(detailed.headers.get('Cache-Control'),'private, no-store');
+ assert.deepEqual((await payload(detailed)).transferBreakdown,transferBreakdown);
+ const unknown=await get('&detail=replay');assert(!('transferBreakdown' in await payload(unknown)));
+ enabled=false;const disabled=await get('&detail=transfer');assert(!('transferBreakdown' in await payload(disabled)));
+ signedIn=false;assert.equal((await get('&detail=transfer')).status,401);
+ assert.deepEqual(calls,[false,true,false,true]);
 });

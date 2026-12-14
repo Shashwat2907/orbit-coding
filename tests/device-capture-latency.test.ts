@@ -4,6 +4,7 @@ import {z} from 'zod';
 import {moduleAt} from './fixtures/module-at.ts';
 import {initialWorkspace} from '../lib/server/initial-workspace-node.ts';
 import type {Workspace} from '../lib/domain/types';
+import * as transferContext from '../lib/server/transfer-context.ts';
 
 const input={provider:'leetcode',providerId:'123',problemUrl:'https://leetcode.com/problems/subsets/',title:'Subsets',verdict:'Accepted',timestamp:'2026-11-04T00:00:00.000Z',language:'cpp'};
 function fixture(options:{denied?:boolean;duplicate?:boolean}={}){
@@ -17,7 +18,7 @@ function fixture(options:{denied?:boolean;duplicate?:boolean}={}){
  const synchronization={synchronize:async(owner:string,options:import('../lib/server/synchronization').SyncOptions)=>{
   syncCalls.push({owner,options});return {running:true,skipped:'idle'};
  }};
- const modules={...dependencies,'@/lib/server/capture-request':service,'@/lib/server/synchronization':synchronization,'@/lib/server/voice':{},'@/lib/server/speech':{},'@/app/api/capture/profile/route':{},'@/app/api/editor/route':{},'@/lib/server/coaching-request':{},'@/lib/domain/chat-library':{},'@/lib/server/device-access':{corsDeviceResponse:(_r:Request,response:Response)=>response}};
+ const modules={...dependencies,'@/lib/server/capture-request':service,'@/lib/server/synchronization':synchronization,'@/lib/server/voice':{},'@/lib/server/speech':{},'@/app/api/capture/profile/route':{},'@/app/api/editor/route':{},'@/lib/server/coaching-request':{},'@/lib/domain/chat-library':{},'@/lib/server/device-access':{corsDeviceResponse:(_r:Request,response:Response)=>response},'@/lib/server/transfer-context':transferContext};
  const device=moduleAt<typeof import('../app/api/extension/device/[operation]/route.ts')>('app/api/extension/device/[operation]/route.ts',modules);
  const website=moduleAt<typeof import('../app/api/capture/route.ts')>('app/api/capture/route.ts',modules);
  const request=(body:unknown=input,owner='owner')=>new Request('https://orbit.example/api/extension/device/capture',{method:'POST',headers:{'X-Orbit-Owner':owner},body:JSON.stringify(body)});

@@ -20,13 +20,14 @@ export class PostgresPrivateObjects implements PrivateObjects {
  }
  async get(owner:string,key:string){
   ownedObjectKey(owner,key);
+  const namespace=key.split('/',2)[1];
   return ownedTransaction(this.db,owner,async tx=>{
    const row=(await tx.query<{bytes:Uint8Array;sha256:string}>('SELECT bytes,sha256 FROM orbit_runtime.private_objects WHERE owner=$1 AND object_key=$2',[owner,key])).rows[0];
    if(!row)return null;
    const bytes=new Uint8Array(row.bytes);
    if(bytes.byteLength>MAX_OBJECT_BYTES||objectDigest(bytes)!==row.sha256)throw new Error('Private database object integrity check failed.');
    return bytes;
-  });
+  },{transferCategory:namespace==='attempts'?'source':namespace==='replay'?'replay':'other'});
  }
  async putImmutable(owner:string,key:string,bytes:Uint8Array,contentType:string){
   ownedObjectKey(owner,key);

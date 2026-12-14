@@ -4,6 +4,7 @@ import {observeScheduledTransfer} from './scheduled-transfer.ts';
 import {TransferMeter} from './transfer-meter.ts';
 import {PostgresTransferLedger} from './postgres-transfer-usage.ts';
 import {databaseUsage,transferConfiguration} from '../domain/database-usage.ts';
+import {transferCategory,type PostgresTransferOptions} from './transfer-context.ts';
 
 type Client = {
   query(sql: string, parameters?: unknown[]): Promise<{rows: unknown[]}>;
@@ -44,8 +45,8 @@ export class PgTransactionalSql implements TransactionalSql {
   private meter?:TransferMeter;
   constructor(pool: ConnectionPool) {this.pool = pool;}
   attachTransferMeter(meter:TransferMeter){if(this.meter)throw new Error('Transfer accounting is already attached.');this.meter=meter;}
-  transferStatus(owner:string){return this.meter?this.meter.status(owner):Promise.resolve(databaseUsage({enabled:false,budgetBytes:1_000_000_000},null));}
-  async transaction<T>(run: (connection: SqlTransaction) => Promise<T>,context?:{owner:string;measure?:boolean}): Promise<T> {
+  transferStatus(owner:string,includeBreakdown=false){return this.meter?this.meter.status(owner,includeBreakdown):Promise.resolve(databaseUsage({enabled:false,budgetBytes:1_000_000_000},null));}
+  async transaction<T>(run: (connection: SqlTransaction) => Promise<T>,context?:PostgresTransferOptions&{owner:string}): Promise<T> {
     let client: Client;
     try {client = await this.pool.connect();} catch {throw databaseError(null);}
     // pg's pool owns the error listener only while a client is idle. A reset
@@ -93,7 +94,7 @@ export class PgTransactionalSql implements TransactionalSql {
     } finally {active = false;try{client.release(destroy||broken);}finally{client.removeListener?.('error',disconnected);}
       // Release first: a one-connection pool must never deadlock on accounting.
       if(context?.owner&&context.measure!==false)observeScheduledTransfer(context.owner,measured?sample:null);
-      if(measured)try{await this.meter!.observe(context!.owner,sample);}catch{/* Metrics cannot turn a successful capture into a failed acknowledgement. */}
+      if(measured)try{await this.meter!.observe(context!.owner,sample,transferCategory(context?.transferCategory));}catch{/* Metrics cannot turn a successful capture into a failed acknowledgement. */}
     }
   }
   async close() {await this.meter?.close();await this.pool.end();}
