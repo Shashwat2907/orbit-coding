@@ -8,7 +8,7 @@ import {hashPassword} from 'better-auth/crypto';
 import {packPortableRecovery,unpackPortableRecovery} from '../scripts/portable-recovery.mjs';
 import {createMigrationArchive} from '../scripts/migration-archive.mjs';
 import {readD1Snapshot} from '../scripts/migration-d1.mjs';
-import {destinationSnapshot,canonical} from '../lib/server/migration-snapshot.ts';
+import {destinationSnapshot,canonical,digest,evidenceDigest} from '../lib/server/migration-snapshot.ts';
 import {readRecoveryBundle} from '../scripts/recovery-bundle.mjs';
 import {encryptOwnerRecovery,decryptOwnerRecovery,type OwnerRecovery} from '../lib/auth/owner-recovery.ts';
 import {migrationFixture,targetOwner as owner,otherOwner,legacyOwner} from './fixtures/migration-storage.ts';
@@ -79,5 +79,25 @@ test('packing and unpacking cannot replace an existing artifact or target direct
   await f.pack();const original=await readFile(f.file);await assert.rejects(f.pack());assert((await readFile(f.file)).equals(original));
   await assert.rejects(unpackPortableRecovery({file:f.file,directory:f.learning,owner,credentialKey:secret}));
   assert.equal(canonical((await readRecoveryBundle(f.learning)).snapshot),canonical(f.snapshot));
+ }finally{await f.close();}
+});
+
+test('a legacy input archive is verified, and a replacement portable package omits Gemini key material',async()=>{
+ const f=await fixture();try{
+  const legacy=structuredClone(f.snapshot);
+  legacy.root.metadata._credentials={GEMINI_API_KEY:'legacy-sealed-value'};
+  legacy.runtime.push({name:'speech-model',data:{fingerprint:'legacy-fingerprint'},updatedAt:legacy.root.updatedAt});
+  const manifestPath=join(f.learning,'manifest.json'),manifest=JSON.parse(await readFile(manifestPath,'utf8'));
+  const bytes=Buffer.from(canonical(legacy)+'\n');
+  await writeFile(join(f.learning,'snapshot.json'),bytes);
+  await writeFile(manifestPath,canonical({...manifest,snapshotSha256:digest(bytes),sourceDigest:evidenceDigest(legacy)})+'\n');
+  await f.pack();
+  const packageBytes=await readFile(f.file),payload=decode(packageBytes);
+  const saved=payload.files.find((row:{path:string})=>row.path==='learning/snapshot.json');
+  assert.doesNotMatch(Buffer.from(saved.data,'base64').toString('utf8'),/legacy-sealed-value|legacy-fingerprint/);
+  const directory=join(f.directory,'legacy-unpacked');
+  await unpackPortableRecovery({file:f.file,directory,owner,credentialKey:secret});
+  assert.equal(canonical((await readRecoveryBundle(join(directory,'learning'))).snapshot),canonical(f.snapshot));
+  assert((await readFile(join(f.learning,'snapshot.json'))).equals(bytes));
  }finally{await f.close();}
 });
